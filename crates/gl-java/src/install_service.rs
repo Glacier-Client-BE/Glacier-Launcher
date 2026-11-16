@@ -9,16 +9,104 @@
 use crate::download;
 use crate::error::{io_err, JavaError, Result};
 use crate::models::JavaVersion;
-use crate::reuse::{self, Expected};
+use crate::reuse::{self, Expected, FileIndex};
 use crate::util::safe_join;
 use futures_util::StreamExt;
 use serde_json::Value;
+use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const ASSETS_BASE_URL: &str = "https://resources.download.minecraft.net";
-/// Max in-flight HTTP downloads for libraries and assets.
-const DOWNLOAD_CONCURRENCY: usize = 12;
+/// Max in-flight HTTP downloads (and hash checks) for libraries and assets.
+const DOWNLOAD_CONCURRENCY: usize = 8;
+
+/// Runs `work` over `items` with at most `cap` futures in flight, calling
+/// `progress` with the running count after each one. The first error stops
+/// the run and is returned; unfinished futures are dropped.
+pub(crate) async fn for_each_bounded<T, Fut, W, P>(
+    items: Vec<T>,
+    cap: usize,
+    mut work: W,
+    mut progress: P,
+) -> Result<()>
+where
+    W: FnMut(T) -> Fut,
+    Fut: Future<Output = Result<()>>,
+    P: FnMut(usize),
+{
+    let mut stream =
+        futures_util::stream::iter(items.into_iter().map(|item| work(item))).buffer_unordered(cap.max(1));
+    let mut done = 0usize;
+    while let Some(res) = stream.next().await {
+        res?;
+        done += 1;
+        progress(done);
+    }
+    Ok(())
+}
+
+/// Makes sure `dest` holds the file `expected` describes, using the cheapest
+/// source that works: an existing file verified through the index (or hashed
+/// once), a verified copy from another launcher, or a download. A download
+/// that is pinned by a SHA-1 is hashed afterwards, and a mismatch is an error.
+async fn ensure_file(
+    client: reqwest::Client,
+    roots: Arc<Vec<PathBuf>>,
+    index: Arc<Mutex<FileIndex>>,
+    url: String,
+    dest: PathBuf,
+    expected: Option<Expected>,
+) -> Result<()> {
+    match &expected {
+        Some(exp) => {
+            let (idx, e, d) = (Arc::clone(&index), exp.clone(), dest.clone());
+            if tokio::task::spawn_blocking(move || reuse::check_existing(&idx, &e, &d))
+                .await
+                .unwrap_or(false)
+            {
+                return Ok(());
+            }
+        }
+        None => {
+            if dest.is_file() {
+                return Ok(());
+            }
+        }
+    }
+
+    if try_reuse(&roots, expected.as_ref(), &dest).await {
+        if let Some(exp) = &expected {
+            let (idx, e, d) = (Arc::clone(&index), exp.clone(), dest.clone());
+            let _ = tokio::task::spawn_blocking(move || reuse::record_verified(&idx, &e, &d)).await;
+        }
+        return Ok(());
+    }
+
+    // TODO: replace with gl_download once available
+    download::download_to_file(&client, &url, &dest).await?;
+
+    if let Some(exp) = expected {
+        let (idx, e, d) = (Arc::clone(&index), exp.clone(), dest.clone());
+        let verified = tokio::task::spawn_blocking(move || {
+            if reuse::check_existing(&idx, &e, &d) {
+                true
+            } else {
+                let _ = std::fs::remove_file(&d);
+                false
+            }
+        })
+        .await
+        .unwrap_or(false);
+        if !verified {
+            return Err(JavaError::Other(format!(
+                "checksum mismatch for {} downloaded from {url}",
+                exp.rel
+            )));
+        }
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct InstallProgress {
@@ -119,6 +207,9 @@ impl InstallService {
 
         // Other launchers' folders are looked at once per install.
         let roots = Arc::new(reuse::discover_roots(mc_dir));
+        // Verified files from earlier installs in this folder; saved at the end.
+        let index_path = mc_dir.join(reuse::INDEX_FILE_NAME);
+        let index = Arc::new(Mutex::new(FileIndex::load(&index_path)));
 
         tick("Downloading client jar…", 4.0, 0, 0, &mut report);
         if let Some(client_dl) = root.get("downloads").and_then(|d| d.get("client")) {
@@ -128,18 +219,21 @@ impl InstallService {
                     .get("sha1")
                     .and_then(|v| v.as_str())
                     .map(|sha1| Expected::new(format!("versions/{0}/{0}.jar", version.id), sha1));
-                if !try_reuse(&roots, expected.as_ref(), &jar_path).await {
-                    // TODO: replace with gl_download once available
-                    download::download_to_file(&self.client, url, &jar_path).await?;
-                }
+                ensure_file(
+                    self.client.clone(),
+                    Arc::clone(&roots),
+                    Arc::clone(&index),
+                    url.to_string(),
+                    jar_path,
+                    expected,
+                )
+                .await?;
             }
         }
 
         tick("Downloading libraries…", 8.0, 0, 0, &mut report);
         let (lib_jobs, native_jars) = collect_libraries(&root, mc_dir);
         let lib_total = lib_jobs.len();
-        let client = &self.client;
-        let roots_ref = &roots;
         // Owned (url, dest, expected) tuples: a closure over `&Job` trips a
         // higher-ranked lifetime error once this future is awaited inside a
         // Tauri command.
@@ -147,30 +241,30 @@ impl InstallService {
             .iter()
             .map(|j| (j.url.clone(), j.dest.clone(), j.expected.clone()))
             .collect();
-        let mut lib_stream =
-            futures_util::stream::iter(pairs.into_iter().map(|(url, dest, expected)| {
-                async move {
-                    if !dest.is_file() && !try_reuse(roots_ref, expected.as_ref(), &dest).await {
-                        // TODO: replace with gl_download once available
-                        download::download_to_file(client, &url, &dest).await?;
-                    }
-                    Ok::<(), JavaError>(())
-                }
-            }))
-            .buffer_unordered(DOWNLOAD_CONCURRENCY);
-        let mut lib_done = 0usize;
-        while let Some(res) = lib_stream.next().await {
-            res?;
-            lib_done += 1;
-            tick(
-                &format!("Libraries ({lib_done}/{lib_total})"),
-                8.0 + lib_done as f64 * 22.0 / lib_total.max(1) as f64,
-                lib_done,
-                lib_total,
-                &mut report,
-            );
-        }
-        drop(lib_stream);
+        for_each_bounded(
+            pairs,
+            DOWNLOAD_CONCURRENCY,
+            |(url, dest, expected)| {
+                ensure_file(
+                    self.client.clone(),
+                    Arc::clone(&roots),
+                    Arc::clone(&index),
+                    url,
+                    dest,
+                    expected,
+                )
+            },
+            |lib_done| {
+                tick(
+                    &format!("Libraries ({lib_done}/{lib_total})"),
+                    8.0 + lib_done as f64 * 22.0 / lib_total.max(1) as f64,
+                    lib_done,
+                    lib_total,
+                    &mut report,
+                );
+            },
+        )
+        .await?;
 
         tick("Extracting natives…", 32.0, 0, 0, &mut report);
         let natives_dir = version_dir.join("natives");
@@ -202,30 +296,35 @@ impl InstallService {
             .iter()
             .map(|j| (j.url.clone(), j.dest.clone(), j.expected.clone()))
             .collect();
-        let mut asset_stream =
-            futures_util::stream::iter(pairs.into_iter().map(|(url, dest, expected)| {
-                async move {
-                    if !dest.is_file() && !try_reuse(roots_ref, expected.as_ref(), &dest).await {
-                        // TODO: replace with gl_download once available
-                        download::download_to_file(client, &url, &dest).await?;
-                    }
-                    Ok::<(), JavaError>(())
-                }
-            }))
-            .buffer_unordered(DOWNLOAD_CONCURRENCY);
-        let mut asset_done = 0usize;
-        while let Some(res) = asset_stream.next().await {
-            res?;
-            asset_done += 1;
-            tick(
-                &format!("Assets ({asset_done}/{asset_total})"),
-                36.0 + asset_done as f64 * 60.0 / asset_total.max(1) as f64,
-                asset_done,
-                asset_total,
-                &mut report,
-            );
+        for_each_bounded(
+            pairs,
+            DOWNLOAD_CONCURRENCY,
+            |(url, dest, expected)| {
+                ensure_file(
+                    self.client.clone(),
+                    Arc::clone(&roots),
+                    Arc::clone(&index),
+                    url,
+                    dest,
+                    expected,
+                )
+            },
+            |asset_done| {
+                tick(
+                    &format!("Assets ({asset_done}/{asset_total})"),
+                    36.0 + asset_done as f64 * 60.0 / asset_total.max(1) as f64,
+                    asset_done,
+                    asset_total,
+                    &mut report,
+                );
+            },
+        )
+        .await?;
+
+        // Best effort: a failed save only means the next install hashes again.
+        if let Ok(guard) = index.lock() {
+            let _ = guard.save(&index_path);
         }
-        drop(asset_stream);
 
         if is_legacy || is_virtual {
             tick("Linking legacy/virtual assets…", 96.0, 0, 0, &mut report);
@@ -492,5 +591,70 @@ mod tests {
                 .join("ok")
                 .join("ok-1.0.jar")
         );
+    }
+
+    #[test]
+    fn bounded_runner_never_exceeds_cap_and_reports_every_item() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        const CAP: usize = 8;
+        const ITEMS: usize = 60;
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let ticks = Arc::new(AtomicUsize::new(0));
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (f, p, t) = (in_flight.clone(), peak.clone(), ticks.clone());
+            for_each_bounded(
+                (0..ITEMS).collect::<Vec<_>>(),
+                CAP,
+                move |_i: usize| {
+                    let (f, p) = (f.clone(), p.clone());
+                    async move {
+                        let now = f.fetch_add(1, Ordering::SeqCst) + 1;
+                        p.fetch_max(now, Ordering::SeqCst);
+                        // Yield so the other in-flight items get polled too.
+                        for _ in 0..3 {
+                            tokio::task::yield_now().await;
+                        }
+                        f.fetch_sub(1, Ordering::SeqCst);
+                        Ok(())
+                    }
+                },
+                move |_done| {
+                    t.fetch_add(1, Ordering::SeqCst);
+                },
+            )
+            .await
+            .unwrap();
+        });
+
+        assert_eq!(ticks.load(Ordering::SeqCst), ITEMS);
+        let peak = peak.load(Ordering::SeqCst);
+        assert!(peak <= CAP, "peak in-flight {peak} exceeded cap {CAP}");
+        assert!(peak > 1, "work never ran concurrently (peak {peak})");
+    }
+
+    #[test]
+    fn bounded_runner_stops_at_first_error() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let result = rt.block_on(for_each_bounded(
+            (0..5usize).collect::<Vec<_>>(),
+            2,
+            |i: usize| async move {
+                if i == 3 {
+                    Err(JavaError::Other("boom".into()))
+                } else {
+                    Ok(())
+                }
+            },
+            |_| {},
+        ));
+        assert!(result.is_err());
     }
 }

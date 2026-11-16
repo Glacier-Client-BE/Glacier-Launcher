@@ -53,8 +53,9 @@
   import OnboardingModal from './lib/OnboardingModal.svelte'
   import UpdateAvailableModal from './lib/components/UpdateAvailableModal.svelte'
   import OnboardingChecklist from './lib/OnboardingChecklist.svelte'
+  import SystemDoctorPanel from './lib/SystemDoctorPanel.svelte'
   import { t } from './lib/i18n'
-  import type { BedrockInstance } from './lib/settings'
+  import type { BedrockInstance, JavaInstance, SavedServer } from './lib/settings'
 
   type View =
     | 'home'
@@ -120,6 +121,8 @@
   let activeBedrockInstance = $state<BedrockInstance | null>(null)
   let activeJavaInstance = $state<JavaInstance | null>(null)
   let isLaunching = $state(false)
+  // Set when a launch fails. Shows the system doctor so the user can repair missing requirements.
+  let launchFailure = $state<string | null>(null)
 
   /**
    * Feature 27 — auto-fallback to vanilla after repeated injection failures.
@@ -487,6 +490,9 @@
     /// Shown greyed-out with a tooltip instead of being silently absent,
     /// so Ctrl+K doesn't feel like it's missing things at random.
     disabled?: boolean
+    /// Unique key for installed-content rows (mods, worlds, ...) whose
+    /// labels can repeat within a category. Falls back to `label`.
+    key?: string
   }
 
   let searchOpen = $state(false)
@@ -568,11 +574,127 @@
   /// The category pill row's options, in first-seen order.
   const searchCategories = $derived.by(() => {
     const seen: string[] = []
-    for (const r of searchIndex) if (!seen.includes(r.category)) seen.push(r.category)
+    for (const r of allSearchItems) if (!seen.includes(r.category)) seen.push(r.category)
     return seen
   })
 
   const quickActions = $derived(searchIndex.filter((r) => r.category === 'Quick Actions'))
+
+  // ------------------------------------------------ Ctrl+K installed content
+  // Installed mods, worlds, packs, instances and servers, read through the
+  // same list_* commands the views already call (no new backend commands).
+  // Loaded lazily when the search overlay opens and cached for a short TTL
+  // so typing stays instant on low-end hardware.
+  type ContentWorld = { name: string; folder_path: string }
+  type ContentPack = { name: string; folder_path: string; kind: string }
+  type ContentMod = { file_name: string; mod_id: string; name: string; loader: string; disabled: boolean }
+
+  const CONTENT_INDEX_TTL_MS = 5_000
+  const CONTENT_ITEM_CAP = 200
+  let contentItems = $state<SearchResult[]>([])
+  let contentLoadedAt = 0
+  let contentLoadGen = 0
+  let contentLoading: Promise<void> | null = null
+
+  async function tryInvoke<T>(cmd: string, args: Record<string, unknown> | undefined, fallback: T): Promise<T> {
+    try {
+      return await invoke<T>(cmd, args)
+    } catch {
+      return fallback
+    }
+  }
+
+  /// Fetches the installed-content rows. Concurrent callers share one load;
+  /// a fresh cache (within the TTL) is reused without any invoke at all.
+  function loadContentIndex(): Promise<void> {
+    if (contentLoading) return contentLoading
+    if (Date.now() - contentLoadedAt < CONTENT_INDEX_TTL_MS) return Promise.resolve()
+    const gen = ++contentLoadGen
+    const bedrock = settings?.Edition !== 'java'
+    const javaId = settings?.JavaActiveInstanceId ?? ''
+    contentLoading = (async () => {
+      const [instances, worlds, packs, mods, servers] = await Promise.all([
+        tryInvoke<(BedrockInstance | JavaInstance)[]>(bedrock ? 'list_bedrock_instances' : 'list_java_instances', undefined, []),
+        bedrock
+          ? tryInvoke<ContentWorld[]>('list_bedrock_worlds', { instanceDir: '' }, [])
+          : Promise.resolve<ContentWorld[]>([]),
+        bedrock
+          ? Promise.all([
+              tryInvoke<ContentPack[]>('list_bedrock_packs', { instanceDir: '', kind: 'resource' }, []),
+              tryInvoke<ContentPack[]>('list_bedrock_packs', { instanceDir: '', kind: 'behavior' }, []),
+            ]).then(([a, b]) => [...a, ...b])
+          : Promise.resolve<ContentPack[]>([]),
+        !bedrock && javaId
+          ? tryInvoke<{ mods: ContentMod[] }>('list_java_mods', { instanceId: javaId }, { mods: [] }).then((r) => r.mods ?? [])
+          : Promise.resolve<ContentMod[]>([]),
+        tryInvoke<SavedServer[]>('list_saved_servers', undefined, []),
+      ])
+
+      const items: SearchResult[] = []
+      for (const i of instances.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-cubes',
+          label: i.name,
+          category: 'Instances',
+          sub: bedrock ? (i as BedrockInstance).version_tag : (i as JavaInstance).version_id,
+          key: `instance:${i.id}`,
+          run: () => { closeSearch(); openPanel(bedrock ? 'instances' : 'java-instances') },
+        })
+      }
+      for (const w of worlds.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-globe',
+          label: w.name,
+          category: 'Worlds',
+          sub: 'Bedrock world',
+          key: `world:${w.folder_path}`,
+          run: () => { closeSearch(); openPanel('bedrockworlds') },
+        })
+      }
+      for (const p of packs.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-boxes-stacked',
+          label: p.name,
+          category: 'Packs',
+          sub: `${p.kind} pack`,
+          key: `pack:${p.kind}:${p.folder_path}:${items.length}`,
+          run: () => { closeSearch(); openPanel('bedrock-addons') },
+        })
+      }
+      for (const m of mods.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-puzzle-piece',
+          label: m.name || m.mod_id,
+          category: 'Mods',
+          sub: [m.loader, m.disabled ? 'disabled' : ''].filter(Boolean).join(' · '),
+          key: `mod:${m.file_name}`,
+          run: () => { closeSearch(); openPanel('java-mods') },
+        })
+      }
+      for (const s of servers.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-server',
+          label: s.Name,
+          category: 'Servers',
+          sub: `${s.Address}:${s.Port}`,
+          key: `server:${s.Address}:${s.Port}`,
+          run: () => { closeSearch(); openPanel('servers') },
+        })
+      }
+
+      if (gen === contentLoadGen) {
+        contentItems = items
+        contentLoadedAt = Date.now()
+      }
+    })().finally(() => {
+      contentLoading = null
+    })
+    return contentLoading
+  }
+
+  /// Quick actions and panels first, then installed content, so category
+  /// pills keep their first-seen order.
+  const allSearchItems = $derived<SearchResult[]>([...searchIndex, ...contentItems])
 
   /// QOL: Home-screen quick-access row — pin/unpin any search-index entry
   /// (keyed by its label, which is a fixed string per entry) so its own
@@ -601,8 +723,8 @@
   /// to that category first. Either (or both) together.
   const searchMatches = $derived.by(() => {
     let list = searchCategoryFilter
-      ? searchIndex.filter((r) => r.category === searchCategoryFilter)
-      : searchIndex
+      ? allSearchItems.filter((r) => r.category === searchCategoryFilter)
+      : allSearchItems
     const q = searchQuery.trim().toLowerCase()
     if (q) {
       list = list.filter(
@@ -667,6 +789,9 @@
     searchCategoryFilter = null
     searchSelIdx = 0
     queueMicrotask(() => searchInputEl?.focus())
+    // Lazy: refresh installed content in the background; a cached index
+    // (within TTL) is reused and the overlay never waits on it.
+    void loadContentIndex()
   }
 
   function closeSearch() {
@@ -1351,6 +1476,7 @@
       console.error('Launch failed:', e)
       status = `Launch failed: ${String(e)}`
       showToast(`Launch failed: ${String(e)}`, 'error')
+      launchFailure = String(e)
       if (isBedrock && settings) recordLaunchOutcome(settings.SelectedClient, false)
     } finally {
       isLaunching = false
@@ -1379,6 +1505,7 @@
       isLaunching = false
       status = String(e)
       showToast(String(e), 'error')
+      launchFailure = String(e)
       if (settings) recordLaunchOutcome(settings.SelectedClient, false)
     }
   }
@@ -1475,7 +1602,12 @@
   Promise.all([loadSettings(), loadVersionInfo()]).then(maybeShowWhatsNew)
   // Re-check every 30 minutes while the launcher is open, instead of only
   // ever once at startup.
-  setInterval(loadVersionInfo, 30 * 60 * 1000)
+  setInterval(() => {
+    // Skip while a game is running: network checks compete with the game for
+    // the CPU and bandwidth it needs. The next tick after it closes runs them.
+    if (mcRunning) return
+    void loadVersionInfo()
+  }, 30 * 60 * 1000)
 
   // Warm the most-used panel chunks after first paint so opening them is
   // instant, without paying for the rest during startup.
@@ -1749,7 +1881,7 @@
             {#each searchGroups as grp (grp.category)}
               <span class="panel-section-label">{grp.category}</span>
               <div class="news-card-col">
-                {#each grp.results as r (r.label)}
+                {#each grp.results as r (r.key ?? r.label)}
                   {@const fi = searchFlat.indexOf(r)}
                   {@render directoryCard(r, searchSelIdx === fi, () => (searchSelIdx = fi), searchQuery)}
                 {/each}
@@ -2332,6 +2464,11 @@
 
         {#if settings.OnboardingCompleted && !settings.OnboardingChecklistDismissed}
           <OnboardingChecklist {settings} onChange={saveSettings} onNavigate={(v) => openPanel(v as View)} />
+        {/if}
+        {#if launchFailure}
+          <div class="launch-failure-doctor" style="position: fixed; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; z-index: 50">
+            <SystemDoctorPanel reason={launchFailure} onDismiss={() => (launchFailure = null)} />
+          </div>
         {/if}
 
         {#if settings.ShowRecentlyLaunched && editionRecents.length > 0}

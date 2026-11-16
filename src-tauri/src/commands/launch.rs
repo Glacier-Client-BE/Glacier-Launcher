@@ -520,6 +520,7 @@ pub async fn launch_java_instance(
         combined_extra_jvm_args,
     )
     .await
+    .map_err(|e| gl_settings::user_error::friendly("Could not launch Java instance", &e))
 }
 
 /// Pre-launch, non-blocking health check (feature 1): Java-version match for
@@ -784,6 +785,7 @@ async fn launch_java_with(
     if settings.prevent_game_suspend {
         spawn_suspend_guard(pid);
     }
+    spawn_background_priority_guard(pid);
 
     processes.register(&registry_key, pid);
     let _ = app.emit(
@@ -807,6 +809,17 @@ fn spawn_suspend_guard(pid: u32) {
         gl_injection::set_prevent_suspend(true);
         gl_injection::wait_for_process_exit(pid);
         gl_injection::set_prevent_suspend(false);
+    });
+}
+
+/// While a game runs, drop the launcher's own priority so the game gets CPU
+/// first, then restore it when the game exits. Mirrors `spawn_suspend_guard`:
+/// the wait happens on a blocking thread, never the async executor.
+fn spawn_background_priority_guard(pid: u32) {
+    tauri::async_runtime::spawn_blocking(move || {
+        gl_injection::set_launcher_background_priority(true);
+        gl_injection::wait_for_process_exit(pid);
+        gl_injection::set_launcher_background_priority(false);
     });
 }
 
@@ -886,14 +899,19 @@ pub async fn launch_bedrock_instance(
 
     let result = match bedrock_launch::launch(
         dll_path.as_ref().map(PathBuf::from),
-        settings.injection_delay_ms.max(0) as u64,
+        // Clamp the user's minimum wait to 1..=30 seconds; 0 keeps its
+        // existing meaning (no extra minimum, window-readiness fallback).
+        match settings.injection_delay_ms.max(0) as u64 {
+            0 => 0,
+            ms => ms.clamp(1_000, 30_000),
+        },
         settings.verify_injection,
     )
     .await
     {
         Ok(r) => r,
         Err(e) => {
-            let msg = e.to_string();
+            let msg = gl_settings::user_error::friendly("Could not launch Bedrock", &e.to_string());
             emit_status(&app, "failed", None, Some(msg.clone()));
             return Err(msg);
         }

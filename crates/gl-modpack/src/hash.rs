@@ -51,6 +51,14 @@ pub fn sha1_and_sha512_hex_file(path: impl AsRef<Path>) -> Result<(String, Strin
     Ok((hex_encode(&h1.finalize()), hex_encode(&h512.finalize())))
 }
 
+/// Whether Modrinth's suggested file is a real update for an installed jar.
+/// Modrinth can return the very jar that is already installed (same sha1), so
+/// a match means "no update", not "update to the same bytes". Hashes compare
+/// case-insensitively, and an empty candidate hash is never an update.
+pub fn is_real_update(installed_sha1: &str, candidate_sha1: &str) -> bool {
+    !candidate_sha1.is_empty() && !candidate_sha1.eq_ignore_ascii_case(installed_sha1)
+}
+
 fn hex_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for b in bytes {

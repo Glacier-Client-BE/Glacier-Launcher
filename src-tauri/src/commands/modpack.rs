@@ -372,6 +372,38 @@ pub async fn install_modrinth_modpack(
     })
 }
 
+/// Zips an instance's `mods/` and `config/` into
+/// `Backups/Java/<instance id>/` before a modpack update, then applies the
+/// retention limit to that folder. An instance with neither folder yet has
+/// nothing to protect and is skipped.
+fn snapshot_pack_before_update(instance_id: &str, instance_root: &std::path::Path) -> Result<(), String> {
+    let keep = gl_settings::load()
+        .map_err(|e| e.to_string())?
+        .backup_keep_last
+        .max(0) as usize;
+    let safe_id: String = instance_id
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let dir = gl_settings::launcher_root()
+        .join("Backups")
+        .join("Java")
+        .join(safe_id);
+    let svc = gl_bedrock::BedrockBackupService::new(dir);
+    let folders = [
+        ("mods", instance_root.join("mods")),
+        ("config", instance_root.join("config")),
+    ];
+    match svc.create_snapshot(&folders, Some("Pre-modpack-update")) {
+        Ok(_) | Err(gl_bedrock::BedrockError::NothingToBackUp) => {}
+        Err(e) => return Err(format!("couldn't back up the instance before updating: {e}")),
+    }
+    if let Err(e) = svc.prune_auto_backups(keep) {
+        eprintln!("backup retention skipped: {e}");
+    }
+    Ok(())
+}
+
 /// One instance's modpack-update status, for the startup auto-update sweep
 /// and (eventually) a manual "check for pack updates" button.
 #[derive(Debug, Clone, Serialize)]
@@ -477,6 +509,16 @@ pub async fn update_modpack(
     let instance_root = PathBuf::from(&instance.directory);
     let src = read_pack_source(&instance_root)
         .ok_or_else(|| "this instance wasn't installed from a tracked modpack".to_string())?;
+
+    // Snapshot mods/ and config/ before the update overwrites them. Done
+    // before any network call that changes files, and a failed snapshot
+    // aborts the update rather than leaving the user without a rollback.
+    let snapshot_enabled = gl_settings::load()
+        .map_err(|e| e.to_string())?
+        .backup_before_modpack_update;
+    if snapshot_enabled {
+        snapshot_pack_before_update(&instance.id, &instance_root)?;
+    }
 
     match src.source.as_str() {
         "modrinth" => {

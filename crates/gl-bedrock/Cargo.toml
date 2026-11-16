@@ -16,6 +16,8 @@ reqwest.workspace = true
 zip = "9"
 tempfile = "3"
 roxmltree = "0.20"
+gl-download = { path = "../gl-download" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

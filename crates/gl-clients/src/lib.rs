@@ -14,6 +14,8 @@
 //!   responsibility and is explicitly out of scope for this crate.
 
 pub mod client_library;
+pub mod client_updates;
+pub mod dll_history;
 pub mod custom_client_library;
 pub mod error;
 pub mod flarial;

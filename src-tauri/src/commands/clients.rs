@@ -83,9 +83,12 @@ pub async fn download_flarial_client(state: State<'_, AppState>) -> Result<Strin
         .await
         .map_err(|e| e.to_string())?;
     let dest = flarial_path(&state);
+    // Download beside the DLL first, so a failed or mismatched download never
+    // touches the working copy. Only a verified file gets swapped in.
+    let staging = dest.with_file_name(format!("{}.dl", gl_clients::flarial::FILE_NAME));
 
-    let req = gl_download::DownloadRequest::new(gl_clients::flarial::DOWNLOAD_URL, &dest)
-        .with_sha256(remote_hash)
+    let req = gl_download::DownloadRequest::new(gl_clients::flarial::DOWNLOAD_URL, &staging)
+        .with_sha256(remote_hash.clone())
         .with_label("Flarial Client");
     let handle = state.downloads.submit(req);
     handle
@@ -93,7 +96,65 @@ pub async fn download_flarial_client(state: State<'_, AppState>) -> Result<Strin
         .await
         .map_err(|e| friendly_download_error(&e, gl_clients::flarial::FILE_NAME))?;
 
+    gl_clients::dll_history::install_keeping_previous(&dest, &staging)
+        .map_err(|e| friendly_file_error_client(&e, gl_clients::flarial::FILE_NAME))?;
+    let _ = gl_clients::client_updates::record_version(
+        &versions_sidecar(&state),
+        gl_clients::client_updates::FLARIAL,
+        &remote_hash,
+    );
+
     Ok(dest.to_string_lossy().into_owned())
+}
+
+/// Where the installed-version sidecar for background update checks lives.
+fn versions_sidecar(state: &AppState) -> PathBuf {
+    state.clients_dir.join("client-versions.json")
+}
+
+fn friendly_file_error_client(e: &gl_clients::ClientsError, file_name: &str) -> String {
+    match e {
+        gl_clients::ClientsError::Io(io) => friendly_file_error(io, file_name),
+        other => other.to_string(),
+    }
+}
+
+/// Status for every tracked client (Latite, Flarial, OderSo, LeviLamina,
+/// Horizon). Each client is checked separately, so one failing source gets
+/// its own error row instead of failing the whole list. The frontend polls
+/// this in the background; GitHub responses are cached for 5 minutes.
+#[tauri::command]
+pub async fn check_client_updates(
+    state: State<'_, AppState>,
+) -> Result<Vec<gl_clients::client_updates::ClientUpdateInfo>, String> {
+    let sidecar = versions_sidecar(&state);
+    let mut out = Vec::with_capacity(gl_clients::client_updates::ALL_CLIENTS.len());
+    for client in gl_clients::client_updates::ALL_CLIENTS {
+        out.push(gl_clients::client_updates::check_client(&state.http, &sidecar, client).await);
+    }
+    Ok(out)
+}
+
+/// Swaps a client DLL with its kept previous version (one click undo). Calling
+/// it again undoes the rollback. Only Flarial keeps a previous copy so far,
+/// since the other installers live in code paths that don't keep one yet.
+#[tauri::command]
+pub fn rollback_client_dll(state: State<'_, AppState>, client: String) -> Result<(), String> {
+    let dll = match client.as_str() {
+        gl_clients::client_updates::FLARIAL => flarial_path(&state),
+        other => return Err(format!("{other} doesn't keep a previous version yet")),
+    };
+    gl_clients::dll_history::rollback(&dll).map_err(|e| e.to_string())?;
+    // Keep the recorded version in step with the file that is now active.
+    let active = gl_clients::flarial::local_hash(&dll).ok();
+    if let Some(hash) = active {
+        let _ = gl_clients::client_updates::record_version(
+            &versions_sidecar(&state),
+            gl_clients::client_updates::FLARIAL,
+            &hash,
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]

@@ -197,7 +197,8 @@ pub async fn list_vanilla_bedrock_versions(
 ) -> Result<Vec<WuVersion>, String> {
     use std::collections::HashMap;
 
-    let community = gl_bedrock::community_db::list_versions(&state.http).await;
+    let cache = gl_download::TextCache::new(gl_settings::launcher_root().join("cache"));
+    let community = gl_bedrock::community_db::list_versions_cached(&state.http, &cache).await;
     let wu = gl_bedrock::wu::list_versions(&state.http).await;
     let gdk = gl_bedrock::gdk::list_versions(&state.http).await;
 

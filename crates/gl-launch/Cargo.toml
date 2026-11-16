@@ -14,6 +14,7 @@ tracing.workspace = true
 tokio.workspace = true
 gl-java = { path = "../gl-java" }
 gl-injection = { path = "../gl-injection" }
+gl-clients = { path = "../gl-clients" }
 
 [dev-dependencies]
 tempfile = "3"

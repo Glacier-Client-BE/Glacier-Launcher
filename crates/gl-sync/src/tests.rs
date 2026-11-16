@@ -105,6 +105,38 @@ fn preview_never_touches_the_filesystem() {
 }
 
 #[test]
+fn dry_run_summary_counts_conflicts_and_would_change_without_touching_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine = SyncEngine::new(tmp.path().join("registry")).unwrap();
+    let pack = make_pack(
+        "packs-link",
+        vec![SyncTarget::DirLink {
+            relative_path: "resourcepacks".to_string(),
+        }],
+    );
+    engine.registry().upsert(pack.clone()).unwrap();
+    let dirs = instance_dirs(tmp.path(), &["clean", "conflicted"]);
+
+    // "conflicted" already has real content in the target folder; "clean" does not.
+    let rp = dirs["conflicted"].join("resourcepacks");
+    std::fs::create_dir_all(&rp).unwrap();
+    std::fs::write(rp.join("mine.zip"), b"mine").unwrap();
+
+    let report = engine.preview(&pack.id, &dirs).unwrap();
+    assert!(report.dry_run);
+    let summary = report.summary();
+    assert_eq!(summary.conflicts, 1, "{report:?}");
+    assert_eq!(summary.failed, 0);
+    assert_eq!(summary.would_change, 1, "{report:?}");
+    assert_eq!(report.conflict_entries().count(), 1);
+    assert_eq!(report.conflict_entries().next().unwrap().instance_id, "conflicted");
+
+    // The dry run must not link "clean" nor disturb the conflicted folder.
+    assert!(!dirs["clean"].join("resourcepacks").exists());
+    assert_eq!(std::fs::read(rp.join("mine.zip")).unwrap(), b"mine");
+}
+
+#[test]
 fn dir_link_conflict_requires_explicit_adopt_strategy() {
     let tmp = tempfile::tempdir().unwrap();
     let engine = SyncEngine::new(tmp.path().join("registry")).unwrap();

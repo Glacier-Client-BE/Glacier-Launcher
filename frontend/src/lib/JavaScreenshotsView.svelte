@@ -1,10 +1,11 @@
 <script lang="ts">
   import { t } from './i18nStore.svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import { convertFileSrc } from '@tauri-apps/api/core'
   import PanelHeader from './components/PanelHeader.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
   import IconBtn from './components/IconBtn.svelte'
+  import Thumb from './components/Thumb.svelte'
+  import VirtualList from './components/VirtualList.svelte'
   import type { JavaInstance } from './settings'
 
   // Ported from Home.razor lines 5357-5407 ("Java Screenshots" panel).
@@ -128,16 +129,18 @@
       <small>{t('empty.pressF2GameTakeOneThey')}</small>
     </div>
   {:else}
-    {#each shots as shot (shot.path)}
-      <div class="version-row">
-        <img class="shot-thumb" src={convertFileSrc(shot.path)} alt={shot.name} loading="lazy" />
-        <div class="version-meta">
-          <span class="version-name" title={shot.name}>{shot.name}</span>
-          <span class="version-sub">{(shot.size_bytes / 1024).toFixed(0)} KB</span>
+    <VirtualList items={shots} rowHeight={72} height="62vh">
+      {#snippet row(shot)}
+        <div class="version-row">
+          <Thumb path={shot.path} alt={shot.name} edge={160} class="shot-thumb" />
+          <div class="version-meta">
+            <span class="version-name" title={shot.name}>{shot.name}</span>
+            <span class="version-sub">{(shot.size_bytes / 1024).toFixed(0)} KB</span>
+          </div>
+          <IconBtn ghost icon="fa-solid fa-trash" title="Delete" onClick={() => remove(shot)} />
         </div>
-        <IconBtn ghost icon="fa-solid fa-trash" title="Delete" onClick={() => remove(shot)} />
-      </div>
-    {/each}
+      {/snippet}
+    </VirtualList>
   {/if}
 </div>
 

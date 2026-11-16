@@ -532,3 +532,190 @@ pub fn delete_all_data(app: AppHandle) -> Result<(), String> {
     // an AppState built from data that no longer exists on disk.
     app.restart();
 }
+
+// ---------------------------------------------------------------------------
+// System doctor (Tier 1.2). The pure model and checks live in
+// gl_launch::doctor. This section is the Windows probe and the repair runner.
+// The frontend only ever sends a CheckId. Repairs are rebuilt here from the
+// fixed constants in gl_launch::doctor, so no URL, path or command comes from
+// the frontend.
+// ---------------------------------------------------------------------------
+
+use gl_launch::doctor::{self, CheckId, CheckResult, DoctorContext, FixAction, SystemProbe};
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Runs a PowerShell snippet hidden and returns stdout. Err carries stderr.
+fn ps_output(script: &str) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn reg_u32(hive: &winreg::RegKey, path: &str, name: &str) -> Option<u32> {
+    hive.open_subkey(path).ok()?.get_value::<u32, _>(name).ok()
+}
+
+fn reg_string(hive: &winreg::RegKey, path: &str, name: &str) -> Option<String> {
+    hive.open_subkey(path).ok()?.get_value::<String, _>(name).ok()
+}
+
+const WEBVIEW2_CLIENT_KEY: &str = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+
+struct WindowsProbe;
+
+impl SystemProbe for WindowsProbe {
+    fn vc_runtime_x64_installed(&self) -> bool {
+        let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+        reg_u32(&hklm, r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64", "Installed") == Some(1)
+    }
+
+    fn appx_installed(&self, package_name: &str) -> bool {
+        // Only a constant name from gl_launch::doctor reaches this, so no escaping is needed.
+        ps_output(&format!(
+            "(Get-AppxPackage -Name '{package_name}' -ErrorAction SilentlyContinue | Measure-Object).Count"
+        ))
+        .ok()
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .is_some_and(|n| n > 0)
+    }
+
+    fn webview2_installed(&self) -> bool {
+        let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let machine = reg_string(&hklm, &format!(r"SOFTWARE\WOW6432Node\{WEBVIEW2_CLIENT_KEY}"), "pv");
+        let user = reg_string(&hkcu, &format!(r"Software\{WEBVIEW2_CLIENT_KEY}"), "pv");
+        [machine, user]
+            .into_iter()
+            .flatten()
+            .any(|pv| !pv.trim().is_empty() && pv != "0.0.0.0")
+    }
+
+    fn developer_mode_enabled(&self) -> bool {
+        let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+        reg_u32(
+            &hklm,
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock",
+            "AllowDevelopmentWithoutDevLicense",
+        ) == Some(1)
+    }
+
+    fn is_elevated(&self) -> bool {
+        use std::os::windows::process::CommandExt;
+        // `net session` succeeds only for an elevated token.
+        std::process::Command::new("net")
+            .arg("session")
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    fn defender_exclusion_paths(&self) -> Result<Vec<String>, String> {
+        let out = ps_output("Get-MpPreference | Select-Object -ExpandProperty ExclusionPath")?;
+        Ok(out
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect())
+    }
+}
+
+fn doctor_context() -> DoctorContext {
+    DoctorContext {
+        client_dll_dirs: vec![get_launcher_root()],
+    }
+}
+
+/// PowerShell single-quoted literal: doubles any embedded quote.
+fn ps_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// Writes `script` to a temp .ps1 and runs it in one elevated PowerShell (one UAC prompt).
+fn run_elevated_ps(script: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let file = std::env::temp_dir().join("glacier_doctor_fix.ps1");
+    std::fs::write(&file, script).map_err(|e| format!("could not write fix script: {e}"))?;
+    let outer = format!(
+        "$p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',{}); exit $p.ExitCode",
+        ps_quote(&file.to_string_lossy())
+    );
+    let status = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &outer])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&file);
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(_) => Err("The administrator step did not finish. It may have been cancelled at the UAC prompt.".into()),
+        Err(e) => Err(e),
+    }
+}
+
+fn open_with_shell(target: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("explorer.exe")
+        .arg(target)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+fn execute_fix(action: &FixAction) -> Result<(), String> {
+    match action {
+        FixAction::InstallVcRuntime { url } => run_elevated_ps(&format!(
+            "$ErrorActionPreference = 'Stop'\n\
+             try {{\n\
+               $p = Join-Path $env:TEMP 'glacier_vc_redist_x64.exe'\n\
+               Invoke-WebRequest -Uri {url} -OutFile $p -UseBasicParsing\n\
+               $r = Start-Process -FilePath $p -ArgumentList '/install','/quiet','/norestart' -Wait -PassThru\n\
+               Remove-Item $p -ErrorAction SilentlyContinue\n\
+               if ($r.ExitCode -eq 0 -or $r.ExitCode -eq 3010) {{ exit 0 }} else {{ exit $r.ExitCode }}\n\
+             }} catch {{ Write-Error $_; exit 1 }}",
+            url = ps_quote(url)
+        )),
+        FixAction::AddDefenderExclusions { paths } => {
+            let list = paths.iter().map(|p| ps_quote(p)).collect::<Vec<_>>().join(",");
+            run_elevated_ps(&format!(
+                "try {{ Add-MpPreference -ExclusionPath @({list}); exit 0 }} catch {{ Write-Error $_; exit 1 }}"
+            ))
+        }
+        FixAction::OpenStore { uri } | FixAction::OpenSettings { uri } => open_with_shell(uri),
+        FixAction::OpenUrl { url } => open_with_shell(url),
+    }
+}
+
+/// Probes every requirement and returns one result per check.
+#[tauri::command]
+pub async fn run_system_doctor() -> Result<Vec<CheckResult>, String> {
+    tauri::async_runtime::spawn_blocking(|| doctor::run_checks(&WindowsProbe, &doctor_context()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Applies the repair for one check. The UI must confirm before calling this.
+/// The plan is rebuilt from a fresh probe, so a stale or forged request cannot run anything else.
+#[tauri::command]
+pub async fn apply_system_fix(check: CheckId) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let plan = doctor::plan_fix(check, &WindowsProbe, &doctor_context())
+            .ok_or_else(|| "Nothing to repair for this check.".to_string())?;
+        execute_fix(&plan.action)?;
+        Ok(format!("Done: {}. Run the check again to confirm.", plan.description))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

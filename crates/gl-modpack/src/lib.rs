@@ -9,6 +9,7 @@ pub mod jar_inspect;
 pub mod loaders;
 pub mod manifest;
 pub mod models;
+pub mod mod_snapshot;
 pub mod modrinth;
 pub mod pack_preview;
 pub mod unified;

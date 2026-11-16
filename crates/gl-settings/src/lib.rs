@@ -9,6 +9,7 @@
 
 pub mod notifications;
 pub mod themes;
+pub mod user_error;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -59,6 +60,14 @@ pub struct SavedServer {
 
 fn default_bedrock_port() -> i32 {
     19132
+}
+
+fn default_backup_keep_last() -> i32 {
+    10
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// A saved Microsoft/Xbox → Minecraft sign-in, mirroring `Models.JavaAccount`.
@@ -320,6 +329,20 @@ pub struct LauncherSettings {
     /// an auto-backup fires (manual backups don't reset it).
     pub bedrock_launches_since_backup: i32,
 
+    /// Retention for automatic backups (auto, pre-version-switch,
+    /// pre-modpack-update): keep the newest N and delete older ones. `0`
+    /// keeps everything. Manual backups are never pruned.
+    #[serde(default = "default_backup_keep_last")]
+    pub backup_keep_last: i32,
+    /// Snapshot the live Bedrock com.mojang folders before switching
+    /// instances, so a bad switch can be rolled back from the Backups panel.
+    #[serde(default = "default_true")]
+    pub backup_before_version_switch: bool,
+    /// Snapshot a Java instance's `mods/` and `config/` before a modpack
+    /// update overwrites them.
+    #[serde(default = "default_true")]
+    pub backup_before_modpack_update: bool,
+
     /// Feature 23: whether the user has dismissed the one-time marketplace
     /// content reminder banner on the Bedrock Worlds/Backups panels.
     pub bedrock_marketplace_reminder_dismissed: bool,
@@ -505,6 +528,9 @@ impl Default for LauncherSettings {
 
             bedrock_auto_backup_every_n_launches: 0,
             bedrock_launches_since_backup: 0,
+            backup_keep_last: default_backup_keep_last(),
+            backup_before_version_switch: true,
+            backup_before_modpack_update: true,
 
             bedrock_marketplace_reminder_dismissed: false,
             bedrock_favorite_screenshots: Vec::new(),

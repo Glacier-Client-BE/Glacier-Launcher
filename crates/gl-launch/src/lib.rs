@@ -7,6 +7,7 @@
 //!   client-DLL injection.
 
 pub mod bedrock;
+pub mod doctor;
 pub mod error;
 pub mod java;
 pub mod process_state;

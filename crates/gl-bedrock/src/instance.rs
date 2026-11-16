@@ -204,7 +204,19 @@ impl BedrockInstanceService {
     /// `src-tauri/src/commands/bedrock.rs::switch_bedrock_instance`, which can
     /// reach `gl_bedrock::wu`'s package registration; keeping it out of here
     /// leaves this service free of any dependency on package registration.
-    pub fn switch_to(&mut self, id: &str, live_root: &Path) -> Result<bool> {
+    ///
+    /// `game_running` must be the live answer from the caller: the live
+    /// folders are never touched while the game is running, so this returns
+    /// [`BedrockError::GameRunning`] before doing anything.
+    ///
+    /// Failure handling: each folder swap is rolled back on its own failure
+    /// (see [`apply_folder_set`]); if the index write fails after the live
+    /// folders were already swapped, the live folders are restored from the
+    /// snapshot taken at the start, and the in-memory active id is reverted.
+    pub fn switch_to(&mut self, id: &str, live_root: &Path, game_running: bool) -> Result<bool> {
+        if game_running {
+            return Err(BedrockError::GameRunning);
+        }
         let target = self
             .find(id)
             .ok_or_else(|| BedrockError::InstanceNotFound(id.to_string()))?;
@@ -220,25 +232,41 @@ impl BedrockInstanceService {
         }
 
         let current = self.index.active_id.clone().and_then(|a| self.find(&a));
+        let previous_active = self.index.active_id.clone();
 
+        // 1. Snapshot the live state into the current instance. Live is not
+        //    modified by this step if it fails.
         if let Some(current) = &current {
-            sync_folder_set(live_root, Path::new(&current.directory))?;
+            apply_folder_set(live_root, Path::new(&current.directory))?;
         }
-        sync_folder_set(Path::new(&target.directory), live_root)?;
+        // 2. Swap the target into live. Rolls itself back on failure.
+        apply_folder_set(Path::new(&target.directory), live_root)?;
 
+        // 3. Commit the new active id. If that write fails, undo the swap so
+        //    disk and index agree again.
         self.index.active_id = Some(target.id.clone());
         if let Some(stored) = self.find_mut(&target.id) {
             stored.updated_at = now_iso();
         }
-        self.save_index()?;
+        if let Err(err) = self.save_index() {
+            self.index.active_id = previous_active;
+            if let Some(current) = &current {
+                let _ = apply_folder_set(Path::new(&current.directory), live_root);
+            }
+            return Err(err);
+        }
         Ok(true)
     }
 
     /// Archives the live com.mojang state into the active instance's
     /// directory without switching instances (mirrors `SaveActiveAsync`).
-    pub fn save_active(&self, live_root: &Path) -> Result<()> {
+    /// Refuses while the game is running, same as [`Self::switch_to`].
+    pub fn save_active(&self, live_root: &Path, game_running: bool) -> Result<()> {
+        if game_running {
+            return Err(BedrockError::GameRunning);
+        }
         let active = self.active_instance()?;
-        sync_folder_set(live_root, Path::new(&active.directory))
+        apply_folder_set(live_root, Path::new(&active.directory))
     }
 
     pub fn backup_instance(
@@ -277,7 +305,7 @@ impl BedrockInstanceService {
         if self.index.instances.is_empty() {
             let instance = self.create("Default", "")?;
             if let Some(live_root) = live_root {
-                let _ = sync_folder_set(live_root, Path::new(&instance.directory));
+                let _ = apply_folder_set(live_root, Path::new(&instance.directory));
             }
             self.index.active_id = Some(instance.id);
             self.save_index()?;
@@ -314,22 +342,156 @@ impl BedrockInstanceService {
     }
 }
 
-/// Replaces each managed folder under `dest_root` with the corresponding
-/// folder from `source_root` (deleting the destination copy first), mirroring
-/// `BedrockInstanceService.SyncFolderSet`.
-fn sync_folder_set(source_root: &Path, dest_root: &Path) -> Result<()> {
-    std::fs::create_dir_all(dest_root).ctx(dest_root)?;
-    for folder in MANAGED_FOLDERS {
-        let src = source_root.join(folder);
-        let dst = dest_root.join(folder);
+/// Suffix for a managed folder parked aside while it is being replaced.
+const SWAP_ASIDE_SUFFIX: &str = "gl-swap-old";
 
-        if dst.is_dir() {
-            let _ = std::fs::remove_dir_all(&dst);
+/// Replaces each managed folder under `dest_root` with the corresponding
+/// folder from `source_root`, mirroring `BedrockInstanceService.SyncFolderSet`.
+///
+/// Each destination folder is first renamed aside (not deleted), then the
+/// source is copied in. If anything fails, every folder already moved aside
+/// is restored and any partial copy removed, so `dest_root` ends up exactly
+/// as it was. Only after the whole set succeeds are the parked copies deleted.
+fn apply_folder_set(source_root: &Path, dest_root: &Path) -> Result<()> {
+    std::fs::create_dir_all(dest_root).ctx(dest_root)?;
+
+    // (destination folder, parked-aside location) for each folder moved aside.
+    let mut parked: Vec<(PathBuf, PathBuf)> = Vec::new();
+
+    let outcome = (|| -> Result<()> {
+        for folder in MANAGED_FOLDERS {
+            let src = source_root.join(folder);
+            let dst = dest_root.join(folder);
+            let aside = dest_root.join(format!("{folder}.{SWAP_ASIDE_SUFFIX}"));
+
+            if dst.is_dir() {
+                if aside.exists() {
+                    std::fs::remove_dir_all(&aside).ctx(&aside)?;
+                }
+                std::fs::rename(&dst, &aside).ctx(&dst)?;
+                parked.push((dst.clone(), aside));
+            }
+            if src.is_dir() {
+                copy_directory(&src, &dst)?;
+            }
         }
-        if !src.is_dir() {
-            continue;
+        Ok(())
+    })();
+
+    match outcome {
+        Ok(()) => {
+            for (_, aside) in &parked {
+                // Leftover parked copies are harmless; a later swap clears them.
+                let _ = std::fs::remove_dir_all(aside);
+            }
+            Ok(())
         }
-        copy_directory(&src, &dst)?;
+        Err(err) => {
+            for (dst, aside) in parked.iter().rev() {
+                if dst.exists() {
+                    let _ = std::fs::remove_dir_all(dst);
+                }
+                let _ = std::fs::rename(aside, dst);
+            }
+            Err(err)
+        }
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod swap_tests {
+    use super::*;
+    use std::fs;
+
+    fn write_world(com_mojang: &Path, name: &str, data: &str) {
+        let world = com_mojang.join("minecraftWorlds").join(name);
+        fs::create_dir_all(&world).unwrap();
+        fs::write(world.join("level.dat"), data).unwrap();
+    }
+
+    fn world_data(com_mojang: &Path, name: &str) -> Option<String> {
+        fs::read_to_string(com_mojang.join("minecraftWorlds").join(name).join("level.dat")).ok()
+    }
+
+    #[test]
+    fn world_added_to_instance_a_is_absent_from_instance_b() {
+        let tmp = tempfile::tempdir().unwrap();
+        let live = tmp.path().join("live");
+        fs::create_dir_all(&live).unwrap();
+        let mut svc = BedrockInstanceService::new(tmp.path().join("store"), None).unwrap();
+        let a = svc.active_instance().unwrap();
+        let b = svc.create("B", "").unwrap();
+
+        // World is created while instance A is active.
+        write_world(&live, "WorldA", "a");
+        assert!(svc.switch_to(&b.id, &live, false).unwrap());
+
+        assert_eq!(world_data(&live, "WorldA"), None, "live must not show A's world");
+        assert_eq!(
+            world_data(Path::new(&b.directory), "WorldA"),
+            None,
+            "instance B must not contain A's world"
+        );
+
+        // Switching back brings A's world back, from A's own snapshot.
+        assert!(svc.switch_to(&a.id, &live, false).unwrap());
+        assert_eq!(world_data(&live, "WorldA").as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn running_game_blocks_switch_and_save_without_touching_live() {
+        let tmp = tempfile::tempdir().unwrap();
+        let live = tmp.path().join("live");
+        fs::create_dir_all(&live).unwrap();
+        let mut svc = BedrockInstanceService::new(tmp.path().join("store"), None).unwrap();
+        let a = svc.active_instance().unwrap();
+        let b = svc.create("B", "").unwrap();
+        write_world(&live, "Live", "x");
+
+        let err = svc.switch_to(&b.id, &live, true).unwrap_err();
+        assert!(matches!(err, BedrockError::GameRunning));
+        assert!(svc.save_active(&live, true).is_err());
+        assert_eq!(svc.active_instance_id(), Some(a.id.as_str()));
+        assert_eq!(world_data(&live, "Live").as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn failed_index_write_restores_live_and_active_instance() {
+        let tmp = tempfile::tempdir().unwrap();
+        let live = tmp.path().join("live");
+        fs::create_dir_all(&live).unwrap();
+        let store = tmp.path().join("store");
+        let mut svc = BedrockInstanceService::new(&store, None).unwrap();
+        let a = svc.active_instance().unwrap();
+        let b = svc.create("B", "").unwrap();
+        write_world(&live, "WorldA", "a");
+
+        // Make the index write fail: occupy instances.json with a directory.
+        let index = store.join("instances.json");
+        fs::remove_file(&index).unwrap();
+        fs::create_dir(&index).unwrap();
+
+        assert!(svc.switch_to(&b.id, &live, false).is_err());
+        assert_eq!(svc.active_instance_id(), Some(a.id.as_str()));
+        assert_eq!(world_data(&live, "WorldA").as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn folder_set_swap_rolls_back_earlier_folders_when_a_later_one_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("source");
+        let dest = tmp.path().join("dest");
+        write_world(&source, "W", "source");
+        fs::create_dir_all(source.join("resource_packs")).unwrap();
+        fs::write(source.join("resource_packs").join("p.txt"), "src").unwrap();
+        write_world(&dest, "W", "dest");
+        fs::create_dir_all(dest.join("resource_packs")).unwrap();
+        // Blocks the second folder's parking step, after the first folder
+        // (minecraftWorlds) has already been swapped.
+        fs::write(dest.join("resource_packs.gl-swap-old"), "blocker").unwrap();
+
+        assert!(apply_folder_set(&source, &dest).is_err());
+        assert_eq!(world_data(&dest, "W").as_deref(), Some("dest"));
+        assert!(!dest.join("resource_packs").join("p.txt").exists());
+    }
 }

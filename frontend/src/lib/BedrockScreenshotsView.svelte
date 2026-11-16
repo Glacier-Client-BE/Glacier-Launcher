@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Thumb from './components/Thumb.svelte'
   import { t } from './i18nStore.svelte'
 /**
  * Literal port of the `bedrockscreenshots` panel — Home.razor:4375-4477, with
@@ -275,6 +276,11 @@ loadFavorites()
 </script>
 
 <style>
+  /* Native windowing for the tile grid: off-screen tiles skip layout and paint. */
+  .screenshot-tile {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+  }
   .bs-bulk {
     gap: 8px;
     padding: 8px 14px;
@@ -388,7 +394,7 @@ loadFavorites()
               <i class="fa-solid {selectedPaths.has(shot.path) ? 'fa-square-check' : 'fa-square'}"></i>
             </div>
           {/if}
-          <img src={screenshotUrl(shot.path)} loading="lazy" decoding="async" alt={shot.name} />
+          <Thumb path={shot.path} alt={shot.name} edge={320} />
           <div class="screenshot-tile-actions">
             <button
               type="button"

@@ -17,6 +17,7 @@ pub mod java_mods;
 pub mod java_packs;
 pub mod java_process;
 pub mod java_screenshots;
+pub mod thumbs;
 pub mod java_worlds;
 pub mod launch;
 pub mod launcher_import;

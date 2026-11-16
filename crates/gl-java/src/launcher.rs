@@ -11,7 +11,9 @@
 
 use crate::error::{io_err, JavaError, Result};
 use crate::util::quote_arg;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha1::{Digest, Sha1};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -324,6 +326,80 @@ pub fn build_classpath(profile: &VersionProfile) -> Vec<PathBuf> {
         }
     }
     cp
+}
+
+/// Per-version classpath cache, stored as `versions/<id>/classpath.cache.json`.
+const CLASSPATH_CACHE_FILE: &str = "classpath.cache.json";
+/// Longest `inheritsFrom` chain followed when fingerprinting a version.
+const MAX_INHERITANCE_DEPTH: usize = 16;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ClasspathCache {
+    fingerprint: String,
+    entries: Vec<PathBuf>,
+}
+
+/// SHA-1 over the version JSON and every ancestor it inherits from, so any
+/// edit to the chain changes it. `None` when a file in the chain is missing
+/// or unreadable, which means the cache is not used.
+fn version_fingerprint(id: &str, mc_dir: &Path) -> Option<String> {
+    let mut hasher = Sha1::new();
+    let mut cur = id.to_string();
+    for _ in 0..MAX_INHERITANCE_DEPTH {
+        let path = mc_dir
+            .join("versions")
+            .join(&cur)
+            .join(format!("{cur}.json"));
+        let bytes = std::fs::read(&path).ok()?;
+        hasher.update(cur.as_bytes());
+        hasher.update([0u8]);
+        hasher.update(&bytes);
+        hasher.update([0u8]);
+        let json: Value = serde_json::from_slice(&bytes).ok()?;
+        match json.get("inheritsFrom").and_then(|v| v.as_str()) {
+            Some(parent) if !parent.is_empty() => cur = parent.to_string(),
+            _ => return Some(format!("{:x}", hasher.finalize())),
+        }
+    }
+    None
+}
+
+/// Same result as [`read_version_profile`] followed by [`build_classpath`],
+/// but reuses the classpath saved for this instance's version while the
+/// version JSON chain is unchanged and every entry still exists on disk.
+/// A missing, stale or unreadable cache just rebuilds it.
+pub fn load_classpath(id: &str, mc_dir: &Path) -> Result<Vec<PathBuf>> {
+    let cache_path = mc_dir.join("versions").join(id).join(CLASSPATH_CACHE_FILE);
+    let fingerprint = version_fingerprint(id, mc_dir);
+
+    if let Some(fp) = &fingerprint {
+        let cached: Option<ClasspathCache> = std::fs::read(&cache_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let Some(cached) = cached {
+            if &cached.fingerprint == fp && cached.entries.iter().all(|p| p.is_file()) {
+                return Ok(cached.entries);
+            }
+        }
+    }
+
+    let profile = read_version_profile(id, mc_dir)?;
+    let entries = build_classpath(&profile);
+
+    if let Some(fingerprint) = fingerprint {
+        // Best effort: a failed write only costs a rebuild next launch.
+        let cache = ClasspathCache {
+            fingerprint,
+            entries: entries.clone(),
+        };
+        if let Ok(bytes) = serde_json::to_vec(&cache) {
+            let tmp = cache_path.with_extension("json.part");
+            if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &cache_path).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        }
+    }
+    Ok(entries)
 }
 
 /// Options mirroring the relevant `LauncherSettings`/`JavaInstance` fields
@@ -919,4 +995,74 @@ fn md5(input: &[u8]) -> [u8; 16] {
     out[8..12].copy_from_slice(&c0.to_le_bytes());
     out[12..16].copy_from_slice(&d0.to_le_bytes());
     out
+}
+
+#[cfg(test)]
+mod classpath_cache_tests {
+    use super::*;
+    use std::fs;
+
+    const VERSION: &str = r#"{"id":"1.0","mainClass":"Main","assetIndex":{"id":"1"},"libraries":[{"name":"a:b:1.0","downloads":{"artifact":{"path":"a/b/1.0/b-1.0.jar","url":"https://example.invalid/b.jar"}}}]}"#;
+    const VERSION_V2: &str = r#"{"id":"1.0","mainClass":"Main","assetIndex":{"id":"1"},"libraries":[{"name":"c:d:2.0","downloads":{"artifact":{"path":"c/d/2.0/d-2.0.jar","url":"https://example.invalid/d.jar"}}}]}"#;
+
+    fn write_version(mc: &Path, json: &str) {
+        let dir = mc.join("versions").join("1.0");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("1.0.json"), json).unwrap();
+    }
+
+    fn cache_path(mc: &Path) -> PathBuf {
+        mc.join("versions").join("1.0").join(CLASSPATH_CACHE_FILE)
+    }
+
+    /// Replaces the saved entries, keeping the fingerprint, so a later call
+    /// can only return them if it really read the cache.
+    fn tamper_entries(mc: &Path, entries: Vec<PathBuf>) {
+        let path = cache_path(mc);
+        let mut cache: ClasspathCache = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        cache.entries = entries;
+        fs::write(&path, serde_json::to_vec(&cache).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn unchanged_version_reuses_saved_classpath() {
+        let mc = tempfile::tempdir().unwrap();
+        write_version(mc.path(), VERSION);
+        let first = load_classpath("1.0", mc.path()).unwrap();
+        assert_eq!(first.len(), 1);
+        assert!(cache_path(mc.path()).is_file());
+
+        let sentinel = mc.path().join("sentinel.jar");
+        fs::write(&sentinel, b"x").unwrap();
+        tamper_entries(mc.path(), vec![sentinel.clone()]);
+        assert_eq!(load_classpath("1.0", mc.path()).unwrap(), vec![sentinel]);
+    }
+
+    #[test]
+    fn changed_version_json_rebuilds_classpath() {
+        let mc = tempfile::tempdir().unwrap();
+        write_version(mc.path(), VERSION);
+        load_classpath("1.0", mc.path()).unwrap();
+
+        let sentinel = mc.path().join("sentinel.jar");
+        fs::write(&sentinel, b"x").unwrap();
+        tamper_entries(mc.path(), vec![sentinel.clone()]);
+
+        write_version(mc.path(), VERSION_V2);
+        let rebuilt = load_classpath("1.0", mc.path()).unwrap();
+        assert_eq!(rebuilt.len(), 1);
+        assert_ne!(rebuilt, vec![sentinel]);
+        assert!(rebuilt[0].to_string_lossy().contains("d-2.0.jar"));
+    }
+
+    #[test]
+    fn missing_entry_rebuilds_classpath() {
+        let mc = tempfile::tempdir().unwrap();
+        write_version(mc.path(), VERSION);
+        load_classpath("1.0", mc.path()).unwrap();
+        tamper_entries(mc.path(), vec![mc.path().join("gone.jar")]);
+
+        let rebuilt = load_classpath("1.0", mc.path()).unwrap();
+        assert!(rebuilt[0].to_string_lossy().contains("b-1.0.jar"));
+    }
 }

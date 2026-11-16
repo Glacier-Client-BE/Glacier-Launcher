@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Thumb from './components/Thumb.svelte'
   import { t } from './i18nStore.svelte'
 /**
  * Literal port of the `bedrockworlds` panel — Home.razor:3829-3928, with
@@ -326,7 +327,7 @@ loadMarketplaceReminderDismissed()
       <div class="client-card">
         <div class="client-card-header">
           {#if iconUrl}
-            <img class="client-card-icon client-card-icon-img" src={iconUrl} alt="" loading="lazy" decoding="async" />
+            <Thumb path={world.icon_path ?? ''} alt="" edge={128} class="client-card-icon client-card-icon-img" />
           {:else}
             <div class="client-card-icon bw-initial" style="background:{worldFallbackColor(world.name)}22; color:{worldFallbackColor(world.name)};">
               {worldInitial(world.name)}
