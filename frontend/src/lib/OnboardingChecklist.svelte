@@ -74,17 +74,15 @@
       {/if}
       <span class="onboarding-checklist-count">{doneCount} of {items.length}</span>
     </span>
-    {#if allDone}
-      <button
-        type="button"
-        class="onboarding-checklist-dismiss"
-        onclick={dismiss}
-        onmousedown={(e) => e.stopPropagation()}
-        aria-label={t('tt.dismissChecklist')}
-      >
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    {/if}
+    <button
+      type="button"
+      class="onboarding-checklist-dismiss"
+      onclick={dismiss}
+      onmousedown={(e) => e.stopPropagation()}
+      aria-label={t('tt.dismissChecklist')}
+    >
+      <i class="fa-solid fa-xmark"></i>
+    </button>
   </div>
   <div class="onboarding-checklist-progress" aria-hidden="true">
     <span class="onboarding-checklist-progress-bar" style="transform: scaleX({progressScale})"></span>
@@ -118,22 +116,26 @@
 
 <style>
   /* N5100-safe: opacity/transform-only motion, no box-shadow or filter animation. */
-  .onboarding-checklist-card {
-    margin: 8px 0;
-    padding: var(--card-pad-y) var(--card-pad-x);
-    background: var(--bg-item);
-    border-radius: var(--r-md);
-    box-shadow: var(--shadow-sm);
-    animation: onboarding-checklist-in 0.18s var(--ease-out);
+  .onboarding-checklist-card.onboarding-checklist-card {
+    margin: 0;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    box-shadow: none;
+    animation: onboarding-checklist-in var(--dur-base, 180ms) var(--ease-out);
   }
 
   @keyframes onboarding-checklist-in {
-    from { opacity: 0; transform: translateY(-4px); }
+    from { opacity: 0; transform: translateY(-5px); }
     to { opacity: 1; transform: translateY(0); }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .onboarding-checklist-card {
+    .onboarding-checklist-card.onboarding-checklist-card {
       animation: none;
     }
   }
@@ -142,39 +144,48 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    min-height: 32px;
   }
 
   .onboarding-checklist-title {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 13px;
+    gap: 8px;
+    font-size: 14px;
     font-weight: 600;
     color: var(--text);
   }
 
   .onboarding-checklist-title i {
-    color: var(--accent-hover);
+    color: var(--text-muted);
+    font-size: 16px;
+  }
+
+  .onboarding-checklist-count {
+    margin-left: 4px;
+    font-weight: 500;
+    font-size: 12px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
   }
 
   .onboarding-checklist-dismiss {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     background: transparent;
-    border: none;
-    border-radius: var(--r-pill);
+    border: 0;
+    border-radius: 8px;
     color: var(--text-dim);
     cursor: pointer;
-    font-size: 12px;
+    font-size: 16px;
     transition: background var(--t), color var(--t);
   }
 
   .onboarding-checklist-dismiss:hover {
-    background: var(--bg-item-hover);
+    background: var(--bg-item);
     color: var(--text);
   }
 
@@ -183,18 +194,10 @@
     outline-offset: 2px;
   }
 
-  .onboarding-checklist-count {
-    margin-left: 6px;
-    font-weight: 500;
-    font-size: 11px;
-    color: var(--text-dim);
-  }
-
   .onboarding-checklist-progress {
     height: 4px;
-    margin-bottom: 10px;
     background: var(--bg-inset);
-    border-radius: var(--r-pill);
+    border-radius: 4px;
     overflow: hidden;
   }
 
@@ -203,7 +206,7 @@
     width: 100%;
     height: 100%;
     background: var(--green);
-    border-radius: var(--r-pill);
+    border-radius: 4px;
     transform-origin: left center;
     transition: transform 0.3s var(--ease-out);
   }
@@ -216,69 +219,91 @@
 
   .onboarding-checklist-items {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 8px;
-  }
-
-  .onboarding-checklist-item.next {
-    background: color-mix(in srgb, var(--accent) 16%, var(--bg-inset));
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
-  }
-
-  .onboarding-checklist-item.next i:first-child {
-    color: var(--accent-hover);
   }
 
   .onboarding-checklist-item {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 32px;
-    padding: 6px 10px;
+    gap: 12px;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 12px;
     background: var(--bg-inset);
-    border: none;
-    border-radius: var(--r-sm);
-    color: var(--text-dim);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text-muted);
     font-family: inherit;
-    font-size: 12px;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
   }
 
-  button.onboarding-checklist-item {
-    cursor: pointer;
-    transition: background var(--t), color var(--t);
-  }
-
-  button.onboarding-checklist-item:hover {
-    background: var(--bg-item-hover);
-    color: var(--text);
-  }
-
-  button.onboarding-checklist-item:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  .onboarding-checklist-item i {
+    flex: none;
+    width: 16px;
+    font-size: 16px;
+    text-align: center;
+    color: var(--text-dim);
   }
 
   .onboarding-checklist-item.done {
     color: var(--text);
   }
 
-  .onboarding-checklist-item i:first-child {
-    color: var(--text-dim);
-    font-size: 12px;
-  }
-
   .onboarding-checklist-item.done i:first-child {
     color: var(--green);
   }
 
+  .onboarding-checklist-item.done i:nth-child(2) {
+    color: var(--text);
+  }
+
+  .onboarding-checklist-item.next {
+    background: var(--bg-raised);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  .onboarding-checklist-item.next i:nth-child(2) {
+    color: var(--accent);
+  }
+
+  .onboarding-checklist-label {
+    flex: 1;
+    min-width: 0;
+  }
+
   .onboarding-checklist-state {
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 400;
     color: var(--text-dim);
   }
 
   .onboarding-checklist-item.done .onboarding-checklist-state {
     color: var(--green);
-    font-weight: 600;
+    font-weight: 500;
+  }
+
+  button.onboarding-checklist-item {
+    cursor: pointer;
+    transition: border-color var(--t), transform var(--dur-fast, 120ms) var(--ease-out);
+  }
+
+  button.onboarding-checklist-item:hover {
+    border-color: color-mix(in srgb, var(--text) 14%, transparent);
+  }
+
+  button.onboarding-checklist-item.next:hover {
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+
+  button.onboarding-checklist-item:active {
+    transform: scale(0.98);
+  }
+
+  button.onboarding-checklist-item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 </style>

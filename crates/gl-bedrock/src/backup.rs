@@ -2,7 +2,6 @@
 //! Mirrors `Services/BedrockBackupService.cs`.
 
 use std::fs::File;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use zip::write::SimpleFileOptions;
@@ -11,7 +10,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use crate::error::{BedrockError, IoContext, Result};
 use crate::model::BedrockBackup;
 use crate::util::{
-    iso_from_systemtime, now_iso, sanitize_file_component, walk_files, write_atomic,
+    iso_from_systemtime, now_iso, sanitize_file_component, walk_files, write_atomic_from_reader,
 };
 
 /// The com.mojang subfolders that make up a "full" Bedrock backup/instance
@@ -160,15 +159,13 @@ impl BedrockBackupService {
                 let relative = file_path.strip_prefix(&src_dir).unwrap_or(&file_path);
                 let entry_name =
                     format!("{folder}/{}", relative.to_string_lossy().replace('\\', "/"));
-                let mut bytes = Vec::new();
-                if File::open(&file_path)
-                    .and_then(|mut f| f.read_to_end(&mut bytes))
-                    .is_err()
-                {
+                // Stream each file into the archive instead of buffering it
+                // whole, so one large world file can't spike memory.
+                let Ok(mut source) = File::open(&file_path) else {
                     continue;
-                }
+                };
                 archive.start_file(entry_name, options)?;
-                archive.write_all(&bytes).ctx(dest_path)?;
+                std::io::copy(&mut source, &mut archive).ctx(dest_path)?;
             }
         }
 
@@ -240,9 +237,7 @@ impl BedrockBackupService {
             if let Some(parent) = dest_path.parent() {
                 std::fs::create_dir_all(parent).ctx(parent)?;
             }
-            let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes).ctx(&dest_path)?;
-            write_atomic(&dest_path, &bytes)?;
+            write_atomic_from_reader(&dest_path, &mut entry)?;
         }
 
         Ok(())

@@ -1,15 +1,22 @@
 <script lang="ts">
+  import { portal } from '../portal'
   export interface TabDef {
     id: string
     label: string
     icon: string
   }
 
-  let { tabs, active, onSelect }: { tabs: TabDef[]; active: string; onSelect: (id: string) => void } =
-    $props()
+  /// `header` places the strip in a panel header (Browse / Installed / Modpacks,
+  /// instance-detail tabs): the board's segmented control, label-only.
+  let {
+    tabs,
+    active,
+    onSelect,
+    header = false,
+  }: { tabs: TabDef[]; active: string; onSelect: (id: string) => void; header?: boolean } = $props()
 </script>
 
-<div class="panel-tabs" role="tablist">
+<div class="panel-tabs" class:panel-tabs-header={header} role="tablist" use:portal={header ? 'tb-center' : null}>
   {#each tabs as tab (tab.id)}
     <button
       type="button"

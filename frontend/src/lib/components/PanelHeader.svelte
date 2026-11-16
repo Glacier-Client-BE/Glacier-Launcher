@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../i18nStore.svelte'
   import type { Snippet } from 'svelte'
+  import { portal } from '../portal'
 
   /**
    * Every panel's back control now uses the same glyph and the same
@@ -11,15 +12,24 @@
    */
   let {
     title,
+    subtitle,
     onBack,
     extraActions,
+    lead,
     backIcon = 'fa-arrow-left',
     breadcrumb = [],
     onBreadcrumbJump,
+    inline = false,
   }: {
     title: string
+    /** Muted line under the title (mockup header subline), e.g. a count or
+     *  the edition name. Omitted or empty renders nothing. */
+    subtitle?: string
     onBack?: () => void
     extraActions?: Snippet
+    /** Inline content after the title, e.g. "for" + instance picker in
+     *  "Mods & content for <instance>". */
+    lead?: Snippet
     backIcon?: string
     /** Optional trail e.g. ['Home', 'Utilities', 'Shaders']. Empty/omitted
      * renders nothing, so panels that don't opt in look exactly as before. */
@@ -29,12 +39,14 @@
      *  default) keeps every non-current segment as inert text, exactly as
      *  before this existed. */
     onBreadcrumbJump?: (index: number) => void
+    /** Render in place (dialogs) instead of in the top bar's slots. */
+    inline?: boolean
   } = $props()
 </script>
 
-<div class="panel-header {onBack ? 'has-back' : ''}">
+<div class="panel-header {onBack ? 'has-back' : ''} {inline ? 'panel-header-inline' : ''}">
   {#if onBack}
-    <button type="button" class="panel-back-btn" data-tooltip={t('tt.back')} aria-label={t('tt.back')} onclick={onBack}>
+    <button type="button" class="panel-back-btn" use:portal={inline ? null : 'tb-back'} data-tooltip={t('tt.back')} aria-label={t('tt.back')} onclick={onBack} onmousedown={(e) => e.stopPropagation()}>
       <i class="fa-solid {backIcon}"></i>
     </button>
   {/if}
@@ -57,11 +69,13 @@
       </div>
     {/if}
     <span class="panel-title">{title}</span>
+    {#if subtitle}<span class="panel-subtitle" use:portal={inline ? null : 'tb-lead'}>{subtitle}</span>{/if}
     <div class="panel-title-underline"></div>
   </div>
+  {#if lead}<div class="panel-header-lead" use:portal={inline ? null : 'tb-lead'}>{@render lead()}</div>{/if}
   {#if onBack}<div class="panel-header-spacer"></div>{/if}
   {#if extraActions}
-    <div class="panel-header-actions">{@render extraActions()}</div>
+    <div class="panel-header-actions" use:portal={inline ? null : 'tb-actions'}>{@render extraActions()}</div>
   {/if}
 </div>
 

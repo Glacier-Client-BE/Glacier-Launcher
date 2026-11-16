@@ -4,11 +4,107 @@
 //! / `ParseModrinthIndex`.
 
 use std::io::Read;
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::error::{ModpackError, Result};
 use crate::models::{CurseForgeFileRef, ModLoader, ModpackFile, ModpackPlan};
+
+/// Opens an `.mrpack` from disk and parses its `modrinth.index.json` into a
+/// [`ModpackPlan`]. The plan's name falls back to the file stem.
+pub fn read_mrpack_plan(path: &Path) -> Result<ModpackPlan> {
+    let file = std::fs::File::open(path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    let fallback = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Imported modpack".to_string());
+    parse_modrinth_index(&mut archive, &fallback)
+}
+
+/// Copies an `.mrpack`'s `overrides/` and `client-overrides/` trees into `dest`
+/// and returns how many files were written. Entries that would land outside
+/// `dest` are skipped.
+pub fn extract_mrpack_overrides(zip_path: &Path, dest: &Path) -> Result<usize> {
+    let file = std::fs::File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    let mut written = 0;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let Some(name) = entry.enclosed_name() else { continue };
+        let Ok(rel) = name
+            .strip_prefix("client-overrides")
+            .or_else(|_| name.strip_prefix("overrides"))
+        else {
+            continue;
+        };
+        if rel.as_os_str().is_empty() || !is_plain_relative(rel) {
+            continue;
+        }
+        let target: PathBuf = dest.join(rel);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&target)?;
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut out = std::fs::File::create(&target)?;
+        std::io::copy(&mut entry, &mut out)?;
+        written += 1;
+    }
+    Ok(written)
+}
+
+/// True when `rel` is a relative path made only of ordinary components, so
+/// joining it onto a directory cannot escape that directory.
+pub fn is_plain_relative(rel: &Path) -> bool {
+    !rel.as_os_str().is_empty() && rel.components().all(|c| matches!(c, Component::Normal(_)))
+}
+
+#[cfg(test)]
+mod mrpack_overrides_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn plain_relative_rejects_escapes() {
+        assert!(is_plain_relative(Path::new("mods/a.jar")));
+        assert!(!is_plain_relative(Path::new("../evil.jar")));
+        assert!(!is_plain_relative(Path::new("/abs/evil.jar")));
+        assert!(!is_plain_relative(Path::new("")));
+    }
+
+    #[test]
+    fn extracts_overrides_and_skips_escapes() {
+        let root = std::env::temp_dir().join(format!("gl_mrpack_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let pack = root.join("pack.mrpack");
+        {
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&pack).unwrap());
+            let opts: zip::write::SimpleFileOptions = Default::default();
+            zip.start_file("overrides/config/a.toml", opts).unwrap();
+            zip.write_all(b"x = 1").unwrap();
+            zip.start_file("client-overrides/options.txt", opts).unwrap();
+            zip.write_all(b"fov:0.5").unwrap();
+            zip.start_file("overrides/../../escape.txt", opts).unwrap();
+            zip.write_all(b"nope").unwrap();
+            zip.start_file("modrinth.index.json", opts).unwrap();
+            zip.write_all(b"{}").unwrap();
+            zip.finish().unwrap();
+        }
+        let dest = root.join("instance");
+        std::fs::create_dir_all(&dest).unwrap();
+        let written = extract_mrpack_overrides(&pack, &dest).unwrap();
+        assert_eq!(written, 2);
+        assert!(dest.join("config").join("a.toml").is_file());
+        assert!(dest.join("options.txt").is_file());
+        assert!(!root.join("escape.txt").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
 
 /// Reads `manifest.json` out of a CurseForge modpack zip (already opened via
 /// the `zip` crate) and turns it into a [`ModpackPlan`]. File entries carry a

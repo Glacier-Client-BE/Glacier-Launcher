@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Downloads in progress</title>
+<script src="./asset-98e2a22f.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-417923fe.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}
+.btn{height:36px;padding:0 16px;border-radius:10px;border:0;display:inline-flex;align-items:center;gap:8px;font:600 13px 'Plus Jakarta Sans','Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}
+.btn-ghost{background:transparent;color:#c3c8da}
+.btn-danger{background:#f04747;color:#fff}
+.icon-btn{width:32px;height:32px;border-radius:10px;border:0;background:transparent;color:#9aa1b8;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.tabular{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <img src="./asset-e6e72e52.jpeg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(10px) saturate(1.15); opacity: .5">
+  <div style="position: absolute; inset: 0; display: flex">
+    <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+      <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-ab4e04fc.png" alt="" style="width: 28px; height: 28px"></a>
+      <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+        <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+      </sc-for>
+    </nav>
+    <div style="flex: 1; min-width: 0"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(5,6,12,.6)"></div>
+
+  <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center">
+    <div role="dialog" aria-label="Downloads in progress" style="width: 460px; max-width: calc(100% - 48px); box-sizing: border-box; padding: 24px; border-radius: 20px; background: #121526; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 24px 60px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 16px">
+      <header style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 40px; height: 40px; border-radius: 12px; background: rgba(250,166,26,.14); color: #faa61a; display: flex; align-items: center; justify-content: center; flex: none"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v4M12 17.5v.5"></path></svg></span>
+        <h2 style="margin: 0; flex: 1; min-width: 0; font-size: 18px; font-weight: 600; line-height: 1.3">Downloads in progress</h2>
+        <button type="button" aria-label="Close" class="icon-btn"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </header>
+
+      <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #c3c8da">Quitting now will cancel any downloads still in progress. Quit anyway?</p>
+
+      <div style="display: flex; flex-direction: column; border-radius: 10px; background: #0c0d18; overflow: hidden">
+        <sc-for list="{{items}}" as="d" hint-placeholder-count="2">
+          <div style="height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-bottom: 1px solid rgba(255,255,255,.05)">
+            <span style="font-size: 13px; font-weight: 500; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.label}}</span>
+            <span class="tabular" style="font-size: 12px; color: #9aa1b8; flex: none">{{d.status}}</span>
+          </div>
+        </sc-for>
+      </div>
+
+      <footer style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px">
+        <button type="button" class="btn btn-ghost">Keep waiting</button>
+        <button type="button" class="btn btn-danger">Quit anyway</button>
+      </footer>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html', true),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      items: [
+        { label: 'Bedrock 1.21.120 for Windows', status: '64%' },
+        { label: 'Sodium 0.6.13 for Fabric 1.21.4', status: 'Queued' }
+      ]
+    };
+  }
+}
+</script>
+
+
+</body></html>

@@ -79,6 +79,45 @@ pub async fn list_java_screenshots(
     Ok(out)
 }
 
+/// The newest screenshot of every instance that has one, as
+/// `instance id -> file path`, for use as card cover art. One call for the
+/// whole library; instances with no screenshots are simply absent.
+#[tauri::command(async)]
+pub fn java_instance_covers(
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let dirs: Vec<(String, PathBuf)> = {
+        let svc = state
+            .java_instances
+            .lock()
+            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        svc.instances()
+            .iter()
+            .map(|i| (i.id.clone(), svc.path_for_instance(&i.id, "screenshots")))
+            .collect()
+    };
+    let mut out = std::collections::HashMap::new();
+    for (id, dir) in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let newest = entries
+            .flatten()
+            .filter_map(|e| {
+                let path = e.path();
+                let is_png = path
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| x.eq_ignore_ascii_case("png"));
+                let meta = e.metadata().ok()?;
+                (is_png && meta.is_file()).then(|| (meta.modified().ok(), path))
+            })
+            .max_by_key(|(m, _)| *m);
+        if let Some((_, path)) = newest {
+            out.insert(id, path.to_string_lossy().into_owned());
+        }
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 pub async fn delete_java_screenshot(
     state: State<'_, AppState>,

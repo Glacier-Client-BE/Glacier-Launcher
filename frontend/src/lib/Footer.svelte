@@ -4,6 +4,8 @@
   import { listen } from '@tauri-apps/api/event'
   import { onDestroy } from 'svelte'
   import type { LauncherSettings } from './settings'
+  import { portal } from './portal'
+  import Modal from './components/Modal.svelte'
 
   let {
     settings,
@@ -21,11 +23,32 @@
 
   const CLIENT_IMAGES: Record<string, string> = {
     'Flarial Client': '/images/clients/flarial.svg',
-    'OderSo Client': '/images/clients/oderso.svg',
-    'Latite Client': '/images/clients/latite.svg',
+    'OderSo Client': '/images/clients/oderso.png',
+    'Latite Client': '/images/clients/latite.png',
     'LeviLamina Client': '/images/clients/levi-lamina.svg',
     'LeviLamina': '/images/clients/levi-lamina.svg',
-    Vanilla: '/images/mc-logo.svg',
+    Vanilla: '/images/mc-logo.png',
+  }
+
+  /// Small inline notice (failed stop / RPC toggle / version lookup). The
+  /// footer has no toast host of its own, so this is the local equivalent.
+  const NOTICE_MS = 5000
+  let notice = $state('')
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+  function showNotice(message: string) {
+    notice = message
+    if (noticeTimer) clearTimeout(noticeTimer)
+    noticeTimer = setTimeout(() => {
+      notice = ''
+      noticeTimer = undefined
+    }, NOTICE_MS)
+  }
+
+  function errorText(err: unknown): string {
+    if (typeof err === 'string') return err
+    if (err instanceof Error) return err.message
+    return String(err)
   }
 
   /// Installed Bedrock build for the `.footer-mc-version` chip.
@@ -39,8 +62,9 @@
   async function loadMcVersion() {
     try {
       mcVersion = await invoke<InstalledBedrockVersion>('installed_bedrock_version')
-    } catch {
+    } catch (err) {
       mcVersion = { installed: false, display_version: '', is_preview: false }
+      showNotice(`Could not read Minecraft version: ${errorText(err)}`)
     }
   }
   loadMcVersion()
@@ -64,6 +88,13 @@
   const clientLabel = $derived(footerVersionLabel())
   const clientImage = $derived(CLIENT_IMAGES[clientLabel])
   const clientIconClass = $derived(CLIENT_ICONS[clientLabel])
+
+  // Failed image URLs are remembered per URL, so a new account/skin URL gets a
+  // fresh attempt while a broken one falls back to the default.
+  const DEFAULT_AVATAR = '/favicon.svg'
+  let failedClientImage = $state('')
+  let failedHoverPicture = $state('')
+  const shownClientImage = $derived(clientImage && clientImage !== failedClientImage ? clientImage : '')
 
   const xboxSignedIn = $derived(!!settings.XboxGamertag)
   const discordSignedIn = $derived(settings.DiscordLoggedIn)
@@ -111,6 +142,30 @@
     return '/favicon.svg'
   })
 
+  let failedAvatarSrc = $state('')
+  const shownAvatarSrc = $derived(avatarSrc === failedAvatarSrc ? DEFAULT_AVATAR : avatarSrc)
+  // The Java mc-heads sprite is a CSS background, which cannot report load
+  // errors; it is used only while the URL is known to load.
+  const useMcHeadSprite = $derived(
+    settings.Edition === 'java' &&
+      !!settings.JavaUuid &&
+      effectiveProfile === 'none' &&
+      shownAvatarSrc === avatarSrc,
+  )
+
+  $effect(() => {
+    if (!useMcHeadSprite) return
+    const url = avatarSrc
+    const probe = new Image()
+    probe.onerror = () => {
+      failedAvatarSrc = url
+    }
+    probe.src = url
+    return () => {
+      probe.onerror = null
+    }
+  })
+
   const switchTooltip = $derived(
     settings.ProfileDisplayMode === 'xbox'
       ? 'Showing Xbox — click to switch to Discord'
@@ -129,12 +184,34 @@
     onChange({ ...settings, ProfileDisplayMode: next })
   }
 
+  let rpcBusy = $state(false)
+
+  // Once per launch: renew the Discord token if it expired and pull the current
+  // avatar/username, so the footer picture doesn't go stale after ~7 days.
+  let discordRefreshed = false
+  $effect(() => {
+    if (discordRefreshed || !settings.DiscordLoggedIn) return
+    discordRefreshed = true
+    invoke<{ username: string; avatar: string } | null>('refresh_discord_profile')
+      .then((p) => {
+        if (p && (p.avatar !== settings.DiscordAvatar || p.username !== settings.DiscordUsername)) {
+          onChange({ ...settings, DiscordAvatar: p.avatar, DiscordUsername: p.username })
+        }
+      })
+      .catch((err) => showNotice(errorText(err)))
+  })
+
   async function toggleDiscordRpc() {
+    if (rpcBusy) return
+    rpcBusy = true
     const enabling = !settings.DiscordRichPresence
     try {
       await invoke(enabling ? 'start_discord_presence' : 'stop_discord_presence')
-    } catch {
-      // best-effort — still flip the persisted preference
+    } catch (err) {
+      // Still flip the persisted preference (deliberate), but say it failed.
+      showNotice(`Discord RPC ${enabling ? 'start' : 'stop'} failed: ${errorText(err)}`)
+    } finally {
+      rpcBusy = false
     }
     onChange({ ...settings, DiscordRichPresence: enabling })
   }
@@ -151,9 +228,14 @@
 
   async function refreshRunning() {
     try {
-      runningInstances = await invoke<RunningProcess[]>('list_running_instances')
+      const list = await invoke<RunningProcess[]>('list_running_instances')
+      runningInstances = list
+      // Nothing left to show: close the dropdown so it does not reappear
+      // unexpectedly the next time a process starts.
+      if (list.length === 0) showRunningDropdown = false
     } catch {
-      // best-effort
+      // Background refresh only: the next event or tick retries, and a
+      // failed read must not replace the list with an error.
     }
   }
 
@@ -162,11 +244,13 @@
   }
 
   async function stopInstance(instanceId: string) {
+    // One kill at a time: a second click while one is in flight is ignored.
+    if (killingId) return
     killingId = instanceId
     try {
       await invoke('kill_instance', { instanceId })
-    } catch {
-      // best-effort — refreshRunning() below reconciles regardless
+    } catch (err) {
+      showNotice(`Could not stop ${displayName(instanceId)}: ${errorText(err)}`)
     } finally {
       killingId = ''
       await refreshRunning()
@@ -177,29 +261,86 @@
   let runningPollHandle: ReturnType<typeof setInterval> | undefined
   let footerDestroyed = false
 
+  // Close the running dropdown on an outside click or Escape.
+  function onDocumentClick(e: MouseEvent) {
+    if (!showRunningDropdown) return
+    const target = e.target
+    if (target instanceof Element && target.closest('.footer-running-badge-wrap')) return
+    showRunningDropdown = false
+  }
+  function onDocumentKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') showRunningDropdown = false
+  }
+  // Catch up immediately when the window comes back (no new polling: the
+  // interval below is unchanged and still rests while hidden).
+  function onVisibilityChange() {
+    if (!document.hidden) void refreshRunning()
+  }
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+
   refreshRunning()
-  runningPollHandle = setInterval(refreshRunning, 10000)
-  listen('java-process-changed', () => refreshRunning()).then((un) => {
-    // If the footer was torn down before the listener resolved, release it
-    // immediately instead of leaking it.
-    if (footerDestroyed) un()
-    else unlistenProcessChanged = un
-  })
+  // Process start/stop already arrives as an event; this is only a slow
+  // safety net, and it rests while the launcher is minimised or hidden.
+  runningPollHandle = setInterval(() => {
+    if (!document.hidden) void refreshRunning()
+  }, 20000)
+  listen('java-process-changed', () => refreshRunning())
+    .then((un) => {
+      // If the footer was torn down before the listener resolved, release it
+      // immediately instead of leaking it.
+      if (footerDestroyed) un()
+      else unlistenProcessChanged = un
+    })
+    .catch(() => {
+      // Outside the Tauri shell listen() rejects; the interval still covers it.
+    })
 
   onDestroy(() => {
     footerDestroyed = true
     if (runningPollHandle) clearInterval(runningPollHandle)
+    if (noticeTimer) clearTimeout(noticeTimer)
+    document.removeEventListener('click', onDocumentClick)
+    document.removeEventListener('keydown', onDocumentKeydown)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
     unlistenProcessChanged?.()
   })
 </script>
 
-<div class="footer">
-  <div class="footer-profile-area">
-    {#if settings.Edition === 'java' && settings.JavaUuid && effectiveProfile === 'none'}
-      <span class="avatar avatar-mchead" style="background-image:url('{avatarSrc}'), url('{avatarSrc}');"></span>
+<div class="footer" role="region" aria-label="Account and launcher status">
+  {#if notice}
+    <div class="footer-notice" role="status" aria-live="polite">{notice}</div>
+  {/if}
+
+  <div class="footer-profile-area" use:portal={'tb-account'}>
+    <span class="avatar-wrap">
+    {#if useMcHeadSprite}
+      <span
+        class="avatar avatar-mchead"
+        role="img"
+        aria-label={footerName}
+        style="background-image:url('{avatarSrc}'), url('{avatarSrc}');"
+      ></span>
+    {:else if shownAvatarSrc === DEFAULT_AVATAR}
+      <span class="avatar avatar-none" role="img" aria-label={footerName}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>
+      </span>
     {:else}
-      <img class="avatar {footerAvatarClass}" src={avatarSrc} alt="" />
+      <img
+        class="avatar {footerAvatarClass}"
+        src={shownAvatarSrc}
+        alt=""
+        width="32"
+        height="32"
+        decoding="async"
+        onerror={() => {
+          if (shownAvatarSrc === avatarSrc) failedAvatarSrc = avatarSrc
+        }}
+      />
     {/if}
+    {#if effectiveProfile !== 'none'}<span class="avatar-dot" aria-hidden="true"></span>{/if}
+    </span>
 
     <div class="user-info">
       <span class="username" title={footerName}>{footerName}</span>
@@ -207,9 +348,10 @@
     </div>
 
     <button
+      type="button"
       class="profile-switch-btn"
-      title={switchTooltip}
       aria-label={switchTooltip}
+      data-tooltip={switchTooltip}
       onclick={(e) => {
         e.stopPropagation()
         cycleProfileDisplay()
@@ -219,11 +361,13 @@
     </button>
 
     <button
+      type="button"
       class="profile-switch-btn"
       class:rpc-active={settings.DiscordRichPresence}
       aria-pressed={settings.DiscordRichPresence}
-      title={settings.DiscordRichPresence ? 'Disable Discord RPC' : 'Enable Discord RPC'}
       aria-label={settings.DiscordRichPresence ? 'Disable Discord RPC' : 'Enable Discord RPC'}
+      data-tooltip={settings.DiscordRichPresence ? 'Disable Discord RPC' : 'Enable Discord RPC'}
+      disabled={rpcBusy}
       onclick={(e) => {
         e.stopPropagation()
         toggleDiscordRpc()
@@ -235,13 +379,23 @@
     {#if effectiveProfile === 'xbox' && xboxSignedIn}
       <div class="xbox-hover-card">
         <div class="xbox-hover-header">
-          {#if settings.XboxGamerPictureUrl}
-            <img class="xbox-hover-avatar" src={settings.XboxGamerPictureUrl} alt="" />
+          {#if settings.XboxGamerPictureUrl && failedHoverPicture !== settings.XboxGamerPictureUrl}
+            <img
+              class="xbox-hover-avatar"
+              src={settings.XboxGamerPictureUrl}
+              alt=""
+              width="40"
+              height="40"
+              decoding="async"
+              onerror={() => {
+                failedHoverPicture = settings.XboxGamerPictureUrl ?? ''
+              }}
+            />
           {:else}
-            <div class="xbox-hover-avatar xbox-hover-avatar-placeholder"><i class="fa-solid fa-user"></i></div>
+            <div class="xbox-hover-avatar xbox-hover-avatar-placeholder" aria-hidden="true"><i class="fa-solid fa-user"></i></div>
           {/if}
           <div class="xbox-hover-identity">
-            <span class="xbox-hover-gamertag">{settings.XboxGamertag}</span>
+            <span class="xbox-hover-gamertag" title={settings.XboxGamertag}>{settings.XboxGamertag}</span>
             {#if settings.XboxAccountTier}
               <span class="xbox-hover-tier-badge">{settings.XboxAccountTier}</span>
             {/if}
@@ -278,6 +432,9 @@
         <button
           type="button"
           class="footer-client-label footer-running-badge"
+          aria-haspopup="true"
+          aria-expanded={showRunningDropdown}
+          aria-label="{runningInstances.length} running Java instances"
           onclick={(e) => {
             e.stopPropagation()
             showRunningDropdown = !showRunningDropdown
@@ -288,7 +445,7 @@
           <span>{runningInstances.length} running</span>
         </button>
         {#if showRunningDropdown}
-          <div class="footer-running-dropdown" role="menu">
+          <div class="footer-running-dropdown" role="group" aria-label="Running Java instances">
             {#each runningInstances as p (p.instance_id)}
               <div class="footer-running-row">
                 <span class="footer-running-name" title={p.instance_id}>{displayName(p.instance_id)}</span>
@@ -296,7 +453,10 @@
                 <button
                   type="button"
                   class="btn-sm footer-running-stop"
-                  disabled={killingId === p.instance_id}
+                  aria-label="Stop {displayName(p.instance_id)}"
+                  aria-busy={killingId === p.instance_id}
+                  data-tooltip="Stop {displayName(p.instance_id)}"
+                  disabled={killingId !== ''}
                   onclick={(e) => {
                     e.stopPropagation()
                     stopInstance(p.instance_id)
@@ -315,62 +475,105 @@
         {/if}
       </div>
     {/if}
-    {#if mcVersion.installed}
-      <div
-        class="footer-mc-version"
-        role="button"
-        tabindex="0"
-        onclick={() => onOpenMcVersions?.()}
-        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpenMcVersions?.() }}
-        onmousedown={(e) => e.stopPropagation()}
-        data-tooltip={mcVersion.is_preview
+    {#if settings.Edition !== 'horizon'}
+    <div class="fcl" role="presentation">
+    <button
+      type="button"
+      class="footer-mc-version"
+      class:footer-mc-version-missing={!mcVersion.installed}
+      onclick={() => onOpenMcVersions?.()}
+      onmousedown={(e) => e.stopPropagation()}
+      aria-label={mcVersion.installed
+        ? `Minecraft Bedrock ${mcVersion.is_preview ? 'Preview ' : ''}${mcVersion.display_version}, manage versions`
+        : 'Minecraft Bedrock not installed, open versions'}
+      data-tooltip={mcVersion.installed
+        ? mcVersion.is_preview
           ? 'Minecraft Preview — click to manage versions'
-          : 'Minecraft Bedrock — click to manage versions'}
-      >
-        <img class="chip-img" src="images/mc-logo.svg" alt="" />
-        <span class="footer-mc-text" title={`${mcVersion.is_preview ? 'Preview ' : ''}${mcVersion.display_version}`}>{mcVersion.is_preview ? 'Preview ' : ''}{mcVersion.display_version}</span>
-      </div>
-    {:else}
-      <div
-        class="footer-mc-version footer-mc-version-missing"
-        role="button"
-        tabindex="0"
-        onclick={() => onOpenMcVersions?.()}
-        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpenMcVersions?.() }}
-        onmousedown={(e) => e.stopPropagation()}
-        data-tooltip={t('tt.minecraftBedrockNotDetectedClickInstall')}
-      >
-        <img class="chip-img" src="images/mc-logo.svg" alt="" />
-        <span class="footer-mc-text">{t('x.notInstalled')}</span>
-      </div>
+          : 'Minecraft Bedrock — click to manage versions'
+        : t('tt.minecraftBedrockNotDetectedClickInstall')}
+    >
+      <img class="chip-img" src="/images/mc-logo.png" alt="" width="14" height="14" decoding="async" />
+      <span class="footer-mc-text" title={mcVersion.installed ? `${mcVersion.is_preview ? 'Preview ' : ''}${mcVersion.display_version}` : t('x.notInstalled')}>
+        {#if mcVersion.installed}{mcVersion.is_preview ? 'Preview ' : ''}{mcVersion.display_version}{:else}{t('x.notInstalled')}{/if}
+      </span>
+    </button>
+    </div>
     {/if}
-    <span class="footer-client-label">
-      {#if clientImage}
-        <img class="chip-img" src={clientImage} alt="" />
-      {:else if clientIconClass}
-        <i class="chip-icon {clientIconClass}"></i>
-      {:else}
-        <i class="fa-solid fa-clock"></i>
-      {/if}
-      <span class="footer-client-text" title={clientLabel}>{clientLabel}</span>
-    </span>
+    <button
+      type="button"
+      class="footer-discord-chip"
+      class:on={settings.DiscordRichPresence}
+      aria-pressed={settings.DiscordRichPresence}
+      data-tooltip={settings.DiscordRichPresence ? 'Discord status on, click to turn off' : 'Discord status off, click to turn on'}
+      disabled={rpcBusy}
+      onclick={(e) => { e.stopPropagation(); toggleDiscordRpc() }}
+      onmousedown={(e) => e.stopPropagation()}
+    ><span class="fdc-dot" aria-hidden="true"></span>Discord</button>
   </div>
 </div>
 
 <style>
+  .avatar-none { display: inline-flex; align-items: center; justify-content: center; background: var(--bg-raised); color: var(--text-dim); border-radius: 8px; }
+  .footer-discord-chip {
+    height: 40px; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px;
+    border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--line-strong);
+    color: var(--text-muted); font: 600 13px var(--font-body); cursor: pointer; flex: none;
+  }
+  .footer-discord-chip:hover:not(:disabled) { background: var(--bg-raised); color: var(--text); }
+  .fdc-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--text-dim); }
+  .footer-discord-chip.on .fdc-dot { background: var(--green); }
+  .fcl {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+  /* The client name never widens the row: long names end in an ellipsis. */
+  .footer-right > .footer-client-label {
+    flex: 0 1 auto;
+    max-width: 130px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .fcl-btn {
+    gap: 6px;
+  }
+  .fcl-btn i {
+    font-size: 11px;
+  }
+  /* Opens above the footer, so it never sits under the window's bottom edge. */
+
   /* Footer rhythm: outer gutter and band tokens, compact 32px row. */
   .footer {
     gap: var(--panel-band);
     padding: 0 var(--panel-gutter) var(--panel-gutter);
     align-items: center;
+    min-width: 0;
+  }
+  /* Both groups may shrink, so on a narrow window they share the row instead
+     of overlapping; their text ellipsizes (see the rules below). */
+  .footer-profile-area {
+    min-width: 0;
+    flex: 0 1 auto;
   }
   .footer-right {
+    position: relative;
     gap: var(--panel-band);
-    min-width: 0;
+    /* A fixed width, so the changelog card above and the row under it always line up. */
+    width: min(310px, 100%);
+    box-sizing: border-box;
+    flex: 0 1 auto;
+    max-width: 100%;
   }
   .user-info {
     min-width: 0;
     flex: 1;
+  }
+  .user-info > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .username,
   .user-handle,
@@ -379,11 +582,71 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 180px;
+    min-width: 0;
+    max-width: min(180px, 100%);
+  }
+  .footer-mc-version,
+  .footer-client-label {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .footer-mc-version {
+    font-family: inherit;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+  .footer-running-badge {
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .footer-running-pid {
+    font-variant-numeric: tabular-nums;
+  }
+  .username,
+  .user-handle,
+  .footer-mc-text,
+  .footer-client-text {
+    line-height: 1.3;
+  }
+  /* Secondary line goes first on narrow windows rather than overlapping. */
+  @media (max-width: 639px) {
+    .user-handle {
+      display: none;
+    }
+  }
+  .footer-notice {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: var(--panel-gutter);
+    max-width: min(360px, calc(100% - 2 * var(--panel-gutter)));
+    padding: 8px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--red);
+    font-size: 12px;
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.4;
+    z-index: 60;
+    transform-origin: bottom left;
+    animation: footer-notice-in var(--dur-base, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
+  }
+  @keyframes footer-notice-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.95);
+    }
   }
   .footer-profile-area {
-    padding: var(--row-pad-y) var(--row-pad-x) var(--row-pad-y) 6px;
+    padding: var(--row-pad-y) var(--row-pad-x) var(--row-pad-y) 8px;
     box-shadow: none;
+    cursor: default;
     transition: background-color var(--t);
   }
   .footer-profile-area:hover {
@@ -391,8 +654,16 @@
     background: var(--bg-item-hover);
   }
   .profile-switch-btn {
-    transition: background-color var(--t), color var(--t);
+    transition: background-color var(--t), color var(--t), transform var(--dur-fast, 120ms) ease-out;
     margin-left: 0;
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .profile-switch-btn:active:not(:disabled),
+  .footer-mc-version:active,
+  .footer-running-badge:active,
+  .footer-running-stop:active:not(:disabled) {
+    transform: scale(0.97);
   }
   .profile-switch-btn:hover {
     background: var(--bg-item-hover);
@@ -410,21 +681,40 @@
   .footer-mc-version,
   .footer-client-label {
     padding: 4px var(--row-pad-x);
-    transition: background-color var(--t), border-color var(--t);
+    min-height: 32px;
+    box-sizing: border-box;
+    transition: background-color var(--t), border-color var(--t), transform var(--dur-fast, 120ms) ease-out;
   }
   .footer-mc-version:hover {
     background: var(--bg-item-hover);
     border-color: var(--border);
   }
-  .footer-mc-version:focus-visible {
-    outline: 2px solid var(--accent-hover);
+  .footer-mc-version:focus-visible,
+  .profile-switch-btn:focus-visible,
+  .footer-running-badge:focus-visible,
+  .footer-running-stop:focus-visible {
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+  .footer-running-badge i {
+    color: var(--green);
+  }
+  .xbox-hover-gamertag {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .footer-running-row:hover {
     background: var(--bg-item-hover);
   }
   .avatar.xbox-connected {
+    border-color: var(--green);
     box-shadow: none;
+  }
+  .profile-switch-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
   }
   .chip-img {
     width: 14px;
@@ -437,5 +727,128 @@
   }
   .xbox-icon-green {
     color: var(--green);
+  }
+  .footer-running-stop {
+    min-height: 32px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .footer-notice {
+      animation: none;
+    }
+    .profile-switch-btn:active,
+    .footer-mc-version:active,
+    .footer-running-badge:active,
+    .footer-running-stop:active {
+      transform: none;
+    }
+  }
+
+  /* Board: 32px round avatar with a 10px status dot, 13/12px name stack,
+     32px ghost icon buttons, 32px chips on var(--bg-panel) with 10px radius. */
+  .avatar-wrap {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: block;
+  }
+  .avatar-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--green);
+    border: 2px solid var(--bg-inset);
+  }
+  :global(.window) .footer-profile-area {
+    height: 40px;
+    padding: 0 8px 0 4px;
+    gap: 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    max-width: none;
+  }
+  :global(.window) .footer-profile-area:hover {
+    background: var(--bg-item);
+    box-shadow: none;
+  }
+  :global(.window) .footer-profile-area .avatar {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    background-color: var(--bg-raised);
+    box-shadow: none;
+  }
+  :global(.window) .footer-profile-area .user-info {
+    gap: 0;
+  }
+  :global(.window) .footer-profile-area .username {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text);
+    max-width: 180px;
+  }
+  :global(.window) .footer-profile-area .user-handle {
+    display: block;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--text-dim);
+  }
+  :global(.window) .footer-profile-area .profile-switch-btn {
+    display: flex;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    margin: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 16px;
+  }
+  :global(.window) .footer-profile-area .profile-switch-btn:hover:not(:disabled) {
+    background: var(--bg-item);
+    color: var(--text);
+  }
+  :global(.window) .footer-profile-area .profile-switch-btn.rpc-active {
+    background: transparent;
+    color: var(--accent, var(--accent));
+  }
+  :global(.window) .footer .footer-right {
+    gap: 8px;
+  }
+  :global(.window) .footer .footer-mc-version,
+  :global(.window) .footer .footer-client-label {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 12px 0 8px;
+    gap: 8px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  :global(.window) .footer .footer-client-label:not(.footer-running-badge) {
+    color: var(--text-muted);
+  }
+  :global(.window) .footer .footer-mc-version:hover {
+    background: var(--bg-panel);
+    border-color: color-mix(in srgb, var(--text) 16%, transparent);
+  }
+  .footer-notice {
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--red);
+    box-shadow: none;
   }
 </style>

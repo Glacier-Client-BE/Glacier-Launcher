@@ -1,6 +1,5 @@
 //! Small filesystem helpers shared by the Bedrock services.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -139,6 +138,12 @@ pub fn copy_directory(source: &Path, target: &Path) -> Result<()> {
 /// Writes `contents` to `path` atomically via a sibling temp file + rename,
 /// mirroring `JsonStore.WriteAtomic`.
 pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
+    write_atomic_from_reader(path, &mut &contents[..])
+}
+
+/// Streams `reader` into `path` atomically (temp file, flush, rename), so a
+/// large file never has to sit fully in memory.
+pub fn write_atomic_from_reader(path: &Path, reader: &mut impl std::io::Read) -> Result<()> {
     if let Some(dir) = path.parent() {
         if !dir.as_os_str().is_empty() {
             std::fs::create_dir_all(dir).ctx(dir)?;
@@ -151,7 +156,7 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     };
     let result = std::fs::File::create(&tmp)
         .and_then(|mut file| {
-            file.write_all(contents)?;
+            std::io::copy(reader, &mut file)?;
             // Flush to disk before the rename, otherwise a crash right after can leave
             // the destination pointing at an empty or truncated file.
             file.sync_all()

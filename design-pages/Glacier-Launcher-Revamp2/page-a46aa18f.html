@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Client Library</title>
+<script src="./asset-e1b3c24b.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-c4644d67.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-da9c919a.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -14px; width: 4px; height: 20px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <strong style="font-size: 15px; font-weight: 600">Client library</strong>
+      <span style="color: #9aa1b8">for</span>
+      <span style="height: 36px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); font-weight: 500; font-size: 13px"><img src="./asset-caa36b79.png" alt="" style="width: 18px; height: 18px">Bedrock</span>
+      <div style="flex: 1"></div>
+      <div role="tablist" aria-label="Bedrock packs" style="display: flex; padding: 3px; gap: 2px; border-radius: 12px; background: #0c0d18; border: 1px solid rgba(255,255,255,.07)">
+        <button role="tab" aria-selected="false" style="height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #c3c8da; font: 500 13px 'Plus Jakarta Sans'; cursor: pointer">Add-ons</button>
+        <button role="tab" aria-selected="true" style="height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: #7289da; color: #0a0b14; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">Client library</button>
+      </div>
+      <button aria-label="Open GitHub" style="width: 36px; height: 36px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></button>
+      <button aria-label="Refresh" style="width: 36px; height: 36px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"></path></svg></button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 192px minmax(0, 1fr); gap: 20px; padding: 16px 24px">
+      <nav aria-label="Minecraft version" style="display: flex; flex-direction: column; gap: 4px; align-self: start">
+        <sc-for list="{{versions}}" as="v" hint-placeholder-count="5">
+          <button sc-camel-on-click="{{v.pick}}" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 10px; border: 0; background: {{v.bg}}; color: {{v.fg}}; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px; font-weight: {{v.w}}; text-align: left; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{v.d}}"></path></svg><span style="flex: 1">{{v.label}}</span><span style="font-size: 11px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{v.n}}</span></button>
+        </sc-for>
+      </nav>
+
+      <div style="display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0">
+        <label style="height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Search clients" placeholder="Search clients" style="flex: 1; min-width: 0; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+        <div style="flex: none; font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{countLabel}}</div>
+
+        <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; overflow: hidden">
+          <sc-for list="{{packs}}" as="p" hint-placeholder-count="4">
+            <article style="display: flex; flex-direction: column; min-width: 0; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+              <div style="display: flex; align-items: center; gap: 12px; padding: 16px; min-width: 0">
+                <span style="width: 44px; height: 44px; flex: none; border-radius: 12px; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"></path></svg></span>
+                <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                  <strong style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{p.name}}</strong>
+                  <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{p.sub}}</span>
+                </div>
+                <svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="#9aa1b8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; transform: rotate({{p.rot}})"><path d="M6 9l6 6 6-6"></path></svg>
+              </div>
+              <sc-if value="{{p.open}}" hint-placeholder-val="{{false}}">
+                <div style="padding: 0 16px 16px; display: flex; flex-direction: column">
+                  <p style="margin: 0 0 8px; color: #c3c8da; font-size: 12px; line-height: 1.5">{{p.desc}}</p>
+                  <sc-for list="{{p.rows}}" as="d" hint-placeholder-count="2">
+                    <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(255,255,255,.06)">
+                      <svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="#9aa1b8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{d.ic}}"></path></svg>
+                      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                        <strong style="font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.label}}</strong>
+                        <span style="font-size: 11px; color: #9aa1b8">{{d.sub}}</span>
+                        <sc-if value="{{d.busy}}" hint-placeholder-val="{{false}}">
+                          <div style="margin-top: 4px; height: 6px; border-radius: 999px; background: #0c0d18; overflow: hidden"><span style="display: block; height: 100%; width: {{d.pw}}; border-radius: 999px; background: #7289da"></span></div>
+                        </sc-if>
+                      </div>
+                      <sc-if value="{{d.install}}" hint-placeholder-val="{{false}}">
+                        <button aria-label="Install to resource packs" style="height: 32px; padding: 0 12px; flex: none; border-radius: 10px; border: 0; background: #1a1d33; color: #eaecf6; font: 600 12px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 6px; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"></path></svg>Install</button>
+                      </sc-if>
+                      <sc-if value="{{d.more}}" hint-placeholder-val="{{false}}">
+                        <button aria-label="More actions" style="width: 32px; height: 32px; flex: none; border-radius: 10px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+                      </sc-if>
+                    </div>
+                    <sc-if value="{{d.confirm}}" hint-placeholder-val="{{false}}">
+                      <div style="display: flex; align-items: center; gap: 8px; padding: 0 0 12px">
+                        <span style="flex: 1; font-size: 12px; color: #c3c8da">Remove from resource packs</span>
+                        <button style="height: 32px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #9aa1b8; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Cancel</button>
+                        <button style="height: 32px; padding: 0 12px; border-radius: 10px; border: 0; background: #f04747; color: #ffffff; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">Remove</button>
+                      </div>
+                    </sc-if>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </article>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { v: 'all', open: 'Aurora Client Pack' }; }
+  renderVals() {
+    const s = this.state;
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const verDefs = [['all', 'All', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 24], ['1.21', 'MC 1.21', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', 9], ['1.20', 'MC 1.20', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', 7], ['1.19', 'MC 1.19', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', 5], ['1.18', 'MC 1.18', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', 3]];
+    const versions = verDefs.map(([key, label, d, n]) => ({ label, d, n, pick: () => this.setState({ v: key }), bg: s.v === key ? 'rgba(114,137,218,.16)' : 'transparent', fg: s.v === key ? '#eaecf6' : '#9aa1b8', w: s.v === key ? 600 : 500 }));
+    const PKG = 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5';
+    const EXT = 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z';
+    const packDefs = [
+      { name: 'Aurora Client Pack', sub: 'MC 1.21 · 1 download · 1 extension', desc: 'Crisp UI, clearer item icons and a dark HUD palette.', rows: [
+        { label: 'Aurora Client', sub: 'Client pack · installed', ic: PKG, more: true },
+        { label: 'Aurora Sky Extension', sub: 'Extension', ic: EXT, busy: true, pw: '58%' }
+      ] },
+      { name: 'Lattice Tools', sub: 'MC 1.21 · 2 downloads', desc: 'Grid overlays and block coordinates for building.', rows: [
+        { label: 'Lattice Tools', sub: 'Client pack', ic: PKG, install: true }
+      ] },
+      { name: 'Mossline HUD', sub: 'MC 1.20 · 1 download · 1 extension', desc: 'Minimal health and hunger icons for survival.', rows: [] },
+      { name: 'Cinder Shaders Lite', sub: 'MC 1.19 · 1 download', desc: 'Warm light tint for low-end devices.', rows: [] }
+    ];
+    const packs = packDefs.map((p) => {
+      const open = s.open === p.name;
+      return {
+        name: p.name, sub: p.sub, desc: p.desc, open,
+        rot: open ? '180deg' : '0deg',
+        rows: p.rows.map((r) => ({ label: r.label, sub: r.sub, ic: r.ic, busy: !!r.busy, pw: r.pw || '0%', install: !!r.install, more: !!r.more, confirm: false }))
+      };
+    });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html', true),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      versions,
+      packs,
+      countLabel: s.v === 'all' ? 'Showing 4 of 24 packs' : 'Showing 4 of 9 packs for this version'
+    };
+  }
+}
+</script>
+
+
+</body></html>

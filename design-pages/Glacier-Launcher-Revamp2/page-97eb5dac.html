@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Pack tools</title>
+<script src="./asset-2ad53de3.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-773fd906.woff2") format("woff2")}</style>
+<style>
+body{margin: 0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 16px"><img src="./asset-530fc8f9.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 14px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 24px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <strong style="font-size: 15px; font-weight: 600">Pack tools</strong>
+      <span style="color: #9aa1b8; font-size: 13px">Run on a pack zip on this PC</span>
+      <div style="flex: 1"></div>
+      <button style="height: 36px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #7289da; color: #0a0b14; border: 0; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Choose a pack</button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr)">
+      <nav aria-label="Pack tools" style="padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid rgba(255,255,255,.05)">
+        <sc-for list="{{sections}}" as="s" hint-placeholder-count="5">
+          <button sc-camel-on-click="{{s.pick}}" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 12px; border-radius: 10px; border: 0; background: {{s.bg}}; color: {{s.fg}}; font: {{s.w}} 14px 'Plus Jakarta Sans'; text-align: left; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{s.d}}"></path></svg>{{s.label}}</button>
+        </sc-for>
+      </nav>
+
+      <div style="padding: 20px 28px; display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow: hidden">
+        <div style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.08)">
+          <span style="width: 34px; height: 36px; border-radius: 10px; background: rgba(114,137,218,.18); color: #7289da; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"></path></svg></span>
+          <span style="flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Glacier-Faithful-1.21.zip</span>
+          <span style="font-size: 12px; color: #9aa1b8">Java pack</span>
+          <button style="height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.08); background: transparent; color: #c3c8da; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">Change…</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{stats}}" as="st" hint-placeholder-count="4">
+            <div style="display: flex; flex-direction: column; gap: 3px; padding: 12px 16px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.06)"><span style="font-size: 11px; color: #9aa1b8">{{st.k}}</span><span style="font-size: 16px; font-weight: 600">{{st.v}}</span></div>
+          </sc-for>
+        </div>
+        <p style="margin: 0; color: #9aa1b8; font-size: 13px; line-height: 1.5">{{desc}}</p>
+
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span style="font-size: 11px; font-weight: 600; color: #9aa1b8">Findings (4)</span>
+          <div style="flex: 1; height: 1px; background: rgba(255,255,255,.06)"></div>
+          <button style="height: 32px; padding: 0 12px; border-radius: 9px; border: 0; background: #7289da; color: #0a0b14; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"></path></svg>Run check again</button>
+        </div>
+
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+          <sc-for list="{{findings}}" as="f" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.05)">
+              <span style="width: 28px; height: 28px; flex: none; border-radius: 9px; background: #1a1d33; color: {{f.tfg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{f.d}}"></path></svg></span>
+              <span style="flex: 1; min-width: 0; color: #eaecf6; font-size: 13px; line-height: 1.45">{{f.msg}}</span>
+              <span style="flex: none; font-size: 11px; font-weight: 600; color: {{f.tfg}}; text-transform: none">{{f.tag}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { section: 'check' }; }
+  renderVals() {
+    const s = this.state;
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const SEC = [['check', 'Check', 'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'], ['shrink', 'Shrink', 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'], ['recolor', 'Recolor', 'M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-.5-2 1-2h2a3 3 0 0 0 3-3c0-5-4-11-8-11z'], ['compare', 'Compare', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], ['convert', 'Convert', 'M4 8h13l-3-3M20 16H7l3 3']];
+    const sel = (id) => s.section === id;
+    const ICON = { error: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 9l6 6M15 9l-6 6', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01' };
+    const F = [
+      { lvl: 'warn', msg: 'Nine textures are larger than 512 px and will use extra memory on low-RAM machines.', tag: 'Warning' },
+      { lvl: 'warn', msg: 'Two UI files sit in texture/ui/ instead of textures/ui/, so the game ignores them.', tag: 'Warning' },
+      { lvl: 'info', msg: 'Pack icon is 256 x 256 and the description is set.', tag: 'Good' },
+      { lvl: 'info', msg: 'Found 3 junk files (Thumbs.db, .DS_Store). Shrink can drop them.', tag: 'Info' }
+    ];
+    const TONE = { error: ['rgba(240,71,71,.16)', '#f04747'], warn: ['rgba(250,166,26,.16)', '#faa61a'], info: ['rgba(114,137,218,.18)', '#b3c0ef'] };
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html', true),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      sections: SEC.map(([id, label, d]) => ({ label, d, w: sel(id) ? 600 : 500, bg: sel(id) ? 'rgba(114,137,218,.16)' : 'transparent', fg: sel(id) ? '#eaecf6' : '#c3c8da', pick: () => this.setState({ section: id }) })),
+      stats: [{ k: 'Type', v: 'Java pack' }, { k: 'Format', v: '46' }, { k: 'Textures', v: '1,284' }, { k: 'Size', v: '38.2 MB' }],
+      desc: 'Faithful-style 1.21 pack with a soft, high-resolution palette. Checked against the current Java pack format.',
+      findings: F.map(f => ({ msg: f.msg, tag: f.tag, d: ICON[f.lvl === 'warn' ? 'warn' : f.lvl], tbg: TONE[f.lvl][0], tfg: TONE[f.lvl][1] }))
+    };
+  }
+}
+</script>
+
+
+</body></html>

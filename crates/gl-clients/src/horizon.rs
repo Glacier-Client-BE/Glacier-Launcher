@@ -121,6 +121,31 @@ pub fn release_for_build<'a>(
     })
 }
 
+/// Whether a release ships the game (the Windows zip), as opposed to the
+/// launcher's own `launcher@…` releases in the same repository.
+pub fn is_game_release(release: &HorizonRelease) -> bool {
+    release.assets.iter().any(|a| a.name == ZIP_ASSET_NAME)
+}
+
+/// The folder name the Horizon launcher gives a release under its
+/// `versions`: "Nightly 2026-11-13 · 9f42064" gives `nightly-2026-11-13-9f42064`;
+/// any other release keeps its tag.
+pub fn official_build_id(release: &HorizonRelease) -> String {
+    let name = release.name.as_deref().unwrap_or("");
+    let date = name.split_whitespace().find(|w| {
+        w.len() == 10
+            && w.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+    });
+    match (name.to_ascii_lowercase().starts_with("nightly"), date, commit_of_release(release)) {
+        (true, Some(date), Some(commit)) => format!("nightly-{date}-{commit}"),
+        _ => release
+            .tag_name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '-' })
+            .collect(),
+    }
+}
+
 /// Turns a release body (GitHub Markdown mixed with HTML) into plain display
 /// text. Tags are removed (block tags become line breaks, list items bullets),
 /// links become `text (url)`, images are dropped, entities are decoded once.
@@ -469,28 +494,90 @@ pub struct BuildRecord {
     pub notes: String,
 }
 
-/// The install state: the build that plays, and the one before it, kept so
-/// the player can roll back.
+/// The install state. `installed` lists every build kept on disk, newest
+/// install first. `selected` is the build the player picked to play (`None`
+/// follows `current`, the newest install). `current` and `previous` are the
+/// two-slot history rollback uses.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallState {
     #[serde(default)]
     pub current: Option<BuildRecord>,
     #[serde(default)]
     pub previous: Option<BuildRecord>,
+    #[serde(default)]
+    pub installed: Vec<BuildRecord>,
+    #[serde(default)]
+    pub selected: Option<String>,
 }
 
 impl InstallState {
-    /// Makes `new` the current build. The old current becomes the previous
-    /// one. Returns the build that fell out of the two-slot history, whose
-    /// folder the caller should delete.
-    pub fn promote(&mut self, new: BuildRecord) -> Option<BuildRecord> {
-        let old_previous = self.previous.take();
+    /// Fills `installed` from the two slots for a state file written before
+    /// version switching existed. Idempotent.
+    pub fn normalize(&mut self) {
+        for slot in [self.current.clone(), self.previous.clone()].into_iter().flatten() {
+            if !self.installed.iter().any(|b| b.id == slot.id) {
+                self.installed.push(slot);
+            }
+        }
+        if self.current.is_none() {
+            self.current = self.installed.first().cloned();
+        }
+    }
+
+    /// Makes `new` the current build, and the one the player plays unless
+    /// they picked another. The old current becomes the previous one. Builds
+    /// stay installed until `remove_build` is called.
+    pub fn promote(&mut self, new: BuildRecord) {
         let old_current = self.current.take();
         self.previous = old_current.filter(|c| c.id != new.id);
         self.current = Some(new.clone());
-        old_previous.filter(|p| {
-            p.id != new.id && self.previous.as_ref().map(|q| q.id.as_str()) != Some(p.id.as_str())
-        })
+        if !self.installed.iter().any(|b| b.id == new.id) {
+            self.installed.insert(0, new);
+        }
+    }
+
+    /// The build that plays: the selected one when it is installed, else `current`.
+    pub fn play_build(&self) -> Option<&BuildRecord> {
+        self.selected
+            .as_deref()
+            .and_then(|id| self.installed.iter().find(|b| b.id == id))
+            .or(self.current.as_ref())
+    }
+
+    /// Chooses the build to play. `None` follows the newest install. Returns
+    /// `false` when `id` is not installed.
+    pub fn select(&mut self, id: Option<&str>) -> bool {
+        match id {
+            None => {
+                self.selected = None;
+                true
+            }
+            Some(id) if self.installed.iter().any(|b| b.id == id) => {
+                self.selected = Some(id.to_string());
+                true
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// Forgets an installed build and returns it, so the caller can delete its
+    /// folder. The selection and the two slots move off it.
+    pub fn remove_build(&mut self, id: &str) -> Option<BuildRecord> {
+        let pos = self.installed.iter().position(|b| b.id == id)?;
+        let removed = self.installed.remove(pos);
+        if self.selected.as_deref() == Some(id) {
+            self.selected = None;
+        }
+        if self.current.as_ref().is_some_and(|c| c.id == id) {
+            self.current = self.installed.first().cloned();
+        }
+        let current_id = self.current.as_ref().map(|c| c.id.clone());
+        self.previous = self
+            .installed
+            .iter()
+            .find(|b| Some(&b.id) != current_id.as_ref())
+            .cloned();
+        Some(removed)
     }
 
     /// Swaps current and previous. Returns `false` when there is no previous
@@ -579,25 +666,101 @@ pub struct OfficialInstall {
     pub data_dir: PathBuf,
 }
 
+/// One build the Horizon launcher keeps under its `versions` folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfficialBuild {
+    pub id: String,
+    /// Built and prepared, so it can start. A build that launcher has
+    /// downloaded but not prepared yet isn't.
+    pub playable: bool,
+}
+
+fn official_versions_dir(appdata: &Path) -> PathBuf {
+    appdata.join("horizon-launcher").join("versions")
+}
+
+/// Every build in `<appdata>/horizon-launcher/versions`, newest name first.
+pub fn list_official_builds(appdata: &Path) -> Vec<OfficialBuild> {
+    let versions = official_versions_dir(appdata);
+    let mut builds: Vec<OfficialBuild> = std::fs::read_dir(&versions)
+        .map(|dir| {
+            dir.flatten()
+                .filter(|e| e.path().is_dir())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|id| is_built(&versions.join(id)))
+                .map(|id| OfficialBuild {
+                    playable: is_playable(&versions.join(&id)),
+                    id,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    builds.sort_by(|a, b| b.id.cmp(&a.id));
+    builds
+}
+
+/// The build the Horizon launcher plays: the version its default `horizon`
+/// instance plays (`instances.json`, a `native-*` build once native mods are
+/// built), else the `selected` of its `settings.json`.
+pub fn official_launcher_selection(appdata: &Path) -> Option<String> {
+    official_instance_version(appdata).or_else(|| {
+        std::fs::read_to_string(appdata.join("horizon-launcher").join("settings.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .and_then(|v| v.get("selected")?.as_str().map(str::to_owned))
+    })
+}
+
+/// The version the Horizon launcher's default instance plays, from `instances.json`.
+pub fn official_instance_version(appdata: &Path) -> Option<String> {
+    std::fs::read_to_string(appdata.join("horizon-launcher").join("instances.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("instances")?.get("horizon")?.get("version")?.as_str().map(str::to_owned))
+        .filter(|s| !s.trim().is_empty())
+}
+
+/// The mod ids a `native-*` build was compiled with, from its `native-mods.json`.
+pub fn native_build_mods(build_dir: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(build_dir.join("native-mods.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some(
+        value
+            .get("mods")?
+            .as_array()?
+            .iter()
+            .filter_map(|m| m.get("id")?.as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+/// The release a `native-*` build started from (`base` of its `native-mods.json`).
+pub fn native_build_base(build_dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(build_dir.join("native-mods.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    value.get("base")?.as_str().map(str::to_owned)
+}
+
 /// Finds a playable build under `<appdata>/horizon-launcher/versions`: the one
 /// that launcher has selected if it is playable, else the newest playable one.
 pub fn find_official_install(appdata: &Path) -> Option<OfficialInstall> {
-    let launcher = appdata.join("horizon-launcher");
-    let versions = launcher.join("versions");
-    let selected = std::fs::read_to_string(launcher.join("settings.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|v| v.get("selected")?.as_str().map(str::to_owned));
-    let mut ids: Vec<String> = std::fs::read_dir(&versions)
-        .ok()?
-        .flatten()
-        .filter(|e| e.path().is_dir())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|id| is_playable(&versions.join(id)))
+    find_official_install_with(appdata, None)
+}
+
+/// Like `find_official_install`, but `preferred` (the build picked in
+/// Glacier) wins when it is playable.
+pub fn find_official_install_with(appdata: &Path, preferred: Option<&str>) -> Option<OfficialInstall> {
+    let versions = official_versions_dir(appdata);
+    let mut ids: Vec<String> = list_official_builds(appdata)
+        .into_iter()
+        .filter(|b| b.playable)
+        .map(|b| b.id)
         .collect();
     ids.sort();
-    let id = match selected {
-        Some(s) if ids.contains(&s) => s,
+    let launcher = official_launcher_selection(appdata);
+    let id = match (preferred, launcher) {
+        (Some(p), _) if ids.iter().any(|i| i == p) => p.to_string(),
+        (_, Some(s)) if ids.contains(&s) => s,
         _ => ids.pop()?,
     };
     Some(OfficialInstall {
@@ -861,13 +1024,61 @@ not-a-hash  junk.txt
             notes: String::new(),
         };
         let mut st = InstallState::default();
-        assert!(st.promote(rec("a")).is_none());
-        assert!(st.promote(rec("b")).is_none());
-        assert_eq!(st.current.as_ref().unwrap().id, "b");
-        assert_eq!(st.previous.as_ref().unwrap().id, "a");
-        let dropped = st.promote(rec("c")).unwrap();
-        assert_eq!(dropped.id, "a");
+        st.promote(rec("a"));
+        st.promote(rec("b"));
+        st.promote(rec("c"));
+        assert_eq!(st.current.as_ref().unwrap().id, "c");
         assert_eq!(st.previous.as_ref().unwrap().id, "b");
+        // The build that left the two slots stays installed until removed.
+        let ids: Vec<&str> = st.installed.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, ["c", "b", "a"]);
+        assert_eq!(st.play_build().unwrap().id, "c");
+    }
+
+    #[test]
+    fn select_plays_the_chosen_build_and_remove_moves_off_it() {
+        let rec = |id: &str| BuildRecord {
+            id: id.into(),
+            name: id.into(),
+            zip_sha256: HASH_A.into(),
+            installed_at: 0,
+            published_at: String::new(),
+            notes: String::new(),
+        };
+        let mut st = InstallState::default();
+        st.promote(rec("a"));
+        st.promote(rec("b"));
+        assert!(st.select(Some("a")));
+        assert_eq!(st.play_build().unwrap().id, "a");
+        assert!(!st.select(Some("missing")));
+
+        let removed = st.remove_build("a").unwrap();
+        assert_eq!(removed.id, "a");
+        assert_eq!(st.selected, None);
+        assert_eq!(st.play_build().unwrap().id, "b");
+        assert!(st.remove_build("a").is_none());
+    }
+
+    #[test]
+    fn normalize_migrates_a_two_slot_state_file() {
+        let rec = |id: &str| BuildRecord {
+            id: id.into(),
+            name: id.into(),
+            zip_sha256: HASH_A.into(),
+            installed_at: 0,
+            published_at: String::new(),
+            notes: String::new(),
+        };
+        let mut st = InstallState {
+            current: Some(rec("b")),
+            previous: Some(rec("a")),
+            ..Default::default()
+        };
+        st.normalize();
+        let ids: Vec<&str> = st.installed.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, ["b", "a"]);
+        st.normalize();
+        assert_eq!(st.installed.len(), 2);
     }
 
     #[test]
@@ -980,6 +1191,40 @@ not-a-hash  junk.txt
         assert_eq!(found.id, "nightly-a");
         assert_eq!(found.data_dir, tmp.path().join("horizon"));
         assert!(find_official_install(&tmp.path().join("none")).is_none());
+
+        // A build picked in Glacier wins when it is playable; an unprepared one doesn't.
+        assert_eq!(find_official_install_with(tmp.path(), Some("nightly-b")).unwrap().id, "nightly-b");
+        assert_eq!(find_official_install_with(tmp.path(), Some("nightly-c")).unwrap().id, "nightly-a");
+        let listed = list_official_builds(tmp.path());
+        assert_eq!(listed.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["nightly-c", "nightly-b", "nightly-a"]);
+        assert!(!listed[0].playable && listed[1].playable);
+
+        let nightly = HorizonRelease {
+            tag_name: "nightly".into(),
+            name: Some("Nightly 2026-11-13 · 9f42064".into()),
+            ..Default::default()
+        };
+        assert_eq!(official_build_id(&nightly), "nightly-2026-11-13-9f42064");
+        let tagged = HorizonRelease { tag_name: "v2026.10.13".into(), name: Some("Horizon 2026.10.13".into()), ..Default::default() };
+        assert_eq!(official_build_id(&tagged), "v2026.10.13");
+        assert!(!is_game_release(&tagged));
+
+        // The version the launcher's instance plays (a native build) beats `selected`.
+        make("native-x", true);
+        std::fs::write(
+            versions.join("native-x/native-mods.json"),
+            r#"{"base":"nightly-a","mods":[{"id":"zoom"},{"id":"jei"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            tmp.path().join("horizon-launcher/instances.json"),
+            r#"{"instances":{"horizon":{"version":"native-x"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(official_instance_version(tmp.path()).as_deref(), Some("native-x"));
+        assert_eq!(find_official_install(tmp.path()).unwrap().id, "native-x");
+        assert_eq!(native_build_mods(&versions.join("native-x")).unwrap(), ["zoom", "jei"]);
+        assert_eq!(native_build_base(&versions.join("native-x")).as_deref(), Some("nightly-a"));
     }
 
     #[test]

@@ -47,12 +47,10 @@
       onclick={(e) => e.stopPropagation()}
     >
       <div class="modal-header">
-        <span class="modal-title">
-          {#if icon}
-            <i class={icon} style:color={iconColor ?? 'var(--accent)'} style:margin-right="8px"></i>
-          {/if}
-          {title}
-        </span>
+        {#if icon}
+          <span class="modal-icon"><i class={icon} style:color={iconColor ?? 'var(--accent)'}></i></span>
+        {/if}
+        <h2 class="modal-title">{title}</h2>
         <button type="button" class="modal-close-btn" aria-label={t('tt.close')} onclick={() => onClose?.()}>
           <i class="fa-solid fa-xmark"></i>
         </button>

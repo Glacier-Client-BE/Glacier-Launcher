@@ -30,8 +30,17 @@ pub struct LogFile {
 /// Lists `.log`/`.txt`/`.gz` files under `<instance_dir>/logs` and
 /// `<instance_dir>/crash-reports`, newest first — mirrors `LogService.ListLogs`.
 #[tauri::command(async)]
-pub fn list_logs(instance_dir: String) -> Result<Vec<LogFile>, String> {
+pub fn list_logs(instance_dir: String, extra_dirs: Option<Vec<String>>) -> Result<Vec<LogFile>, String> {
     let mut result = Vec::new();
+    // Bedrock's logs live outside the instance folder (see
+    // `console::bedrock_log_dirs`); the caller passes those in.
+    for dir in extra_dirs.unwrap_or_default() {
+        scan_log_dir(Path::new(&dir), false, &mut result);
+    }
+    if instance_dir.is_empty() {
+        result.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+        return Ok(result);
+    }
     scan_log_dir(&Path::new(&instance_dir).join("logs"), false, &mut result);
     scan_log_dir(
         &Path::new(&instance_dir).join("crash-reports"),

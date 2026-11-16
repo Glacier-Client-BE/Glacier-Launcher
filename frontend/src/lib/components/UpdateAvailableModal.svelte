@@ -11,7 +11,7 @@
    */
   import { invoke } from '@tauri-apps/api/core'
   import Modal from './Modal.svelte'
-  import { formatChangelog } from '../format'
+  import ChangelogPreview from './ChangelogPreview.svelte'
   import { t } from '../i18nStore.svelte'
 
   type UpdateInfo = { tag: string; download_url: string; changelog: string; asset_size: number }
@@ -48,7 +48,7 @@
   }
 
   async function downloadAndInstall() {
-    if (!update) return
+    if (!update || downloading || installing) return
     error = ''
     downloading = true
     progressPct = 0
@@ -78,6 +78,7 @@
   title={update ? 'Update available' : "You're up to date"}
   icon={update ? 'fa-solid fa-arrow-up' : 'fa-solid fa-circle-check'}
   iconColor={update ? undefined : 'var(--green)'}
+  class="dlg dlg-update"
   closeOnBackdrop={!downloading && !installing}
   onClose={() => { if (!downloading && !installing) onClose() }}
 >
@@ -96,21 +97,20 @@
       {/if}
     </div>
 
-    {#if update.changelog}
-      <div class="update-modal-changelog">{@html formatChangelog(update.changelog)}</div>
-    {:else}
-      <p class="setting-hint">{t('x.noChangelogWasProvidedForThisRelease')}</p>
-    {/if}
+    <span class="update-modal-label">What changes</span>
+    <div class="update-modal-changelog">
+      <ChangelogPreview from={`v${currentVersion}`} to={update.tag} limit={6} {onToast} />
+    </div>
 
     {#if error}
       <p class="warning-text" style="margin-top:10px;">{error}</p>
     {/if}
 
-    <div class="modal-footer-actions" style="margin-top:16px;">
+    <div class="modal-footer-actions update-modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick={onClose} disabled={downloading || installing}>
         Remind me later
       </button>
-      <button class="onboarding-continue-btn" onclick={downloadAndInstall} disabled={downloading || installing}>
+      <button class="onboarding-continue-btn update-modal-install" onclick={downloadAndInstall} disabled={downloading || installing}>
         {#if installing}
           <span class="spinner"></span> Launching installer…
         {:else if downloading}
@@ -124,32 +124,78 @@
 </Modal>
 
 <style>
+  .update-modal-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-dim);
+    margin: 0 0 8px;
+  }
   .update-modal-version-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: var(--r-md);
-    background: var(--bg-item);
-    margin-bottom: 12px;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: var(--bg-raised);
+    margin-bottom: 16px;
   }
 
   .update-modal-current {
     color: var(--text-dim);
-    font-weight: 600;
+    font-weight: 500;
     font-size: 13px;
+    font-variant-numeric: tabular-nums;
   }
 
   .update-modal-new {
-    color: var(--accent);
-    font-weight: 800;
+    color: var(--text);
+    font-weight: 600;
     font-size: 14px;
+    font-variant-numeric: tabular-nums;
   }
 
   .update-modal-size {
     margin-left: auto;
     color: var(--text-dim);
-    font-size: 11.5px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The changelog link is one long word: let it break anywhere instead of
+     pushing past the dialog's edge. */
+  .update-modal-changelog {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  /* Two equal-width buttons that never wrap their labels or overflow the dialog. */
+  .update-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px !important;
+  }
+  .update-modal-actions > button {
+    height: 36px;
+    padding: 0 16px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 10px;
+    border: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .update-modal-actions .modal-btn-cancel {
+    background: transparent;
+    color: var(--text-muted);
+  }
+  .update-modal-actions .update-modal-install {
+    background: var(--accent);
+    color: var(--on-accent);
   }
 
   /* .update-modal-changelog and .modal-footer-actions are shared globals in

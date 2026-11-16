@@ -115,6 +115,12 @@ export interface LauncherSettings {
 
   JavaSkinSlimModel: boolean
 
+  HomeSkinVisible: boolean
+  HomeSkinPath: string
+  AutoUpdateLauncher: boolean
+  AutoUpdateClients: boolean
+  AutoUpdateHorizon: boolean
+  AutoUpdateMods: boolean
   SkinViewerMode: string
   SkinViewerModel: string
   SkinViewerCapeMode: string
@@ -194,8 +200,14 @@ export interface JavaInstance {
   loader_version?: string | null
   loader_profile_id?: string | null
   playtime_seconds?: number
+  /** ISO timestamp of the last finished play session, if any. */
+  last_played_at?: string | null
+  created_at?: string
   sync_pack_ids?: string[]
   pinned?: boolean
+  /** Absolute path of the custom icon (`icon.png` in the instance folder). */
+  icon?: string | null
+  updated_at?: string
 }
 
 /** Mirrors `gl_java::InstanceSettings` (Rust). Every field is an override —
@@ -261,4 +273,21 @@ export interface BedrockInstance {
   version_tag: string
   directory: string
   accent_color?: string | null
+}
+
+/** The launcher settings a saved account supplies. The Settings page and the
+ * top-bar account switch both apply it, so the two cannot drift apart. */
+export function accountSettingsPatch(account: JavaAccount): Partial<LauncherSettings> {
+  return {
+    XboxLiveRefreshToken: account.RefreshToken,
+    XboxGamertag: account.Gamertag,
+    XboxXuid: account.Xuid,
+    XboxGamerPictureUrl: account.GamerPictureUrl,
+    JavaUsername: account.Username,
+    JavaUuid: account.Uuid,
+    JavaAccessToken: account.MinecraftAccessToken,
+    JavaAccessTokenExpiry: account.MinecraftAccessTokenExpiry,
+    JavaSkinUrl: account.MinecraftSkinUrl,
+    JavaOfflineMode: false,
+  }
 }

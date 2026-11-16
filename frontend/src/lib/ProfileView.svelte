@@ -25,15 +25,16 @@
    *     Java checks `is_java_game_running` (the last-launched PID's liveness)
    *     rather than name-matching `java.exe`.
    *
-   * No scoped <style> block: every class below exists in app.css.
    * No `.panel-overlay` / `.panel-handle`: App.svelte supplies those.
    */
   import { open } from '@tauri-apps/plugin-dialog'
   import { invoke } from '@tauri-apps/api/core'
   import PanelHeader from './components/PanelHeader.svelte'
   import SkinViewer from './components/SkinViewer.svelte'
+  import Toggle from './components/Toggle.svelte'
   import type { LauncherSettings, JavaInstance } from './settings'
   import ListSkeleton from './components/ListSkeleton.svelte'
+  import { once, isBusy } from './ui/once'
 
   let {
     settings,
@@ -119,6 +120,9 @@
    * original does.
    */
   async function changeSkin() {
+    await once('profile-change-skin', changeSkinInner)
+  }
+  async function changeSkinInner() {
     const path = await open({
       title: 'Choose a skin PNG',
       multiple: false,
@@ -135,6 +139,9 @@
   }
 
   async function resetSkin() {
+    await once('profile-reset-skin', resetSkinInner)
+  }
+  async function resetSkinInner() {
     try {
       await invoke('reset_skin', {})
       onToast?.(t('toast.skinResetDefault'), 'success')
@@ -179,6 +186,9 @@
    *  that directly. Field-for-field the same settings writes as
    *  `XboxProfileService.SignInAsync`. */
   async function openXboxModal() {
+    await once('profile-xbox-signin', openXboxModalInner)
+  }
+  async function openXboxModalInner() {
     try {
       const r = await invoke<SignInResult>('sign_in')
       onChange({
@@ -243,22 +253,49 @@
   })
 </script>
 
+{#snippet ic(name: string)}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill={name === 'ellipsis' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {#if name === 'user-astronaut'}<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>
+    {:else if name === 'microsoft'}<rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/>
+    {:else if name === 'copy'}<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>
+    {:else if name === 'upload'}<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>
+    {:else if name === 'shirt'}<path d="M8 3l4 2 4-2 4 3-2 4-2-1v11H8V9l-2 1-2-4z"/>
+    {:else if name === 'ellipsis'}<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+    {:else if name === 'download'}<path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/>
+    {:else if name === 'rotate-left'}<path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/>
+    {:else if name === 'stopwatch'}<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/>
+    {:else if name === 'calendar-day'}<path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4"/>
+    {:else if name === 'layer-group'}<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>
+    {:else if name === 'microchip'}<path d="M7 7h10v10H7zM10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3"/>
+    {:else if name === 'chart-simple'}<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+    {:else if name === 'chevron-right'}<path d="M9 6l6 6-6 6"/>
+    {:else if name === 'box-archive'}<path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/>
+    {:else if name === 'file-lines'}<path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"/>
+    {:else if name === 'id-card'}<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h3"/>
+    {:else if name === 'arrow-up-right-from-square'}<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>
+    {:else if name === 'feather'}<path d="M20 4c-7 0-12 5-12 12v4M8 16l8-8M4 20l4-4"/>
+    {:else if name === 'ban'}<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>
+    {/if}
+  </svg>
+{/snippet}
+
 <PanelHeader title={t('panel.profile')} {onBack} />
 
 <div class="panel-body">
   {#if !settings.JavaUuid || !settings.JavaUuid.trim()}
-    <div class="skin-empty">
-      <i class="fa-solid fa-user-astronaut"></i>
-      <span>Sign in with your Microsoft account to view your Minecraft profile.</span>
-      <button class="vcs-btn" onclick={openXboxModal}>
-        <i class="fa-brands fa-xbox"></i>&nbsp;Sign in
+    <div class="empty-state pf-signin">
+      {@render ic('user-astronaut')}
+      <span>You're not signed in</span>
+      <small>Sign in with your Microsoft account to see your skin, change it and play on online servers.</small>
+      <button type="button" class="btn-sm btn-primary" onclick={openXboxModal} disabled={isBusy('profile-xbox-signin')}>
+        {@render ic('microsoft')} Sign in with Microsoft
       </button>
     </div>
   {:else}
-    <div class="profile-card">
-      <div class="profile-card-bg"></div>
-
-      <div class="profile-skin-col">
+    <div class="pf-layout">
+      <section class="pf-skin" aria-label="Skin">
+        <img class="pf-skin-bg" src="images/bg.jpg" alt="" />
+        <div class="pf-skin-shade"></div>
         <SkinViewer
           uuid={settings.JavaUuid}
           username={playerName}
@@ -268,107 +305,111 @@
           {settings}
           {onChange}
         />
-      </div>
+      </section>
 
-      <div class="profile-info-col">
-        <div class="profile-name">
-          <span>{playerName}</span>
+      <div class="pf-right">
+      <section class="pf-id" aria-label="Identity">
+        <div class="pf-name-row">
+          <h2 class="pf-name" title={playerName}>{playerName}</h2>
           {#if mcRunning}
-            <span class="profile-online"><span class="profile-online-dot" aria-hidden="true"></span>{t('x.inGame')}</span>
+            <span class="pf-live"><span aria-hidden="true"></span>{t('x.inGame')}</span>
           {/if}
         </div>
-        <div class="profile-tagline">
-          <i class="fa-brands fa-microsoft"></i> Microsoft account · {isJava ? 'Java Edition' : 'Bedrock'}
+        <div class="pf-account">
+          {@render ic('microsoft')}
+          <span>Microsoft account · {isJava ? 'Java Edition' : 'Bedrock'}</span>
         </div>
 
-        <div class="profile-actions">
-          <button class="skin-btn" onclick={openPlayerNameMc}><i class="fa-solid fa-id-card"></i> NameMC</button>
-          <button class="skin-btn" onclick={changeSkin}
-            ><i class="fa-solid fa-upload"></i> Change skin</button
-          >
-          <button class="skin-btn" onclick={() => onNavigate?.('skinlibrary')}
-            ><i class="fa-solid fa-shirt"></i> Skin library</button
-          >
-          <button class="skin-btn skin-btn-ghost" onclick={downloadPlayerSkin}
-            ><i class="fa-solid fa-download"></i> Download</button
-          >
-          <button class="skin-btn skin-btn-ghost" onclick={resetSkin}
-            ><i class="fa-solid fa-eraser"></i> {t('common.reset')}</button
-          >
+        <button type="button" class="pf-uuid" onclick={copyPlayerUuid} data-tooltip={t('tt.copyUuid')}>
+          <span class="pf-uuid-k">{t('x.uuid')}</span>
+          <span class="pf-uuid-v">{playerCleanUuid}</span>
+          {@render ic('copy')}
+        </button>
+
+        <div class="pf-skin-actions">
+          <button type="button" class="btn-sm btn-primary" onclick={changeSkin} disabled={isBusy('profile-change-skin')}>
+            {@render ic('upload')} Change skin
+          </button>
+          <button type="button" class="btn-sm" onclick={() => onNavigate?.('skinlibrary')}>
+            {@render ic('shirt')} Skin library
+          </button>
+          <details class="pf-more">
+            <summary aria-label="More actions" data-tooltip="More actions">{@render ic('ellipsis')}</summary>
+            <div class="pf-more-menu">
+              <button type="button" class="btn-sm" onclick={downloadPlayerSkin}>
+                {@render ic('download')} Download
+              </button>
+              <button type="button" class="btn-sm" onclick={resetSkin} disabled={isBusy('profile-reset-skin')}>
+                {@render ic('rotate-left')} {t('common.reset')}
+              </button>
+            </div>
+          </details>
         </div>
-        <div class="profile-actions">
-          <button class="skin-btn skin-btn-ghost" onclick={() => onNavigate?.('stats')}
-            ><i class="fa-solid fa-chart-simple"></i> Statistics</button
-          >
-          <button class="skin-btn skin-btn-ghost" onclick={() => onNavigate?.('backups')}
-            ><i class="fa-solid fa-box-archive"></i> World backups</button
-          >
-          <button class="skin-btn skin-btn-ghost" onclick={() => onNavigate?.('logs')}
-            ><i class="fa-solid fa-file-lines"></i> Logs</button
-          >
+
+        <div class="pf-slim">
+          <div class="pf-slim-text">
+            <span>Slim arms (Alex model)</span>
+            <small>Used the next time you upload a skin.</small>
+          </div>
+          <Toggle on={!!settings.JavaSkinSlimModel} onChanged={setChangeSkinSlim} />
         </div>
-        <label class="skin-slim-toggle">
-          <input
-            type="checkbox"
-            checked={settings.JavaSkinSlimModel}
-            onchange={(e) => setChangeSkinSlim(e.currentTarget.checked)}
-          />
-          Upload as Slim (Alex) model
-        </label>
+      </section>
+
+    <div class="pf-stats">
+      <div class="pf-stat">
+        <span class="pf-stat-k">{t('x.playtime')}</span>
+        <span class="pf-stat-v">{formatPlaytime(settings.TotalPlaytimeSeconds)}</span>
+      </div>
+      <div class="pf-stat">
+        <span class="pf-stat-k">{t('x.lastPlayed')}</span>
+        <span class="pf-stat-v">{!settings.LastPlayed ? 'Never' : formatRelativeTime(settings.LastPlayed)}</span>
+      </div>
+      <button type="button" class="pf-stat is-link" onclick={() => onNavigate?.('java-instances')} data-tooltip="Open instances">
+        <span class="pf-stat-k">{t('x.instance')}</span>
+        <span class="pf-stat-v" title={activeInstance?.name ?? ''}>{activeInstance?.name ?? 'None'}</span>
+      </button>
+      <div class="pf-stat">
+        <span class="pf-stat-k">{t('label.memory')}</span>
+        <span class="pf-stat-v">{instanceMaxRam > 0 ? instanceMaxRam : settings.JavaMaxRamMb} MB</span>
       </div>
     </div>
 
-    <!--
-      IA change: these five values used to be a column of label:value rows
-      squeezed into the hero card's narrow info column, competing with the
-      name/tagline/actions for the same space. Pulled out into their own
-      full-width dashboard row of stat cards, now that the panel opens wide
-      (see WIDE_DASHBOARD_VIEWS) — each stat gets equal visual weight as a
-      scannable tile instead of a dense list entry.
-    -->
-    <div class="profile-stats-grid">
-      <button class="profile-stat-card" onclick={copyPlayerUuid} data-tooltip={t('tt.copyUuid')}>
-        <i class="fa-solid fa-fingerprint"></i>
-        <span class="profile-stat-v"
-          >{playerCleanUuid.length >= 12 ? playerCleanUuid.slice(0, 12) + '…' : playerCleanUuid}</span
-        >
-        <span class="profile-stat-k">{t('x.uuid')}</span>
+    <div class="pf-links" role="group" aria-label="Profile links">
+      <button type="button" class="pf-link" onclick={() => onNavigate?.('stats')}>
+        {@render ic('chart-simple')}
+        <span class="pf-link-text"><span>Statistics</span><small>Playtime by day and recent sessions</small></span>
+        {@render ic('chevron-right')}
       </button>
-      <div class="profile-stat-card">
-        <i class="fa-solid fa-stopwatch"></i>
-        <span class="profile-stat-v">{formatPlaytime(settings.TotalPlaytimeSeconds)}</span>
-        <span class="profile-stat-k">{t('x.playtime')}</span>
-      </div>
-      <div class="profile-stat-card">
-        <i class="fa-solid fa-calendar-day"></i>
-        <span class="profile-stat-v">{!settings.LastPlayed ? '—' : formatRelativeTime(settings.LastPlayed)}</span>
-        <span class="profile-stat-k">{t('x.lastPlayed')}</span>
-      </div>
-      <div class="profile-stat-card">
-        <i class="fa-solid fa-cubes-stacked"></i>
-        <span class="profile-stat-v">{activeInstance?.name ?? '—'}</span>
-        <span class="profile-stat-k">{t('x.instance')}</span>
-      </div>
-      <div class="profile-stat-card">
-        <i class="fa-solid fa-microchip"></i>
-        <span class="profile-stat-v"
-          >{instanceMaxRam > 0 ? instanceMaxRam + ' MB' : settings.JavaMaxRamMb + ' MB'}</span
-        >
-        <span class="profile-stat-k">{t('label.memory')}</span>
+      <button type="button" class="pf-link" onclick={() => onNavigate?.('backups')}>
+        {@render ic('box-archive')}
+        <span class="pf-link-text"><span>World backups</span><small>Back up and restore your saves</small></span>
+        {@render ic('chevron-right')}
+      </button>
+      <button type="button" class="pf-link" onclick={() => onNavigate?.('logs')}>
+        {@render ic('file-lines')}
+        <span class="pf-link-text"><span>Logs</span><small>Game logs and crash reports</small></span>
+        {@render ic('chevron-right')}
+      </button>
+      <button type="button" class="pf-link" onclick={openPlayerNameMc}>
+        {@render ic('id-card')}
+        <span class="pf-link-text"><span>NameMC profile</span><small>Name history and past skins, in your browser</small></span>
+        {@render ic('arrow-up-right-from-square')}
+      </button>
+    </div>
       </div>
     </div>
 
     {#if capesLoading || capes.length > 0}
       <div class="capes-card">
         <div class="capes-head">
-          <i class="fa-solid fa-feather"></i> Cape wardrobe{capes.length > 0 ? ` (${capes.length})` : ''}
+          {@render ic('feather')} Cape wardrobe{capes.length > 0 ? ` (${capes.length})` : ''}
         </div>
         {#if capesLoading}
           <ListSkeleton rows={2} />
         {:else}
           <div class="capes-grid">
             <button class="cape-tile {noCapeActive ? 'active' : ''}" title="No cape" aria-pressed={noCapeActive}>
-              <div class="cape-thumb cape-none"><i class="fa-solid fa-ban"></i></div>
+              <div class="cape-thumb cape-none">{@render ic('ban')}</div>
               <span class="cape-label">{t('x.none')}</span>
             </button>
             {#each capes as c (c.id)}
@@ -383,3 +424,351 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .pf-signin {
+    margin: auto 0;
+  }
+
+  .pf-layout {
+    flex: 1 1 auto;
+    padding-top: 8px;
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 16px;
+    min-width: 0;
+  }
+  @media (max-width: 760px) {
+    .pf-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .pf-right {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .pf-skin {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 360px;
+    padding: 12px;
+    border-radius: var(--r-lg);
+    background: var(--bg-item);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .pf-skin-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .pf-skin-shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 6, 12, 0.6);
+    pointer-events: none;
+  }
+  .pf-skin :global(.skin-viewer) {
+    position: relative;
+    padding: 0;
+    gap: 8px;
+  }
+  .pf-skin :global(.skin-pills) {
+    flex-wrap: nowrap;
+    max-width: none;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--bg-inset) 80%, transparent);
+  }
+
+  .pf-id {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 20px;
+    border-radius: var(--r-lg);
+    background: var(--bg-item);
+    border: 1px solid var(--line);
+  }
+
+  .pf-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pf-name {
+    margin: 0;
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Status is a dot and short text, not a pill. */
+  .pf-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--green);
+    flex-shrink: 0;
+  }
+  .pf-live span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .pf-account {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-dim);
+  }
+
+  .pf-uuid {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg-inset);
+    color: var(--text-dim);
+    font: inherit;
+    cursor: pointer;
+  }
+  .pf-uuid:hover {
+    border-color: color-mix(in srgb, var(--text) 14%, transparent);
+    color: var(--text);
+  }
+  .pf-uuid-k {
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .pf-uuid-v {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pf-skin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Secondary actions collapse behind one More control. */
+  .pf-more {
+    position: relative;
+  }
+  .pf-more > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg-item);
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .pf-more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .pf-more[open] > summary {
+    color: var(--text);
+  }
+  .pf-more-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 160px;
+    padding: 4px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg-panel);
+  }
+  .pf-more-menu .btn-sm {
+    justify-content: flex-start;
+  }
+
+  .pf-slim {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-strong);
+  }
+  .pf-slim-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .pf-slim-text small {
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--text-dim);
+  }
+
+  .pf-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pf-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--bg-item);
+    border: 1px solid var(--line);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .pf-stat.is-link {
+    cursor: pointer;
+  }
+  .pf-stat.is-link:hover {
+    background: var(--bg-item-hover);
+  }
+  .pf-stat-k {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .pf-stat-k i {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .pf-stat-v {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pf-links {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--r-lg);
+    background: var(--bg-item);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+
+  .pf-link {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border: none;
+    border-top: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--text-dim);
+    font: inherit;
+    text-align: left;
+    min-height: 56px;
+    cursor: pointer;
+  }
+  .pf-link:first-child {
+    border-top: none;
+  }
+  .pf-link:hover {
+    background: var(--bg-item-hover);
+    color: var(--text);
+  }
+  .pf-link > i:first-child {
+    width: 18px;
+    text-align: center;
+    font-size: 18px;
+    color: var(--text-dim);
+  }
+  .pf-link > i:last-child {
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+  .pf-link-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .pf-link-text small {
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--text-dim);
+  }
+
+  .pf-uuid:focus-visible,
+  .pf-link:focus-visible,
+  .pf-stat.is-link:focus-visible,
+  .pf-more > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+</style>

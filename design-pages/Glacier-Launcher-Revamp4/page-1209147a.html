@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Horizon Instances</title>
+<script src="./asset-345b6dcc.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-740c402d.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+strong,b{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 13px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 14px"><img src="./asset-b501db82.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 14px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <strong style="font-size: 15px">Instances</strong>
+      <span style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 4px; border-radius: 10px; background: #1a1d33; color: #c3c8da; font-size: 12px; font-weight: 500"><img src="./asset-357c9fb9.svgxml" alt="" style="width: 18px; height: 18px">Horizon</span>
+      <div style="flex: 1"></div>
+      <button style="height: 36px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #1a1d33; border: 0; color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'; cursor: pointer">Import</button>
+    </header>
+    <div role="tablist" aria-label="Horizon sections" style="display: flex; gap: 4px; padding: 12px 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+        <button role="tab" aria-selected="{{t.on}}" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 0; background: {{t.bg}}; color: {{t.fg}}; font: 500 13px 'Plus Jakarta Sans'; cursor: pointer">{{t.label}}</button>
+      </sc-for>
+    </div>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 304px; gap: 20px; padding: 20px 24px">
+      <div style="display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow: hidden">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <label style="flex: 1; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Search instances" placeholder="Search instances" style="flex: 1; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+          <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{countLabel}}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{instances}}" as="i" hint-placeholder-count="5">
+            <article style="border-radius: 16px; background: #121526; border: 1px solid {{i.ring}}; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+              <button sc-camel-on-click="{{i.pick}}" aria-label="Select {{i.name}}" aria-pressed="{{i.on}}" style="all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px">
+                <span style="display: flex; align-items: center; gap: 8px; min-width: 0"><img src="./asset-357c9fb9.svgxml" alt="" style="width: 18px; height: 18px; flex: none"><strong style="font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.name}}</strong></span>
+                <span style="font-size: 12px; color: {{i.metaColor}}">{{i.meta}}</span>
+                <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{i.played}}</span>
+              </button>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <button aria-label="Play {{i.name}}" style="height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: {{i.playBg}}; color: {{i.playFg}}; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">{{i.playLabel}}</button>
+                <button aria-label="More actions" title="More actions" style="margin-left: auto; width: 36px; height: 36px; border-radius: 10px; border: 0; background: transparent; color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"></circle><circle cx="12" cy="12" r="1.75"></circle><circle cx="19" cy="12" r="1.75"></circle></svg></button>
+              </div>
+            </article>
+          </sc-for>
+        </div>
+      </div>
+
+      <aside style="display: flex; flex-direction: column; gap: 16px; min-height: 0">
+        <section aria-label="New instance" style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+          <strong style="font-size: 15px">New instance</strong>
+          <input aria-label="Instance name" placeholder="Instance name" value="Creative Lab" style="height: 40px; padding: 0 12px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: inherit; outline: none">
+          <input aria-label="Group" placeholder="Group (optional)" value="Testing" style="height: 40px; padding: 0 12px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: inherit; outline: none">
+          <sc-raw-select aria-label="Start from" style="height: 40px; padding: 0 10px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: inherit">
+            <option>Empty (options only)</option>
+            <option>Copy of Survival 26.3</option>
+            <option>Copy of Horizon</option>
+          </sc-raw-select>
+          <button style="height: 40px; border-radius: 10px; border: 0; background: #1a1d33; color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'; cursor: pointer">Create instance</button>
+        </section>
+        <section aria-label="Add an instance" style="border-radius: 16px; border: 1px dashed rgba(255,255,255,.12); padding: 16px; display: flex; flex-direction: column; gap: 4px">
+          <strong style="font-size: 13px">Add a shared instance</strong>
+          <span style="font-size: 12px; line-height: 1.5; color: #9aa1b8">Drop a .mrpack or a game folder .zip here. A resource or shader pack goes into the selected instance.</span>
+        </section>
+        <p style="margin: auto 0 0; font-size: 12px; line-height: 1.5; color: #9aa1b8">Each instance has its own worlds, options and packs.</p>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 'horizon' }; }
+  renderVals() {
+    const s = this.state;
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const tab = (label, on) => ({ label, on, bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const defs = [
+      { id: 'horizon', name: 'Horizon', group: 'Default', played: '14 h 22 min · Nov 14', missing: false },
+      { id: 'survival', name: 'Survival 26.3', group: 'Main', played: '3 h 10 min · Nov 12', missing: false },
+      { id: 'pvp', name: 'PvP Practice', group: 'Minigames', played: '46 min · Nov 9', missing: false },
+      { id: 'shaders', name: 'Shader testing', group: 'Testing', played: 'Never played', missing: false },
+      { id: 'tech', name: 'Tech Pack', group: 'Modpacks', played: 'Never played', missing: true }
+    ];
+    const instances = defs.map(d => {
+      const on = s.sel === d.id;
+      const primary = on && !d.missing;
+      return {
+        name: d.name, meta: d.missing ? 'Folder missing' : d.group, metaColor: d.missing ? '#faa61a' : '#9aa1b8', played: d.played,
+        playLabel: d.missing ? 'Unavailable' : 'Play',
+        playBg: primary ? '#7289da' : '#1a1d33', playFg: primary ? '#0a0b14' : '#eaecf6',
+        ring: on ? '#7289da' : 'rgba(255,255,255,.06)', on, pick: () => this.setState({ sel: d.id })
+      };
+    });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html', true),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      tabs: [tab('Versions', false), tab('Instances', true), tab('Launch options', false)],
+      instances,
+      countLabel: instances.length + ' instances'
+    };
+  }
+}
+</script>
+
+
+</body></html>

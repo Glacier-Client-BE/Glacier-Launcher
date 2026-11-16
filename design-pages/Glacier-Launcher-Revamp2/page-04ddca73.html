@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Versions</title>
+<script src="./asset-57d8fce3.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-dd121a43.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#c3c8da}a:hover{color:#eaecf6}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 16px"><img src="./asset-6a729a82.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 10px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 24px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <strong style="font-size: 15px; font-weight: 600">Versions</strong>
+      <span style="color: #9aa1b8; font-size: 12px">Bedrock Edition</span>
+      <div style="flex: 1"></div>
+      <a href="Instances.dc.html" style="height: 36px; padding: 0 16px; display: flex; align-items: center; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 600 13px 'Plus Jakarta Sans'; text-decoration: none">Back to instances</a>
+    </header>
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px 24px; overflow: hidden">
+      <div style="display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow: hidden">
+        <label style="height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Search versions" placeholder="Search versions, e.g. 1.26" style="flex: 1; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <sc-for list="{{chips}}" as="c" hint-placeholder-count="3"><button sc-camel-on-click="{{c.pick}}" aria-pressed="{{c.aria}}" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">{{c.label}}</button></sc-for>
+          <button sc-camel-on-click="{{moreFlip}}" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: transparent; color: #c3c8da; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">{{moreLabel}}</button>
+        </div>
+
+        <section aria-label="Latest versions" style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 8px"><strong style="font-size: 14px; font-weight: 600">Latest</strong><span style="margin-left: auto; font-size: 12px; color: #9aa1b8">Checked 10 minutes ago</span></div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+            <sc-for list="{{latest}}" as="l" hint-placeholder-count="2">
+              <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: #0c0d18; min-width: 0">
+                <img src="{{l.src}}" alt="" style="width: 18px; height: 18px; flex: none">
+                <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; color: {{l.fg}}">{{l.kicker}}</span>
+                  <strong style="font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums">{{l.ver}}</strong>
+                  <span style="font-size: 12px; color: #9aa1b8">{{l.note}}</span>
+                </div>
+                <button aria-label="Install {{l.ver}}" style="height: 36px; padding: 0 16px; flex: none; border-radius: 10px; border: 0; background: {{l.bbg}}; color: {{l.bfg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">Install</button>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #c3c8da">All versions</h2>
+        <div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+          <sc-for list="{{versions}}" as="v" hint-placeholder-count="5">
+            <div style="display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 64px; padding: 0 16px; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06)">
+              <img src="{{v.src}}" alt="" style="width: 18px; height: 18px; flex: none">
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><strong style="font-size: 14px; font-weight: 600">{{v.ver}}</strong><span style="font-size: 12px; color: #9aa1b8">{{v.chan}}</span><sc-if value="{{v.lev}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; color: #c3c8da">LeviLamina</span></sc-if><sc-if value="{{v.dl}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; color: #43b581">Downloaded</span></sc-if></div>
+                <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{v.size}} · {{v.note}}</span>
+              </div>
+              <button aria-label="{{v.cta}} {{v.ver}}" style="height: 36px; padding: 0 16px; flex: none; border-radius: 10px; border: 0; background: {{v.bbg}}; color: {{v.bfg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{v.cta}}</button>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <aside aria-label="Download source" style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 14px; font-weight: 600">Download source</strong><span style="font-size: 12px; color: #9aa1b8">Used for new installs</span></div>
+          <div role="radiogroup" aria-label="Download source" style="display: flex; flex-direction: column; gap: 8px">
+            <sc-for list="{{mirrors}}" as="m" hint-placeholder-count="3">
+              <button role="radio" aria-checked="{{m.aria}}" sc-camel-on-click="{{m.pick}}" style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; border: 1px solid {{m.bd}}; background: {{m.bg}}; color: #eaecf6; font: inherit; text-align: left; cursor: pointer">
+                <span style="width: 8px; height: 8px; flex: none; border-radius: 999px; background: {{m.dot}}"></span>
+                <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 13px; font-weight: 600">{{m.name}}</strong><span style="font-size: 11px; color: #9aa1b8">{{m.host}}</span></span>
+                <span style="font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: {{m.fg}}">{{m.status}}</span>
+              </button>
+            </sc-for>
+          </div>
+          <span style="font-size: 12px; color: #9aa1b8">Every package is checked against its SHA-256 before install.</span>
+          <button style="height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: transparent; color: #c3c8da; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">Test mirrors</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { source: 'Official CDN', more: false, chips: { Release: true, Preview: false, Downloaded: true, LeviLamina: false } }; }
+  renderVals() {
+    const s = this.state, A = '#7289da';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const BG = '/_blob/1c997d76ac4eecc19dabe9d18ec58e13';
+    const chipLabels = ['Release', 'Downloaded', 'LeviLamina', 'Preview'];
+    const chip = (label) => {
+      const on = !!s.chips[label];
+      return { label, aria: on ? 'true' : 'false', bg: on ? '#1a1d33' : 'transparent', bd: on ? A : 'rgba(255,255,255,.08)', fg: on ? '#eaecf6' : '#c3c8da', pick: () => this.setState({ chips: { ...s.chips, [label]: !s.chips[label] } }) };
+    };
+    const versions = [
+      { ver: '1.26.70.24', chan: 'Preview', lev: false, dl: false, size: '1.8 GB', note: 'Microsoft Store', cta: 'Install' },
+      { ver: '1.26.63.01', chan: 'Release', lev: false, dl: false, size: '1.8 GB', note: 'Microsoft Store', cta: 'Install' },
+      { ver: '1.26.51.01', chan: 'Release', lev: true, dl: true, size: '1.7 GB', note: 'Used by Bedrock 1.26.51.01 LeviLamina', cta: 'Open' },
+      { ver: '1.26.40.20', chan: 'Release', lev: true, dl: true, size: '1.7 GB', note: 'Kept for rollback', cta: 'Open' },
+      { ver: '1.21.120.28', chan: 'Release', lev: false, dl: true, size: '1.6 GB', note: 'Stable base for older mods', cta: 'Open' }
+    ].map(v => {
+      return {
+        ver: v.ver, chan: v.chan, lev: v.lev, dl: v.dl, size: v.size, note: v.note, cta: v.cta, src: BG,
+        bbg: '#1a1d33',
+        bfg: '#eaecf6'
+      };
+    });
+    const mirrorDef = [
+      { name: 'Microsoft Store', host: 'Signed in via Store', status: 'Ready', ok: true },
+      { name: 'Official CDN', host: 'cdn.glacier-launcher', status: '48 ms', ok: true },
+      { name: 'Mirror 1', host: 'Slower route, high latency', status: 'Slow', ok: false }
+    ];
+    const mirrors = mirrorDef.map(m => {
+      const on = s.source === m.name;
+      return {
+        name: m.name, host: m.host, status: m.status,
+        dot: m.ok ? '#43b581' : '#faa61a',
+        fg: m.ok ? '#43b581' : '#faa61a',
+        bd: on ? A : 'rgba(255,255,255,.06)',
+        bg: on ? '#1a1d33' : '#0c0d18',
+        aria: on ? 'true' : 'false',
+        pick: () => this.setState({ source: m.name })
+      };
+    });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html', true),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      chips: (s.more ? chipLabels : chipLabels.slice(0, 3)).map(chip),
+      moreLabel: s.more ? 'Fewer filters' : 'More filters',
+      moreFlip: () => this.setState({ more: !s.more }),
+      latest: [
+        { kicker: 'Latest release', ver: '1.26.63.01', note: 'Stable, 1.8 GB', fg: '#43b581', src: BG, bbg: A, bfg: '#0a0b14' },
+        { kicker: 'Latest preview', ver: '1.26.70.24', note: 'Preview channel, 1.8 GB', fg: '#faa61a', src: BG, bbg: '#1a1d33', bfg: '#eaecf6' }
+      ],
+      versions,
+      mirrors
+    };
+  }
+}
+</script>
+
+
+</body></html>

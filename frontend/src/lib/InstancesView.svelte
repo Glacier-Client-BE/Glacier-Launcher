@@ -17,7 +17,6 @@
   import { invokeCached } from './invokeCache'
   import PanelHeader from './components/PanelHeader.svelte'
   import SubTabs from './components/SubTabs.svelte'
-  import IconBtn from './components/IconBtn.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
   import type { BedrockInstance } from './settings'
 
@@ -246,206 +245,201 @@
   loadMcVersions()
 </script>
 
-<PanelHeader title={t('panel.instances')} {onBack}>
+<svelte:window onclick={closeCardMenu} />
+
+<PanelHeader title={t('panel.instances')} subtitle={instances.length > 0 ? `${instances.length} installed` : undefined} {onBack}>
   {#snippet extraActions()}
     <button
       type="button"
-      class="panel-icon-btn"
+      class="in-new"
       onclick={newBedrockInstance}
       onmousedown={(e) => e.stopPropagation()}
       data-tooltip={t('tt.newInstance')}
       aria-label={t('tt.newInstance')}
     >
-      <i class="fa-solid fa-plus"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New instance
     </button>
   {/snippet}
 </PanelHeader>
 
 <SubTabs strip="versions-instances" active="instances" onNavigate={(k, s) => onNavigate?.(k, s)} />
 
-<div class="panel-body">
-  <div class="empty-state align-left">
-    <small>
-      Each instance keeps its own worlds, packs, and local settings. Switching copies the active
-      instance's data out and the new one's data in — give it a moment on large worlds. Optionally
-      pin a downloaded game version per instance in <button
-        type="button"
-        class="link-button"
-        onclick={() => onNavigate?.('versions')}
-        onmousedown={(e) => e.stopPropagation()}>{t('nav.mcversions')}</button
-      > — switching to that instance registers it too.
-    </small>
-  </div>
-  <!--
-    Redesign: every instance was one long row cramming a name button, a
-    version select, a color input, and three icon buttons onto a single
-    line — the exact "too many controls in one row" case the rest of this
-    overhaul turned into cards elsewhere. Same `.client-card-cols` grid, one
-    card per instance, with a clear header (switch target) and a body that
-    actually has room for its two settings and three actions.
-  -->
+<div class="panel-body in-body">
   {#if instancesLoading && instances.length === 0}
     <ListSkeleton rows={3} />
   {:else if instances.length === 0}
     <div class="empty-state">
-      <i class="fa-solid fa-cubes"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>
       <span>{t('empty.noInstancesYet')}</span>
       <small>{t('empty.createOneKeepSeparateWorldsPacks')}</small>
     </div>
-  {/if}
-  <div class="client-card-cols">
-  {#each instances as inst (inst.id)}
-    {@const isActive = inst.id === activeInstanceId}
-    <div
-      class="client-card instance-card {isActive ? 'client-active' : ''}"
-      style={inst.accent_color ? `--instance-accent: ${inst.accent_color};` : ''}
-    >
-      <div class="client-card-header">
-        <div
-          class="client-card-icon"
-          style={inst.accent_color
-            ? `background:color-mix(in srgb, var(--instance-accent) 18%, transparent); color:var(--instance-accent);`
-            : 'background:var(--accent-bg); color:var(--accent);'}
+  {:else}
+    <p class="in-hint">
+      Each instance keeps its own worlds, packs, and local settings. Switching copies the active
+      instance's data out and the new one's data in, so give it a moment on large worlds. Pin a
+      downloaded game version per instance in <button
+        type="button"
+        class="link-button"
+        onclick={() => onNavigate?.('versions')}
+        onmousedown={(e) => e.stopPropagation()}>{t('nav.mcversions')}</button
+      >. Switching to that instance registers it too.
+    </p>
+    <div class="in-grid">
+      {#each instances as inst (inst.id)}
+        {@const isActive = inst.id === activeInstanceId}
+        {@const accent = inst.accent_color || 'var(--accent)'}
+        <article
+          class="in-card {isActive ? 'is-active' : ''}"
+          aria-label={inst.name}
+          style="--instance-accent: {accent}"
         >
-          <i class="fa-solid fa-cubes"></i>
-        </div>
-        <div class="client-card-meta">
-          {#if renamingBedrockInstanceId === inst.id}
-            <input
-              class="setting-input instance-rename"
-              aria-label={t('tt.rename')}
-              value={renameBedrockInstanceValue}
-              oninput={(e) => (renameBedrockInstanceValue = e.currentTarget.value)}
-              onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commitRenameBedrockInstance() }}
-            />
-          {:else}
-            <button
-              type="button"
-              class="instance-name-btn"
-              onclick={() => switchBedrockInstance(inst.id)}
-              disabled={isSwitchingBedrockInstance}
-              onmousedown={(e) => e.stopPropagation()}
-            >
-              {#if isActive}<i class="fa-solid fa-circle-check"></i>{:else}<i
-                  class="fa-regular fa-circle"
-                ></i>{/if}
-              <span class="client-card-name" title={inst.name}>{inst.name}</span>
-            </button>
-          {/if}
-          <span class="client-card-sub">{isActive ? 'Active instance' : 'Click name to switch'}</span>
-        </div>
-        <div class="client-card-actions">
-          {#if renamingBedrockInstanceId === inst.id}
-            <IconBtn ghost icon="fa-solid fa-check" title="Save name" onClick={commitRenameBedrockInstance} onMouseDown={(e) => e.stopPropagation()} />
-          {:else}
-            {#if !isActive}
-              <IconBtn
-                ghost
-                icon="fa-solid fa-right-left"
-                title="Switch to this instance"
-                disabled={isSwitchingBedrockInstance}
-                onClick={() => switchBedrockInstance(inst.id)}
-                onMouseDown={(e) => e.stopPropagation()}
-              />
-            {/if}
-            <IconBtn ghost icon="fa-solid fa-pen" title="Rename" onClick={() => beginRenameBedrockInstance(inst.id, inst.name)} onMouseDown={(e) => e.stopPropagation()} />
-            {#if confirmDeleteBedrockInstanceId === inst.id}
-              <IconBtn ghost icon="fa-solid fa-check" title="Confirm delete" onClick={() => deleteBedrockInstance(inst.id)} onMouseDown={(e) => e.stopPropagation()} />
-              <IconBtn ghost icon="fa-solid fa-xmark" title="Cancel" onClick={cancelDeleteBedrockInstance} onMouseDown={(e) => e.stopPropagation()} />
-            {:else if !isActive}
-              <IconBtn ghost icon="fa-solid fa-trash" title="Delete" onClick={() => confirmDeleteBedrockInstance(inst.id)} onMouseDown={(e) => e.stopPropagation()} />
-            {/if}
-            <div class="card-menu-anchor" role="presentation" onmousedown={(e) => e.stopPropagation()}>
-              <IconBtn ghost icon="fa-solid fa-ellipsis-vertical" title="More" onClick={() => toggleCardMenu(inst.id)} />
-              {#if openCardMenuId === inst.id}
-                <div class="tw-dropdown-menu">
-                  <button
-                    type="button"
-                    class="tw-dropdown-item"
-                    onclick={() => { closeCardMenu(); backupBedrockInstance(inst) }}
-                  >
-                    <span><i class="fa-solid fa-camera"></i> Back up</span>
-                  </button>
-                </div>
+          <div class="in-top">
+            <span class="in-badge" class:is-tinted={!!inst.accent_color && !isActive}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>
+            </span>
+            <div class="in-titles">
+              {#if renamingBedrockInstanceId === inst.id}
+                <input
+                  class="setting-input instance-rename"
+                  aria-label={t('tt.rename')}
+                  value={renameBedrockInstanceValue}
+                  oninput={(e) => (renameBedrockInstanceValue = e.currentTarget.value)}
+                  onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commitRenameBedrockInstance(); if (e.key === 'Escape') renamingBedrockInstanceId = '' }}
+                />
+              {:else}
+                <button
+                  type="button"
+                  class="in-name-btn"
+                  style:cursor={isActive ? 'default' : 'pointer'}
+                  aria-label={isActive ? `${inst.name}, active` : `${inst.name}, switch`}
+                  disabled={isSwitchingBedrockInstance}
+                  onclick={() => switchBedrockInstance(inst.id)}
+                  onmousedown={(e) => e.stopPropagation()}
+                >
+                  {#if isActive}
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
+                  {:else}
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-dim)" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>
+                  {/if}
+                  <span class="in-name" title={inst.name}>{inst.name}</span>
+                </button>
+                <span class="in-sub">{isActive ? 'Active instance' : 'Click name to switch'}</span>
               {/if}
             </div>
-          {/if}
-        </div>
-      </div>
-
-      <div class="instance-card-footer">
-        <select
-          class="setting-select instance-version-select"
-          value={inst.version_tag}
-          onchange={(e) => onBedrockInstanceVersionChanged(inst.id, e.currentTarget.value)}
-          onclick={(e) => e.stopPropagation()}
-          aria-label={t('tt.gameVersionRegisterWhenSwitchingThis')}
-          data-tooltip={t('tt.gameVersionRegisteredWhenYouSwitch')}
-        >
-          <option value="">{t('x.currentVersion')}</option>
-          {#each downloadedMcVersions as v (v.version)}
-            <option value={v.version}>{displayName(v)}</option>
-          {/each}
-        </select>
-        <input
-          type="color"
-          class="instance-accent-input"
-          value={inst.accent_color || '#7289da'}
-          onchange={(e) => onBedrockInstanceAccentChanged(inst.id, e.currentTarget.value)}
-          onclick={(e) => e.stopPropagation()}
-          aria-label={t('tt.instanceAccentColor')}
-          data-tooltip={t('tt.accentColorShownAsThisCard')}
-        />
-      </div>
+            {#if renamingBedrockInstanceId === inst.id}
+              <button type="button" class="in-switch" onclick={commitRenameBedrockInstance} onmousedown={(e) => e.stopPropagation()}>Save name</button>
+            {:else if !isActive}
+              <button
+                type="button"
+                class="in-switch"
+                aria-label={`Switch to ${inst.name}`}
+                disabled={isSwitchingBedrockInstance}
+                onclick={() => switchBedrockInstance(inst.id)}
+                onmousedown={(e) => e.stopPropagation()}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg>Switch
+              </button>
+            {/if}
+            <div class="in-more-wrap">
+              {#if confirmDeleteBedrockInstanceId === inst.id}
+                <div class="in-confirm">
+                  <button type="button" class="in-more is-danger" aria-label="Confirm delete" data-tooltip="Confirm delete" onclick={() => deleteBedrockInstance(inst.id)} onmousedown={(e) => e.stopPropagation()}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+                  </button>
+                  <button type="button" class="in-more" aria-label="Cancel" data-tooltip="Cancel" onclick={cancelDeleteBedrockInstance} onmousedown={(e) => e.stopPropagation()}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                  </button>
+                </div>
+              {:else}
+                <button
+                  type="button"
+                  class="in-more {openCardMenuId === inst.id ? 'is-open' : ''}"
+                  aria-label="More actions"
+                  aria-expanded={openCardMenuId === inst.id}
+                  onclick={(e) => { e.stopPropagation(); toggleCardMenu(inst.id) }}
+                  onmousedown={(e) => e.stopPropagation()}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="19" r="1.75"/></svg>
+                </button>
+                {#if openCardMenuId === inst.id}
+                  <div class="in-menu" role="menu">
+                    <button type="button" role="menuitem" onclick={() => { closeCardMenu(); beginRenameBedrockInstance(inst.id, inst.name) }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Rename
+                    </button>
+                    <button type="button" role="menuitem" onclick={() => { closeCardMenu(); backupBedrockInstance(inst) }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 11a3 3 0 1 0 0 6 3 3 0 1 0 0-6z"/></svg>Back up
+                    </button>
+                    {#if !isActive}
+                      <button type="button" role="menuitem" class="is-danger" onclick={() => { closeCardMenu(); confirmDeleteBedrockInstance(inst.id) }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete
+                      </button>
+                    {/if}
+                  </div>
+                {/if}
+              {/if}
+            </div>
+          </div>
+          <div class="in-field">
+            <select
+              class="setting-select instance-version-select"
+              value={inst.version_tag}
+              onchange={(e) => onBedrockInstanceVersionChanged(inst.id, e.currentTarget.value)}
+              aria-label={t('tt.gameVersionRegisterWhenSwitchingThis')}
+              data-tooltip={t('tt.gameVersionRegisteredWhenYouSwitch')}
+            >
+              <option value="">{t('x.currentVersion')}</option>
+              {#each downloadedMcVersions as v (v.version)}
+                <option value={v.version}>{displayName(v)}</option>
+              {/each}
+            </select>
+            <input
+              type="color"
+              class="instance-accent-input"
+              value={accent}
+              onchange={(e) => onBedrockInstanceAccentChanged(inst.id, e.currentTarget.value)}
+              aria-label={t('tt.instanceAccentColor')}
+              data-tooltip={t('tt.accentColorShownAsThisCard')}
+            />
+          </div>
+        </article>
+      {/each}
     </div>
-  {/each}
-  </div>
+  {/if}
 </div>
 
 <style>
-  .client-card-cols {
-    gap: var(--panel-band);
-  }
-  .instance-card {
-    padding: var(--card-pad-y) var(--card-pad-x);
-  }
-  .card-menu-anchor {
-    position: relative;
-  }
-  .client-card-meta {
-    min-width: 0;
-  }
-  .client-card-name {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .instance-card-footer {
-    gap: var(--panel-band);
-    padding-top: var(--row-pad-y);
-    margin-top: 0;
-  }
-  .instance-name-btn {
-    padding: 4px var(--row-pad-x) 4px 4px;
-    border-radius: var(--r-sm);
-    min-width: 0;
-    transition: background-color var(--t);
-  }
-  .instance-name-btn:hover:not(:disabled) {
-    background: var(--bg-item-hover);
-  }
-  .instance-name-btn:disabled,
-  .instance-accent-input:disabled,
-  .instance-version-select:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .instance-accent-input {
-    transition: opacity var(--t);
-  }
-  .tw-dropdown-item:hover {
-    background: var(--bg-item-hover);
-  }
+  .in-body { padding: 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .in-hint { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+  .in-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 16px; }
+  .in-card { position: relative; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; padding: 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); }
+  .in-card.is-active { background: var(--bg-raised); border-color: var(--accent); }
+  .in-top { display: flex; align-items: center; gap: 12px; }
+  .in-badge { width: 32px; height: 32px; flex: none; border-radius: 10px; background: var(--bg-raised); color: var(--text-muted); display: flex; align-items: center; justify-content: center; }
+  .in-badge.is-tinted { background: color-mix(in srgb, var(--instance-accent) 18%, transparent); }
+  .in-card.is-active .in-badge { background: var(--bg-inset); }
+  .in-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .in-name-btn { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: 600 14px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; text-align: left; }
+  .in-name-btn svg { flex: none; }
+  .in-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .in-sub { font-size: 12px; color: var(--text-dim); }
+  .in-switch { height: 32px; padding: 0 12px; flex: none; display: flex; align-items: center; gap: 6px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-muted); font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
+  .in-switch:hover:not(:disabled) { background: var(--bg-item); color: var(--text); }
+  .in-switch:disabled { cursor: default; opacity: .6; }
+  .in-more-wrap { position: relative; flex: none; }
+  .in-confirm { display: flex; gap: 4px; }
+  .in-more { width: 32px; height: 32px; border-radius: 10px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .in-more:hover, .in-more.is-open { background: var(--bg-raised); color: var(--text); }
+  .in-card.is-active .in-more:hover, .in-card.is-active .in-more.is-open { background: var(--bg-panel); }
+  .in-more.is-danger { color: #ff8a8a; }
+  .in-menu { position: absolute; right: 0; top: 36px; z-index: 5; width: 180px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border-radius: 12px; background: var(--bg-panel); border: 1px solid var(--line-strong); }
+  .in-menu button { height: 36px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; border: 0; background: transparent; color: var(--text-muted); font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
+  .in-menu button:hover { background: var(--bg-raised); color: var(--text); }
+  .in-menu button.is-danger { color: var(--red); }
+  .in-field { display: flex; align-items: center; gap: 8px; }
+  .in-field .instance-version-select { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg-inset); border: 1px solid var(--line-strong); color: var(--text); font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; }
+  .in-field .instance-accent-input { width: 36px; height: 36px; flex: none; padding: 4px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-inset); cursor: pointer; }
+  .instance-rename { width: 100%; box-sizing: border-box; height: 32px; }
+  .in-new { height: 36px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
+  .in-new:hover { background: color-mix(in srgb, var(--accent) 88%, white); }
+  @media (max-width: 900px) { .in-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

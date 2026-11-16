@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHeader from './components/PanelHeader.svelte'
   import { t } from './i18nStore.svelte'
 /**
  * Literal port of the `bedrockworlds` panel — Home.razor:3829-3928, with
@@ -9,11 +10,13 @@
  * (`_confirmDeleteWorldPath`), never a modal.
  */
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
+import { untrack } from 'svelte'
 import SubTabs from './components/SubTabs.svelte'
-import IconBtn from './components/IconBtn.svelte'
 import type { BedrockInstance } from './settings'
 import { formatSize, formatRelativeTime, parentDir } from './format'
-  import ListSkeleton from './components/ListSkeleton.svelte'
+import { swr, peek, invalidate } from './ui/swr'
+import { once, isBusy } from './ui/once'
+import { deferDelete } from './ui/undo'
 
 let {
   instance,
@@ -43,6 +46,11 @@ type BedrockWorld = {
 let bedrockWorlds = $state<BedrockWorld[]>([])
 let isLoadingBedrockWorlds = $state(false)
 let _confirmDeleteWorldPath = $state('')
+let worldsError = $state('')
+/** Rows rendered so far; grows by 100 per "Show more" click. */
+let worldsLimit = $state(100)
+/** Path of the world whose "More actions" menu is open. */
+let menuPath = $state('')
 
 // QOL: warn before deleting a world with no backup newer than its last
 // save. Backups snapshot the whole com.mojang folder rather than one world
@@ -129,20 +137,42 @@ const worldsDir = $derived(
 )
 
 /** Port of `RefreshBedrockWorldsAsync` (Home.Worlds.cs:21). */
-async function refreshBedrockWorlds() {
-  isLoadingBedrockWorlds = true
+/** Paths hidden by a pending (undoable) delete; never resurrected by a background refresh. */
+const pendingDeletes = new Set<string>()
+const worldsKey = () => `bedrock-worlds:${instance?.directory ?? ''}`
+
+function applyWorlds(list: BedrockWorld[]) {
+  bedrockWorlds = list
+    .filter((w) => !pendingDeletes.has(w.folder_path))
+    .sort((a, b) => (a.modified_at < b.modified_at ? 1 : a.modified_at > b.modified_at ? -1 : 0))
+  worldSeeds = {}
+  for (const world of bedrockWorlds) {
+    loadWorldSeed(world)
+  }
+}
+
+async function refreshBedrockWorlds(force: unknown = true) {
+  // The refresh button / error retry pass a MouseEvent (truthy) = force; the
+  // instance effect passes false to allow a cached first paint.
+  const fresh = force !== false
+  const key = worldsKey()
+  if (fresh) invalidate(key)
+  const cachedFirst = !fresh && peek<BedrockWorld[]>(key) !== undefined
+  if (!cachedFirst) isLoadingBedrockWorlds = true
+  worldsError = ''
+  worldsLimit = 100
   try {
     // An empty instanceDir means "the live install": the backend resolves the
     // real per-account com.mojang path itself.
-    bedrockWorlds = await invoke<BedrockWorld[]>('list_bedrock_worlds', {
-      instanceDir: instance?.directory ?? '',
-    })
-    worldSeeds = {}
-    for (const world of bedrockWorlds) {
-      loadWorldSeed(world)
-    }
+    const list = await swr<BedrockWorld[]>(
+      key,
+      () => invoke<BedrockWorld[]>('list_bedrock_worlds', { instanceDir: instance?.directory ?? '' }),
+      { ttlMs: 30_000, onUpdate: (f) => { if (key === worldsKey()) applyWorlds(f) } },
+    )
+    applyWorlds(list)
   } catch (e) {
     bedrockWorlds = []
+    worldsError = String(e)
     onToast?.(String(e), 'error')
   } finally {
     isLoadingBedrockWorlds = false
@@ -177,19 +207,46 @@ function cancelDeleteWorld() {
 }
 
 /** Port of `DeleteBedrockWorld` (Home.Worlds.cs:39). */
-async function deleteBedrockWorld(world: BedrockWorld) {
-  try {
-    await invoke('delete_bedrock_world', { worldPath: world.folder_path })
-    _confirmDeleteWorldPath = ''
-    await refreshBedrockWorlds()
-    onToast?.(t('toast.deletedName', { name: world.name }), 'success')
-  } catch (e) {
-    onToast?.(String(e), 'error')
+function deleteBedrockWorld(world: BedrockWorld) {
+  const path = world.folder_path
+  _confirmDeleteWorldPath = ''
+  if (pendingDeletes.has(path)) return
+  const index = Math.max(0, bedrockWorlds.findIndex((w) => w.folder_path === path))
+  const restore = () => {
+    pendingDeletes.delete(path)
+    if (!bedrockWorlds.some((w) => w.folder_path === path)) {
+      const next = [...bedrockWorlds]
+      next.splice(Math.min(index, next.length), 0, world)
+      bedrockWorlds = next
+    }
   }
+  deferDelete({
+    label: t('toast.deletedName', { name: world.name }),
+    hide: () => {
+      pendingDeletes.add(path)
+      bedrockWorlds = bedrockWorlds.filter((w) => w.folder_path !== path)
+    },
+    restore,
+    commit: async () => {
+      try {
+        await invoke('delete_bedrock_world', { worldPath: path })
+      } finally {
+        invalidate(worldsKey())
+      }
+      pendingDeletes.delete(path)
+    },
+    onError: () => {
+      pendingDeletes.delete(path)
+      void refreshBedrockWorlds(true)
+    },
+  })
 }
 
 /** Port of `ExportBedrockWorld` (Home.Worlds.cs:51). */
 async function exportBedrockWorld(world: BedrockWorld) {
+  await once('export-world:' + world.folder_path, () => doExportBedrockWorld(world))
+}
+async function doExportBedrockWorld(world: BedrockWorld) {
   try {
     onToast?.(t('toast.exportingName', { name: world.name }), 'info')
     // `export_bedrock_world` owns the destination, matching the C# service
@@ -205,11 +262,21 @@ async function exportBedrockWorld(world: BedrockWorld) {
 }
 
 $effect(() => {
-  instance
-  refreshBedrockWorlds()
+  void instance
+  untrack(() => refreshBedrockWorlds(false))
 })
 
 loadNewestBackupTime()
+
+const totalBytes = $derived(bedrockWorlds.reduce((n, w) => n + (w.size_bytes || 0), 0))
+const unbackedCount = $derived(bedrockWorlds.filter((w) => lacksRecentBackup(w)).length)
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'F5' && !isLoadingBedrockWorlds) {
+    e.preventDefault()
+    void refreshBedrockWorlds(true)
+  }
+}
 
 // Feature 23 — one-time dismissible marketplace-content reminder, shared
 // with BedrockBackupsView via the same two settings-backed commands.
@@ -235,37 +302,194 @@ async function dismissMarketplaceReminder() {
 loadMarketplaceReminderDismissed()
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <style>
   .bw-notice {
-    margin: 10px 14px 0;
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+    color: var(--text-muted);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border: 0;
   }
+  .bw-body { padding: 16px 24px; gap: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-items: start; }
+  .bw-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .bw-sort { font-size: 12px; color: var(--text-dim); }
+  .bw-aside { display: flex; flex-direction: column; gap: 12px; }
+  .bw-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .bw-card h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+  .bw-card dl { margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text); }
+  .bw-card dl div { display: flex; justify-content: space-between; }
+  .bw-card dt { color: var(--text-dim); }
+  .bw-card dd { margin: 0; }
+  .bw-card .bw-flag { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--orange); }
+  .bw-card .bw-flag i { width: 7px; height: 7px; border-radius: 999px; background: var(--orange); flex: none; }
+  .bw-link { height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: var(--bg-item); border: 1px solid var(--line-strong); color: var(--text-muted); font: 600 12px inherit; font-family: inherit; cursor: pointer; }
+  .bw-link:hover { background: var(--bg-item-hover); color: var(--text); }
+  .bw-key { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); }
+  .bw-key kbd { margin-left: auto; padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 4px; font: 400 11px inherit; font-family: inherit; color: var(--text-muted); }
   .bw-grow { flex: 1; }
+
+  /* Board rows: 16px-ring cards on var(--bg-panel), 64px tall, one 14px/600 name
+     line over 12px meta, trailing 36px actions. */
+  .bw-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .bw-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 16px;
+    box-sizing: border-box;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    transition: background-color var(--t), border-color var(--t);
+  }
+  .bw-row:hover {
+    background: var(--bg-raised);
+    border-color: var(--line-strong);
+  }
+  .bw-row.is-skeleton {
+    pointer-events: none;
+  }
+  .bw-icon {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--bg-raised);
+  }
+  .bw-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
   .bw-initial {
-    font-weight: 800;
-    font-size: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--row-tint, var(--accent)) 22%, var(--bg-raised));
+  }
+  .bw-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .bw-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bw-meta {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bw-warn {
+    margin: 4px 0 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .bw-warn svg {
+    flex: none;
+    margin-top: 1px;
+  }
+  .bw-actions {
+    position: relative;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bw-actions .lib-more {
+    width: 36px;
+    height: 36px;
+    margin-left: 0;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+  }
+  .bw-actions .lib-more:hover:not(:disabled) {
+    background: var(--bg-raised);
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+  .bw-actions .lib-more.is-danger {
+    border-color: rgba(240, 71, 71, 0.32);
+    color: #ff8a8a;
+  }
+  .bw-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 50;
+    min-width: 180px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .bw-menu button {
+    height: 32px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+  .bw-menu button:hover {
+    background: var(--bg-raised);
+    color: var(--text);
+  }
+  .bw-more { display: flex; justify-content: center; padding: 12px 0; }
+  /* Shared empty-state: 22px glyph at 45% opacity. */
+  .empty-state > svg {
+    width: 22px;
+    height: 22px;
+    opacity: 0.45;
   }
 </style>
 
 <!-- `.panel-overlay` and `.panel-handle` are supplied once by App.svelte
    around whichever panel is active, so this panel must not emit its own
    or the two nest and render a panel inside a panel. -->
-<div class="panel-header has-back">
-  <button
-    type="button"
-    class="panel-back-btn"
-    onclick={onBack}
-    onmousedown={(e) => e.stopPropagation()}
-    data-tooltip={t('tt.back')}
-    aria-label={t('tt.back')}
-  >
-    <i class="fa-solid fa-arrow-left"></i>
-  </button>
-  <div class="panel-title-wrap">
-    <span class="panel-title">{t('label.worlds')}</span>
-    <div class="panel-title-underline"></div>
-  </div>
-  <div class="panel-header-spacer"></div>
-  <div class="panel-header-actions">
+{#snippet headerActions()}
     <button
       class="panel-icon-btn"
       disabled={!worldsDir}
@@ -276,7 +500,7 @@ loadMarketplaceReminderDismissed()
         : 'Open folder — unavailable until worlds are listed'}
       aria-label={t('tt.openFolder')}
     >
-      <i class="fa-solid fa-folder-open"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
     </button>
     <button
       class="panel-icon-btn {isLoadingBedrockWorlds ? 'spinning' : ''}"
@@ -286,117 +510,164 @@ loadMarketplaceReminderDismissed()
       data-tooltip={t('tt.refresh')}
       aria-label={t('tt.refresh')}
     >
-      <i class="fa-solid fa-rotate"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
     </button>
-  </div>
-</div>
+{/snippet}
+<PanelHeader title={t('label.worlds')} onBack={onBack} extraActions={headerActions} />
 
 <SubTabs strip="worlds-servers" active="worlds" {onNavigate} />
 
-<div class="panel-body">
+<div class="panel-body bw-body">
+ <div class="bw-col">
+  {#if bedrockWorlds.length > 1}<span class="bw-sort">Sorted by last played</span>{/if}
   {#if !marketplaceReminderDismissed}
     <div class="notice-bar is-info bw-notice">
-      <i class="fa-solid fa-circle-info"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
       <span class="bw-grow"
         >Heads up: marketplace-purchased content (maps, skin packs, texture packs bought in-game)
         isn't included when you export or back up a world locally — only your own saves and
         installed add-ons are.</span
       >
-      <IconBtn
-        ghost
-        icon="fa-solid fa-xmark"
-        title="Dismiss"
-        onClick={dismissMarketplaceReminder}
-        onMouseDown={(e) => e.stopPropagation()}
-      />
+      <button
+        type="button"
+        class="lib-more"
+        data-tooltip="Dismiss"
+        aria-label="Dismiss"
+        onclick={dismissMarketplaceReminder}
+        onmousedown={(e) => e.stopPropagation()}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
   {/if}
   {#if isLoadingBedrockWorlds}
-    <ListSkeleton rows={4} />
+    <div class="bw-rows">
+      {#each Array(6) as _, i (i)}
+        <div class="bw-row is-skeleton">
+          <div class="bw-icon"></div>
+          <div class="bw-main">
+            <div class="skeleton-block skeleton-line"></div>
+            <div class="skeleton-block skeleton-line skeleton-line-sm"></div>
+          </div>
+        </div>
+      {/each}
+    </div>
+  {:else if worldsError}
+    <div class="empty-state">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>
+      <span>Could not load worlds</span>
+      <small>{worldsError}</small>
+      <button type="button" class="btn-sm" onclick={refreshBedrockWorlds} onmousedown={(e) => e.stopPropagation()}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg> Try again
+      </button>
+    </div>
   {:else if bedrockWorlds.length === 0}
     <div class="empty-state">
-      <i class="fa-solid fa-globe"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
       <span>{t('empty.noWorldsYet')}</span>
       <small>{t('empty.worldsYouCreateMinecraftOrImport')}</small>
     </div>
   {:else}
-    <div class="client-card-cols">
-    {#each bedrockWorlds as world (world.folder_path)}
+    <div class="bw-rows">
+    {#each bedrockWorlds.slice(0, worldsLimit) as world (world.folder_path)}
       {@const iconUrl = worldIconUrl(world.icon_path)}
-      <div class="client-card">
-        <div class="client-card-header">
-          {#if iconUrl}
-            <img class="client-card-icon client-card-icon-img" src={iconUrl} alt="" loading="lazy" decoding="async" />
-          {:else}
-            <div class="client-card-icon bw-initial" style="background:{worldFallbackColor(world.name)}22; color:{worldFallbackColor(world.name)};">
-              {worldInitial(world.name)}
+      {@const tint = worldFallbackColor(world.name)}
+      {@const seed = worldSeeds[world.folder_path]}
+      {@const sub = `${formatSize(world.size_bytes)} · ${formatRelativeTime(world.modified_at)}${seed ? ` · Seed: ${seed}` : ''}`}
+      <article class="bw-row" style="--row-tint:{tint}">
+        {#if iconUrl}
+          <div class="bw-icon" aria-hidden="true"><img src={iconUrl} alt="" loading="lazy" decoding="async" /></div>
+        {:else}
+          <div class="bw-icon bw-initial" aria-hidden="true">
+            {worldInitial(world.name)}
+          </div>
+        {/if}
+        <div class="bw-main">
+          <div class="bw-name" title={world.name}>{world.name}</div>
+          <div class="bw-meta" title={sub}>{sub}</div>
+          {#if _confirmDeleteWorldPath === world.folder_path && lacksRecentBackup(world)}
+            <p class="bw-warn warning-text">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg> No backup newer than this world's last save — deleting it may lose unsaved progress.
+            </p>
+          {/if}
+        </div>
+        <div class="bw-actions">
+        {#if _confirmDeleteWorldPath === world.folder_path}
+          <button
+            type="button"
+            class="lib-more is-danger"
+            data-tooltip={lacksRecentBackup(world) ? 'Confirm delete (no recent backup!)' : 'Confirm delete'}
+            aria-label={lacksRecentBackup(world) ? 'Confirm delete (no recent backup!)' : 'Confirm delete'}
+            onclick={() => deleteBedrockWorld(world)}
+            onmousedown={(e) => e.stopPropagation()}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+          </button>
+          <button
+            type="button"
+            class="lib-more"
+            data-tooltip="Cancel"
+            aria-label="Cancel"
+            onclick={cancelDeleteWorld}
+            onmousedown={(e) => e.stopPropagation()}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        {:else}
+          <button
+            type="button"
+            class="lib-more"
+            data-tooltip="More actions"
+            aria-label="More actions"
+            aria-expanded={menuPath === world.folder_path}
+            onclick={() => (menuPath = menuPath === world.folder_path ? '' : world.folder_path)}
+            onmousedown={(e) => e.stopPropagation()}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+          </button>
+          {#if menuPath === world.folder_path}
+            <div class="bw-menu" role="menu">
+              <button type="button" role="menuitem" onclick={() => { menuPath = ''; openBedrockWorldFolder(world) }}>Open folder</button>
+              {#if seed}
+                <button type="button" role="menuitem" onclick={() => { menuPath = ''; navigator.clipboard.writeText(String(seed)).then(() => onToast?.('Seed copied', 'success')) }}>Copy seed</button>
+              {/if}
+              <button type="button" role="menuitem" disabled={isBusy('export-world:' + world.folder_path)} onclick={() => { menuPath = ''; exportBedrockWorld(world) }}>Export as .mcworld</button>
+              <button type="button" role="menuitem" onclick={() => { menuPath = ''; onEditLevelDat(world.folder_path) }}>Edit level.dat</button>
+              <button type="button" role="menuitem" onclick={() => { menuPath = ''; confirmDeleteWorld(world.folder_path) }}>Delete</button>
             </div>
           {/if}
-          <div class="client-card-meta">
-            <span class="client-card-name">{world.name}</span>
-            <span class="client-card-sub"
-              >{formatSize(world.size_bytes)} · {formatRelativeTime(world.modified_at)}{worldSeeds[
-                world.folder_path
-              ]
-                ? ` · Seed: ${worldSeeds[world.folder_path]}`
-                : ''}</span
-            >
-          </div>
-        </div>
-        <div class="client-card-actions">
-          <IconBtn
-            ghost
-            icon="fa-solid fa-folder-open"
-            title="Open folder"
-            onClick={() => openBedrockWorldFolder(world)}
-            onMouseDown={(e) => e.stopPropagation()}
-          />
-          <IconBtn
-            ghost
-            icon="fa-solid fa-file-export"
-            title="Export as .mcworld"
-            onClick={() => exportBedrockWorld(world)}
-            onMouseDown={(e) => e.stopPropagation()}
-          />
-          <IconBtn
-            ghost
-            icon="fa-solid fa-sliders"
-            title="Edit level.dat"
-            onClick={() => onEditLevelDat(world.folder_path)}
-            onMouseDown={(e) => e.stopPropagation()}
-          />
-          {#if _confirmDeleteWorldPath === world.folder_path}
-            <IconBtn
-              ghost
-              icon="fa-solid fa-check"
-              title={lacksRecentBackup(world) ? 'Confirm delete (no recent backup!)' : 'Confirm delete'}
-              onClick={() => deleteBedrockWorld(world)}
-              onMouseDown={(e) => e.stopPropagation()}
-            />
-            <IconBtn
-              ghost
-              icon="fa-solid fa-xmark"
-              title="Cancel"
-              onClick={cancelDeleteWorld}
-              onMouseDown={(e) => e.stopPropagation()}
-            />
-          {:else}
-            <IconBtn
-              ghost
-              icon="fa-solid fa-trash"
-              title="Delete"
-              onClick={() => confirmDeleteWorld(world.folder_path)}
-              onMouseDown={(e) => e.stopPropagation()}
-            />
-          {/if}
-        </div>
-        {#if _confirmDeleteWorldPath === world.folder_path && lacksRecentBackup(world)}
-          <p class="client-card-desc warning-text">
-            <i class="fa-solid fa-triangle-exclamation"></i> No backup newer than this world's last save — deleting it may lose unsaved progress.
-          </p>
         {/if}
-      </div>
+        </div>
+      </article>
     {/each}
     </div>
+    {#if bedrockWorlds.length > worldsLimit}
+      <div class="bw-more">
+        <button type="button" class="btn-sm" onclick={() => (worldsLimit += 100)}>
+          Show more ({bedrockWorlds.length - worldsLimit} left)
+        </button>
+      </div>
+    {/if}
   {/if}
+ </div>
+ <aside class="bw-aside">
+  <section class="bw-card">
+    <h2>Summary</h2>
+    <dl>
+      <div><dt>Worlds</dt><dd>{bedrockWorlds.length}</dd></div>
+      <div><dt>Total size</dt><dd>{formatSize(totalBytes)}</dd></div>
+      <div><dt>Newest backup</dt><dd>{newestBackupAt ? formatRelativeTime(newestBackupAt) : 'None'}</dd></div>
+    </dl>
+    {#if unbackedCount > 0}
+      <p class="bw-flag"><i></i>{unbackedCount} {unbackedCount === 1 ? 'world has' : 'worlds have'} no backup newer than {unbackedCount === 1 ? 'its' : 'their'} last save</p>
+    {/if}
+  </section>
+  <section class="bw-card">
+    <h2>Shortcuts</h2>
+    <button type="button" class="bw-link" onclick={() => onNavigate('backups', 'utilities')} onmousedown={(e) => e.stopPropagation()}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v4H3zM5 11v9h14v-9"/></svg>Backups
+    </button>
+    <div class="bw-key">Refresh<kbd>F5</kbd></div>
+  </section>
+ </aside>
 </div>

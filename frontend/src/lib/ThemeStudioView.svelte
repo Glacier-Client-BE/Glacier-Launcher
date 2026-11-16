@@ -21,6 +21,8 @@ import { open } from '@tauri-apps/plugin-dialog'
 import ColorPicker from './components/ColorPicker.svelte'
 import PanelHeader from './components/PanelHeader.svelte'
 import type { LauncherSettings } from './settings'
+import { once, isBusy } from './ui/once'
+import { deferDelete } from './ui/undo'
 
 let {
   settings,
@@ -152,6 +154,9 @@ async function selectTheme(t: ThemeDefinition) {
 }
 
 async function newTheme() {
+  await once('theme-new', newThemeInner)
+}
+async function newThemeInner() {
   try {
     const created = await invoke<ThemeDefinition>('create_theme', {
       preset: settings.ThemePreset,
@@ -170,6 +175,9 @@ async function newTheme() {
 }
 
 async function duplicateTheme() {
+  await once('theme-dup', duplicateThemeInner)
+}
+async function duplicateThemeInner() {
   if (!sel) return
   try {
     const copy = await invoke<ThemeDefinition | null>('duplicate_theme', { id: sel.Id })
@@ -182,25 +190,66 @@ async function duplicateTheme() {
   }
 }
 
+/** Ids inside their Undo window: kept out of the list even if a reload races in. */
+const pendingThemeDeletes = new Set<string>()
+
 async function deleteTheme() {
   if (!sel) return
-  try {
-    const wasActive = isActive(sel)
-    await invoke('delete_theme', { id: sel.Id })
-    if (wasActive) {
-      onChange({ ...settings, ActiveThemeId: '' })
-      await restoreNonThemeLook()
-    }
-    themes = await invoke<ThemeDefinition[]>('list_themes')
-    sel = themes[0] ?? null
-    if (sel) await preview()
-    onToast?.(t('toast.themeDeleted'), 'info')
-  } catch (e) {
-    onToast?.(String(e), 'error')
+  const target = sel
+  if (pendingThemeDeletes.has(target.Id)) return
+  if (!window.confirm(`Delete the theme "${target.Name}"? This cannot be undone.`)) return
+  const wasActive = isActive(target)
+  const idx = themes.findIndex((x) => x.Id === target.Id)
+  // Cancel any queued autosave so it can't resurrect the file after the delete commits.
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
   }
+  pendingThemeDeletes.add(target.Id)
+  deferDelete({
+    label: `Deleted theme "${target.Name}"`,
+    hide: () => {
+      themes = themes.filter((x) => x.Id !== target.Id)
+      sel = themes[0] ?? null
+      if (wasActive) {
+        onChange({ ...settings, ActiveThemeId: '' })
+        void restoreNonThemeLook().then(() => (sel ? preview() : undefined))
+      } else if (sel) {
+        void preview()
+      }
+    },
+    restore: () => {
+      pendingThemeDeletes.delete(target.Id)
+      if (!themes.some((x) => x.Id === target.Id)) {
+        const next = [...themes]
+        next.splice(Math.min(Math.max(idx, 0), next.length), 0, target)
+        themes = next
+      }
+      sel = target
+      if (wasActive) onChange({ ...settings, ActiveThemeId: target.Id })
+      void preview()
+    },
+    commit: async () => {
+      try {
+        await invoke('delete_theme', { id: target.Id })
+      } finally {
+        pendingThemeDeletes.delete(target.Id)
+      }
+    },
+    onError: async () => {
+      try {
+        themes = (await invoke<ThemeDefinition[]>('list_themes')).filter((x) => !pendingThemeDeletes.has(x.Id))
+      } catch {
+        /* keep the restored list */
+      }
+    },
+  })
 }
 
 async function activateTheme() {
+  await once('theme-activate', activateThemeInner)
+}
+async function activateThemeInner() {
   if (!sel) return
   try {
     await invoke('update_theme', { theme: sel })
@@ -219,6 +268,9 @@ async function deactivateTheme() {
 }
 
 async function exportTheme() {
+  await once('theme-export', exportThemeInner)
+}
+async function exportThemeInner() {
   if (!sel) return
   try {
     await invoke('update_theme', { theme: sel })
@@ -234,6 +286,9 @@ async function exportTheme() {
 }
 
 async function importTheme() {
+  await once('theme-import', importThemeInner)
+}
+async function importThemeInner() {
   // File pickers must originate in the native host - a webview has no
   // File.path - so this uses the dialog plugin rather than an <input type=file>.
   const picked = await open({
@@ -408,6 +463,17 @@ function fileName(p: string): string {
 }
 </script>
 
+{#snippet tabIcon(k)}
+  {#if k === 'identity'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c1-2 7-2 8 0"/></svg>
+  {:else if k === 'colors'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-2s-.8-2 0-3h2a4 4 0 0 0 4-4c0-4.4-4-9-8-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg>
+  {:else if k === 'shape'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="4"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>
+  {:else if k === 'background'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/></svg>
+  {:else if k === 'typography'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19L10 5l5 14M7 14h6M16 19l2-5 2 5"/></svg>
+  {:else}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg>
+  {/if}
+{/snippet}
+
+
 <!-- `.panel-overlay` and `.panel-handle` are supplied once by App.svelte
    around whichever panel is active, so this panel must not emit its own
    or the two nest and render a panel inside a panel. -->
@@ -418,15 +484,15 @@ function fileName(p: string): string {
 <div class="panel-body" style={embedded ? 'padding:0;' : ''}>
   {#if themes.length === 0}
     <div class="empty-state">
-      <i class="fa-solid fa-palette"></i>
+      <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-2s-.8-2 0-3h2a4 4 0 0 0 4-4c0-4.4-4-9-8-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg>
       <span>{t('empty.noCustomThemesYet')}</span>
       <small>{t('empty.startFromCurrentPresetMakeIt')}</small>
-      <div style="display:flex; gap:6px; margin-top:6px;">
-        <button class="btn-sm btn-accent" onclick={newTheme}>
-          <i class="fa-solid fa-plus"></i> Create your first theme
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button class="btn-sm btn-accent" onclick={newTheme} disabled={isBusy('theme-new')}>
+          <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create your first theme
         </button>
-        <button class="btn-sm" onclick={importTheme}>
-          <i class="fa-solid fa-file-import"></i> {t('common.import')}
+        <button class="btn-sm" onclick={importTheme} disabled={isBusy('theme-import')}>
+          <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 17v-6m-3 3 3-3 3 3"/></svg> {t('common.import')}
         </button>
       </div>
     </div>
@@ -452,21 +518,22 @@ function fileName(p: string): string {
                 class="ts-chip {sel?.Id === theme.Id ? 'selected' : ''} {isActive(theme) ? 'active' : ''}"
                 onclick={() => selectTheme(theme)}
                 onmousedown={(e) => e.stopPropagation()}
+                title={theme.Name}
               >
                 <span class="ts-chip-swatch" style="background:{theme.Accent}"></span>
                 {theme.Name}
                 {#if isActive(theme)}
-                  <i class="fa-solid fa-circle-check"></i>
+                  <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
                 {/if}
               </button>
             {/each}
           </div>
           <div class="ts-picker-actions">
-            <button class="btn-sm" onclick={newTheme} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.newTheme')} aria-label={t('tt.newTheme')}>
-              <i class="fa-solid fa-plus"></i>
+            <button class="btn-sm" onclick={newTheme} disabled={isBusy('theme-new')} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.newTheme')} aria-label={t('tt.newTheme')}>
+              <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             </button>
-            <button class="btn-sm" onclick={importTheme} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.importThemeFile')} aria-label={t('tt.importTheme')}>
-              <i class="fa-solid fa-file-import"></i>
+            <button class="btn-sm" onclick={importTheme} disabled={isBusy('theme-import')} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.importThemeFile')} aria-label={t('tt.importTheme')}>
+              <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 17v-6m-3 3 3-3 3 3"/></svg>
             </button>
           </div>
         </div>
@@ -480,7 +547,7 @@ function fileName(p: string): string {
                 onclick={() => (activeTab = tab.key)}
                 onmousedown={(e) => e.stopPropagation()}
               >
-                <i class="fa-solid {tab.icon}"></i>
+                {@render tabIcon(tab.key)}
                 {tab.label}
               </button>
             {/each}
@@ -508,7 +575,7 @@ function fileName(p: string): string {
                   <span class="setting-label">{t('x.basePreset')}</span>
                   <span class="setting-hint">Inherits component styling — pick Light for light themes</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:6px;">
+                <div style="display:flex; align-items:center; gap:8px;">
                   <select
                     class="setting-select"
                     value={sel.BasePreset}
@@ -519,7 +586,7 @@ function fileName(p: string): string {
                     {/each}
                   </select>
                   <button class="btn-sm" title="Reset colors to this preset's defaults" aria-label="Reset colors to this preset's defaults" onclick={reseedFromPreset}>
-                    <i class="fa-solid fa-rotate-left"></i>
+                    <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
                   </button>
                 </div>
               </div>
@@ -607,11 +674,11 @@ function fileName(p: string): string {
                     {sel.BackgroundImage ? fileName(sel.BackgroundImage) : 'Default background'}
                   </span>
                 </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                  <button class="btn-sm" onclick={pickBackground}><i class="fa-solid fa-image"></i> Choose</button>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <button class="btn-sm" onclick={pickBackground}><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/></svg> Choose</button>
                   {#if sel.BackgroundImage}
                     <button class="btn-sm" onclick={clearBackground} aria-label={t('tt.clearWallpaper')}>
-                      <i class="fa-solid fa-xmark"></i>
+                      <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
                     </button>
                   {/if}
                 </div>
@@ -696,8 +763,8 @@ function fileName(p: string): string {
                   onkeydown={(e) => e.stopPropagation()}
                 ></textarea>
                 <div class="ts-css-actions">
-                  <button class="btn-sm" onclick={applyCustomCss}><i class="fa-solid fa-play"></i> Apply</button>
-                  <button class="btn-sm" onclick={resetCustomCss}><i class="fa-solid fa-rotate-left"></i> {t('common.reset')}</button>
+                  <button class="btn-sm" onclick={applyCustomCss}><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg> Apply</button>
+                  <button class="btn-sm" onclick={resetCustomCss}><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg> {t('common.reset')}</button>
                   <span class="setting-hint">Injected last, so it wins over everything. Reset removes it instantly if something breaks.</span>
                 </div>
               </div>
@@ -712,17 +779,17 @@ function fileName(p: string): string {
             <div class="ts-preview-topbar">
               <img class="ts-preview-logo" src="/images/icon.svg" alt="" />
               <span class="ts-preview-title">Glacier Launcher</span>
-              <span class="ts-preview-pill">{isActive(sel) ? 'ACTIVE' : 'PREVIEW'}</span>
+              <span class="ts-preview-pill">{isActive(sel) ? 'Active' : 'Preview'}</span>
             </div>
             <div class="ts-preview-body">
               <button class="ts-preview-launch" type="button" tabindex="-1">
-                <i class="fa-solid fa-play"></i> {t('common.launch')}
+                <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg> {t('common.launch')}
               </button>
               <div class="ts-preview-icons">
-                <span><i class="fa-solid fa-gear"></i></span>
-                <span><i class="fa-solid fa-puzzle-piece"></i></span>
-                <span><i class="fa-solid fa-globe"></i></span>
-                <span><i class="fa-solid fa-heart"></i></span>
+                <span><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>
+                <span><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h4a2 2 0 1 1 4 0h3v4a2 2 0 1 1 0 4v4h-4a2 2 0 1 0-4 0H5v-4a2 2 0 1 0 0-4V4z"/></svg></span>
+                <span><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span>
+                <span><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg></span>
               </div>
             </div>
           </div>
@@ -730,19 +797,204 @@ function fileName(p: string): string {
           <div class="ts-actions">
             {#if isActive(sel)}
               <button class="btn-sm ts-active-btn" onclick={deactivateTheme}>
-                <i class="fa-solid fa-circle-check"></i> Active — click to stop using
+                <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> Active — click to stop using
               </button>
             {:else}
-              <button class="btn-sm btn-accent" onclick={activateTheme}>
-                <i class="fa-solid fa-wand-magic-sparkles"></i> Use this theme
+              <button class="btn-sm btn-accent" onclick={activateTheme} disabled={isBusy('theme-activate')}>
+                <svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-2s-.8-2 0-3h2a4 4 0 0 0 4-4c0-4.4-4-9-8-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg> Use this theme
               </button>
             {/if}
-            <button class="btn-sm" onclick={duplicateTheme}><i class="fa-solid fa-copy"></i> Duplicate</button>
-            <button class="btn-sm" onclick={exportTheme}><i class="fa-solid fa-file-export"></i> {t('common.export')}</button>
-            <button class="btn-sm ts-danger" onclick={deleteTheme}><i class="fa-solid fa-trash"></i> {t('common.delete')}</button>
+            <button class="btn-sm" onclick={duplicateTheme} disabled={isBusy('theme-dup')}><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg> Duplicate</button>
+            <button class="btn-sm" onclick={exportTheme} disabled={isBusy('theme-export')}><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6m-3-3 3 3 3-3"/></svg> {t('common.export')}</button>
+            <button class="btn-sm btn-danger" onclick={deleteTheme}><svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg> {t('common.delete')}</button>
           </div>
         </div>
       {/if}
     </div>
   {/if}
 </div>
+
+<style>
+  /* Press + keyboard ring on the studio's own controls; 32px hit height. */
+  .btn-sm,
+  .ts-chip,
+  .ts-preview-launch {
+    min-height: 32px;
+    transition-property: background-color, border-color, color, opacity, transform;
+  }
+  .btn-sm:active:not(:disabled),
+  .ts-chip:active,
+  .ts-preview-launch:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn-sm:focus-visible,
+  .ts-chip:focus-visible,
+  .ts-preview-launch:focus-visible,
+  input[type='range']:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Never tween the slider while it is being dragged. */
+  input[type='range'],
+  input[type='range']:active {
+    transition: none;
+  }
+  /* Numeric readouts stay put as values change. */
+  input[type='range'] ~ span {
+    font-variant-numeric: tabular-nums;
+  }
+  .ts-chip-swatch {
+    flex-shrink: 0;
+    aspect-ratio: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn-sm:active:not(:disabled),
+    .ts-chip:active,
+    .ts-preview-launch:active:not(:disabled) {
+      transform: none;
+    }
+  }
+
+  /* Board: flat neutral surfaces, one accent action (Use this theme), sentence case, no motion. */
+  .ts-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 16px;
+    padding: 16px 24px;
+    align-items: start;
+  }
+  .btn-sm,
+  .ts-chip,
+  .ts-preview-launch,
+  .ts-tab,
+  .ts-color-cell,
+  .seg-btn {
+    transition: none;
+    transform: none;
+    box-shadow: none;
+  }
+  .ts-chip {
+    height: 36px;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ts-chip.selected {
+    background: var(--bg-raised);
+    border: 1.5px solid var(--accent);
+  }
+  .ts-tabbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--bg-inset);
+    border: 1px solid var(--line);
+    align-self: flex-start;
+  }
+  .ts-tab {
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ts-tab.selected {
+    background: var(--bg-raised);
+    color: var(--text);
+  }
+  .ts-tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 18px 20px;
+    gap: 14px;
+    border-radius: 18px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+  }
+  .ts-tab-panel > .setting-row {
+    padding: 0 0 14px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .ts-tab-panel > .setting-row:last-child {
+    border-bottom: 0;
+  }
+  .ts-color-cell {
+    background: var(--bg-inset);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ts-color-active {
+    border-color: var(--accent);
+  }
+  .ts-color-dot {
+    background: var(--dot-color);
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border-radius: 8px;
+  }
+  .ts-preview-card {
+    border-radius: 16px;
+    background: var(--bg-inset);
+    border: 1px solid var(--line);
+    overflow: hidden;
+    box-shadow: none;
+  }
+  .ts-preview-pill {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 600;
+    background: var(--bg-raised);
+    color: var(--text-muted);
+  }
+  .ts-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ts-actions .btn-sm {
+    height: 36px;
+    justify-content: center;
+    background: var(--bg-raised);
+    color: var(--text);
+    border: 0;
+  }
+  .ts-actions .btn-accent {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .ts-actions .ts-active-btn {
+    background: transparent;
+    color: var(--text-dim);
+    border: 1px solid var(--line-strong);
+  }
+  .ts-actions .btn-danger {
+    background: transparent;
+    color: var(--red);
+    border: 1px solid rgba(240, 71, 71, 0.45);
+  }
+  .ts-slider-val {
+    min-width: 40px;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Inline stroke icons (replaces the icon font), colored by the text role. */
+  .ts-ico {
+    flex: none;
+    display: inline-block;
+    vertical-align: -3px;
+    color: currentColor;
+  }
+</style>

@@ -157,6 +157,10 @@ impl NotificationService {
     pub fn add(&self, title: &str, message: &str, kind: &str, url: &str) -> AppNotification {
         let entry = AppNotification::new(title, message, kind, url);
         self.with_items(|items| {
+            // The same message again (an update reminder on every start, a
+            // repeated error) replaces its earlier copy and moves to the top
+            // instead of filling the list with duplicates.
+            items.retain(|n| !(n.title == title && n.message == message && n.kind == kind));
             items.insert(0, entry.clone());
             while items.len() > MAX_STORED {
                 items.pop();

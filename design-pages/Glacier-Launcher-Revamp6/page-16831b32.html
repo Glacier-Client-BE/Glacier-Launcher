@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Edit instance</title>
+<script src="./asset-fcdf372c.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-8c2f7348.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+strong,h2{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <img src="./asset-0911dfd5.jpeg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; filter: blur(14px)">
+  <div style="position: absolute; inset: 0; background: rgba(5,6,12,.6)"></div>
+  <div role="dialog" aria-modal="true" aria-labelledby="dlg-edit-title" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 600px; box-sizing: border-box; border-radius: 20px; background: #121526; border: 1px solid rgba(255,255,255,.08); padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 16px">
+    <header style="display: flex; align-items: center; gap: 12px">
+      <span style="width: 40px; height: 40px; border-radius: 10px; flex: none; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></span>
+      <h2 id="dlg-edit-title" style="margin: 0; flex: 1; font-size: 18px">Edit instance</h2>
+      <button aria-label="Close" style="width: 32px; height: 32px; border-radius: 10px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </header>
+
+    <div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start">
+      <div style="display: flex; flex-direction: column; gap: 8px; align-items: center">
+        <span aria-hidden="true" style="width: 96px; height: 96px; border-radius: 16px; background: #1a1d33; color: #c3c8da; font: 600 28px 'Plus Jakarta Sans'; display: flex; align-items: center; justify-content: center">S1</span>
+        <button style="height: 32px; width: 100%; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: transparent; color: #c3c8da; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Change icon</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+        <label style="display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 12px; font-weight: 500; color: #9aa1b8">Name</span>
+          <input value="Survival 1.21 Fabric" maxlength="64" style="height: 40px; padding: 0 12px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'; outline: none">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 12px; font-weight: 500; color: #9aa1b8">Game version</span>
+          <sc-raw-select style="height: 40px; padding: 0 12px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'">
+            <option>1.21.11 (downloaded)</option>
+            <option>1.21.9 (downloaded)</option>
+            <option>1.20.4 (downloaded)</option>
+          </sc-raw-select>
+        </label>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; font-weight: 500; color: #9aa1b8">Mod loader</span>
+      <div role="radiogroup" aria-label="Mod loader" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #0c0d18">
+        <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: 0; background: transparent; color: #c3c8da; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Vanilla</button>
+        <button role="radio" aria-checked="true" style="height: 32px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">Fabric</button>
+        <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: 0; background: transparent; color: #c3c8da; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Forge</button>
+        <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: 0; background: transparent; color: #c3c8da; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">NeoForge</button>
+        <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: 0; background: transparent; color: #c3c8da; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Quilt</button>
+      </div>
+      <span style="font-size: 12px; color: #9aa1b8">Fabric loader 0.18.1 is current for 1.21.11</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center"><span style="font-size: 12px; font-weight: 500; color: #9aa1b8">Memory</span><span style="margin-left: auto; font-size: 12px; font-weight: 500; color: #eaecf6; font-variant-numeric: tabular-nums">6.0 GB</span></div>
+      <input type="range" min="1024" max="16384" step="256" value="6144" aria-label="Maximum memory" style="width: 100%; accent-color: #7289da">
+      <span style="font-size: 12px; color: #9aa1b8">Overrides the launcher default of 8.0 GB</span>
+    </div>
+
+    <label style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; font-weight: 500; color: #9aa1b8">Java arguments</span>
+      <input value="-XX:+UseZGC -XX:+ZGenerational" spellcheck="false" style="height: 40px; padding: 0 12px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; font: 500 12px ui-monospace, Consolas, monospace; outline: none">
+    </label>
+
+    <footer style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px">
+      <button style="height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent; color: #c3c8da; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">Cancel</button>
+      <button style="height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">Save</button>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+
+
+</body></html>

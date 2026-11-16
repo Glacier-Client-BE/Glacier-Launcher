@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Skins</title>
+<script src="./asset-3273688c.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-86833111.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#c3c8da}a:hover{color:#eaecf6}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 16px"><img src="./asset-41c080a1.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 10px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 24px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <strong style="font-size: 15px; font-weight: 600">Skins</strong>
+      <span style="color: #9aa1b8">Java and Bedrock share one skin</span>
+      <div style="flex: 1"></div>
+      <span style="height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; font-size: 12px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 999px; background: #43b581"></span>Synced to account</span>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; padding: 16px 24px 20px">
+      <section aria-label="Skin preview" style="position: relative; min-height: 0; border-radius: 16px; overflow: hidden; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column">
+
+        <div style="position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding-top: 8px">
+          <span style="height: 32px; padding: 0 12px; display: flex; align-items: center; border-radius: 10px; background: #1a1d33; border: 1px solid rgba(255,255,255,.08); font: 600 13px 'Plus Jakarta Sans'; color: #eaecf6">PepeOnMinecraft</span>
+
+          <div style="position: relative; display: flex; flex-direction: column; align-items: center; transform: {{fig.tf}}">
+            <span role="img" aria-label="Skin preview" style="position: relative; width: 64px; height: 64px; background: #8a7fa8; box-shadow: inset 0 -18px 0 #e0b9c6, inset 0 22px 0 #6d6390"></span>
+            <span style="position: relative; display: flex">
+              <span style="width: {{fig.armW}}px; height: 76px; background: {{fig.armA}}"></span>
+              <span style="width: 64px; height: 76px; background: {{fig.torso}}"></span>
+              <span style="width: {{fig.armW}}px; height: 76px; background: {{fig.armB}}"></span>
+            </span>
+            <span style="position: relative; display: flex">
+              <span style="width: 32px; height: 80px; background: {{fig.legA}}"></span>
+              <span style="width: 32px; height: 80px; background: {{fig.legB}}"></span>
+            </span>
+          </div>
+
+          <span style="font-size: 12px; color: #c3c8da; font-weight: 600">{{view}} · {{skinName}} · {{modelLabel}}</span>
+        </div>
+
+        <div style="position: relative; display: flex; align-items: center; gap: 12px; padding: 16px; background: #121526; border-top: 1px solid rgba(255,255,255,.07)">
+          <button sc-camel-on-click="{{rotate}}" aria-label="Rotate preview" style="height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 60013px 'Plus Jakarta Sans'; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"></path></svg>Rotate</button>
+          <div role="radiogroup" aria-label="Model" style="display: flex; padding: 4px; gap: 2px; border-radius: 14px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08)">
+            <sc-for list="{{models}}" as="m" hint-placeholder-count="2">
+              <button role="radio" aria-checked="{{m.aria}}" sc-camel-on-click="{{m.pick}}" style="height: 36px; padding: 0 16px; border: 0; border-radius: 10px; background: {{m.bg}}; color: {{m.fg}}; font: 60013px 'Plus Jakarta Sans'; cursor: pointer">{{m.label}}</button>
+            </sc-for>
+          </div>
+          <div style="flex: 1"></div>
+          <button style="height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 14px 'Plus Jakarta Sans'; cursor: pointer"><img src="./asset-66ac52f7.png" alt="" style="width: 18px; height: 18px">Apply to Java</button>
+          <button style="height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: #eaecf6; font: 60014px 'Plus Jakarta Sans'; cursor: pointer"><img src="./asset-76a7393f.png" alt="" style="width: 18px; height: 18px">Apply to Bedrock</button>
+        </div>
+      </section>
+
+      <aside style="display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0">
+        <section style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.08)">
+          <div style="display: flex; align-items: baseline; gap: 8px"><h2 style="margin: 0; font-size: 14px; font-weight: 600">Library</h2><span style="color: #9aa1b8; font-size: 12px">8 saved skins</span></div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{library}}" as="i" hint-placeholder-count="8">
+              <button sc-camel-on-click="{{i.pick}}" aria-pressed="{{i.aria}}" style="display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; background: {{i.bg}}; border: 1px solid {{i.ring}}; color: #eaecf6; font: 600 12px 'Plus Jakarta Sans'; text-align: left; cursor: pointer">
+                <span style="height: 84px; border-radius: 10px; background: #0c0d18; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden">
+                  <span style="width: 24px; height: 24px; background: #8a7fa8"></span>
+                  <span style="display: flex"><span style="width: 8px; height: 32px; background: {{i.ma}}"></span><span style="width: 22px; height: 32px; background: {{i.mt}}"></span><span style="width: 8px; height: 32px; background: {{i.mb}}"></span></span>
+                  <span style="display: flex"><span style="width: 11px; height: 20px; background: {{i.la}}"></span><span style="width: 11px; height: 20px; background: {{i.lb}}"></span></span>
+                </span>
+                <span style="padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.name}}</span>
+              </button>
+            </sc-for>
+            <button aria-label="Upload skin" style="min-height: 120px; border-radius: 12px; border: 1px dashed rgba(179,192,239,.35); background: transparent; color: #c3c8da; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Upload skin</button>
+          </div>
+          <button sc-camel-on-click="{{toggleAll}}" style="height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">{{allLabel}}</button>
+        </section>
+
+        <section style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.08)">
+          <div style="display: flex; align-items: baseline; gap: 8px"><h2 style="margin: 0; font-size: 14px; font-weight: 600">Capes</h2><span style="margin-left: auto; color: #9aa1b8; font-size: 12px">{{capeHint}}</span></div>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{capes}}" as="c" hint-placeholder-count="4">
+              <button sc-camel-on-click="{{c.pick}}" aria-pressed="{{c.aria}}" style="display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; background: {{c.card}}; border: 1px solid {{c.ring}}; color: #c3c8da; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer"><span style="height: 56px; border-radius: 8px; background: {{c.swatch}}"></span><span>{{c.label}}</span></button>
+            </sc-for>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { skin: 0, cape: 1, slim: false, back: false, all: false }; }
+  renderVals() {
+    const s = this.state;
+    const SHOE = '#e9e3ea';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const skins = [
+      ['Glacier Frost', '#7289da', '#22357a', '#1b2350', '#141b40'],
+      ['Night Knight', '#2b2b3a', '#3a3f5c', '#1b2350', '#141b40'],
+      ['Hive Bee', '#f1b532', '#a8641c', '#2b2b3a', '#141b40'],
+      ['Creeper Hoodie', '#43b581', '#2c6b4b', '#22357a', '#141b40'],
+      ['Pixel Fox', '#faa61a', '#c63a4d', '#5a3a2b', '#2b1f1c'],
+      ['Royal Guard', '#eb459e', '#7a2a5b', '#22357a', '#141b40'],
+      ['Winter Scout', '#c9b6ff', '#9382d2', '#4a4f6e', '#363b56'],
+      ['Ember Mage', '#f04747', '#7a1f1f', '#2b1f1c', '#1c1410']
+    ];
+    const capes = [['None', '#0c0d18'], ['Frost', '#22357a'], ['Ember', '#c63a4d'], ['Moss', '#2c6b4b']];
+    const cur = skins[s.skin];
+    const sa = cur[1], sb = cur[2], pa = cur[3], pb = cur[4];
+    return {
+      rotate: () => this.setState({ back: !s.back }),
+      view: s.back ? 'Back view' : 'Front view',
+      skinName: cur[0],
+      modelLabel: s.slim ? 'Slim' : 'Classic',
+      capeHint: 'Selected: ' + capes[s.cape][0],
+      allLabel: s.all ? 'Show fewer' : `Show all (${skins.length})`,
+      toggleAll: () => this.setState({ all: !s.all }),
+      fig: {
+        tf: s.back ? 'scaleX(-1)' : 'none',
+        armW: s.slim ? 20 : 24,
+        armA: sa,
+        armB: sb,
+        torso: `linear-gradient(90deg,${sa} 50%,${sb} 50%)`,
+        legA: `linear-gradient(180deg,${pa} 70%,${SHOE} 70%)`,
+        legB: `linear-gradient(180deg,${pb} 70%,${SHOE} 70%)`
+      },
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html', true),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      models: [['Classic', false], ['Slim', true]].map(([label, v]) => ({ label, aria: s.slim === v ? 'true' : 'false', bg: s.slim === v ? '#7289da' : 'transparent', fg: s.slim === v ? '#0a0b14' : '#c3c8da', pick: () => this.setState({ slim: v }) })),
+      library: skins.map((k, i) => {
+        const on = s.skin === i;
+        return {
+          name: k[0], aria: on ? 'true' : 'false', bg: on ? '#1a1d33' : '#0c0d18', ring: on ? '#7289da' : 'rgba(255,255,255,.08)',
+          ma: k[1], mb: k[2], mt: `linear-gradient(90deg,${k[1]} 50%,${k[2]} 50%)`,
+          la: `linear-gradient(180deg,${k[3]} 70%,${SHOE} 70%)`, lb: `linear-gradient(180deg,${k[4]} 70%,${SHOE} 70%)`,
+          pick: () => this.setState({ skin: i })
+        };
+      }).filter((_, i) => s.all || i < 5),
+      capes: capes.map(([label, swatch], i) => {
+        const on = s.cape === i;
+        return { label, swatch, aria: on ? 'true' : 'false', card: on ? '#1a1d33' : '#0c0d18', ring: on ? '#7289da' : 'rgba(255,255,255,.08)', pick: () => this.setState({ cape: i }) };
+      })
+    };
+  }
+}
+</script>
+
+
+</body></html>

@@ -4,7 +4,93 @@
 use serde_json::Value;
 
 use crate::error::{ModpackError, Result};
-use crate::models::{MrDependency, MrProject, MrSearchResult, MrVersion};
+use crate::models::{
+    MrDependency, MrGalleryImage, MrProject, MrProjectDetails, MrSearchResult, MrVersion, MrVersionSummary,
+};
+
+/// Server-side search filters. Empty strings / vectors mean "no filter".
+#[derive(Debug, Clone, Default)]
+pub struct SearchFilters {
+    /// Loader names such as "fabric"; a project matching any of them passes.
+    pub loaders: Vec<String>,
+    /// Minecraft version such as "1.21.1".
+    pub game_version: String,
+    /// Modrinth category such as "adventure".
+    pub category: String,
+    /// "relevance" | "downloads" | "newest" | "updated" | "follows".
+    pub sort: String,
+}
+
+impl SearchFilters {
+    /// Modrinth's `index` parameter. Unknown values fall back to relevance.
+    fn index(&self) -> &'static str {
+        match self.sort.as_str() {
+            "downloads" => "downloads",
+            "newest" => "newest",
+            "updated" => "updated",
+            "follows" => "follows",
+            _ => "relevance",
+        }
+    }
+}
+
+/// Builds Modrinth's facet array: each inner list is OR-ed, the lists are AND-ed.
+fn facets_json(facet_type: &str, f: &SearchFilters) -> String {
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    if !facet_type.trim().is_empty() {
+        groups.push(vec![format!("project_type:{}", facet_type.trim())]);
+    }
+    let loaders: Vec<String> = f
+        .loaders
+        .iter()
+        .map(|l| l.trim().to_lowercase())
+        .filter(|l| !l.is_empty())
+        .map(|l| format!("categories:{l}"))
+        .collect();
+    if !loaders.is_empty() {
+        groups.push(loaders);
+    }
+    if !f.game_version.trim().is_empty() {
+        groups.push(vec![format!("versions:{}", f.game_version.trim())]);
+    }
+    if !f.category.trim().is_empty() {
+        groups.push(vec![format!("categories:{}", f.category.trim().to_lowercase())]);
+    }
+    serde_json::to_string(&groups).unwrap_or_else(|_| "[]".to_string())
+}
+
+fn parse_gallery_image(item: &Value) -> Option<MrGalleryImage> {
+    let url = item.get("url").and_then(Value::as_str)?.to_string();
+    let text = |key: &str| {
+        item.get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(html_decode)
+    };
+    Some(MrGalleryImage {
+        url,
+        title: text("title"),
+        description: text("description"),
+    })
+}
+
+fn parse_version_summary(item: &Value) -> MrVersionSummary {
+    let strings = |key: &str| -> Vec<String> {
+        item.get(key)
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default()
+    };
+    let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    MrVersionSummary {
+        name: html_decode(&text("name")),
+        version_number: text("version_number"),
+        game_versions: strings("game_versions"),
+        loaders: strings("loaders"),
+        date_published: text("date_published"),
+        downloads: item.get("downloads").and_then(Value::as_i64).unwrap_or(0),
+    }
+}
 
 const BASE_URL: &str = "https://api.modrinth.com/v2";
 const USER_AGENT: &str = "GlacierLauncher/1.0 (glacier-launcher)";
@@ -82,6 +168,58 @@ impl ModrinthClient {
         })
     }
 
+    /// Searches with server-side facets. Loaders are OR-ed together; the
+    /// loader, game-version and category filters are AND-ed with each other
+    /// and with the project type, which is how Modrinth's facet grammar works.
+    pub async fn search_filtered(
+        &self,
+        query: &str,
+        facet_type: &str,
+        filters: &SearchFilters,
+        limit: u32,
+        offset: u32,
+    ) -> Result<MrSearchResult> {
+        let facets = facets_json(facet_type, filters);
+        let mut url = format!(
+            "{BASE_URL}/search?limit={limit}&offset={offset}&index={}&facets={}",
+            filters.index(),
+            urlencoding_encode(&facets),
+        );
+        if !query.trim().is_empty() {
+            url.push_str(&format!("&query={}", urlencoding_encode(query)));
+        }
+
+        let json = self.get_json(&url).await?;
+        let projects = json
+            .get("hits")
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().map(parse_project).collect())
+            .unwrap_or_default();
+        let total_count = json.get("total_hits").and_then(Value::as_i64).unwrap_or(0) as i32;
+        Ok(MrSearchResult {
+            projects,
+            total_count,
+        })
+    }
+
+    /// Gallery images and the full version list for one project.
+    pub async fn project_details(&self, project_id: &str) -> Result<MrProjectDetails> {
+        let project = self.get_json(&format!("{BASE_URL}/project/{project_id}")).await?;
+        let gallery = project
+            .get("gallery")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(parse_gallery_image).collect())
+            .unwrap_or_default();
+        let versions_json = self
+            .get_json(&format!("{BASE_URL}/project/{project_id}/version?limit=100"))
+            .await?;
+        let versions = versions_json
+            .as_array()
+            .map(|vs| vs.iter().map(parse_version_summary).collect())
+            .unwrap_or_default();
+        Ok(MrProjectDetails { gallery, versions })
+    }
+
     /// Fetches the newest version of a project (used both for "latest mod
     /// version" and "modpack file to install").
     pub async fn get_latest_version(&self, project_id: &str) -> Result<Option<MrVersion>> {
@@ -96,6 +234,28 @@ impl ModrinthClient {
             }
         }
         Ok(None)
+    }
+
+    /// Every version of a project, newest first (Modrinth's own order). Capped
+    /// at 100 by the API page size; versions without a downloadable file are skipped.
+    pub async fn list_versions(&self, project_id: &str) -> Result<Vec<MrVersion>> {
+        let url = format!("{BASE_URL}/project/{project_id}/version?limit=100");
+        let json = self.get_json(&url).await?;
+        Ok(json
+            .as_array()
+            .map(|versions| versions.iter().filter_map(parse_version).collect())
+            .unwrap_or_default())
+    }
+
+    /// Looks up one specific version by its id (`None` when Modrinth has no
+    /// such version or it has no downloadable file).
+    pub async fn get_version(&self, version_id: &str) -> Result<Option<MrVersion>> {
+        let url = format!("{BASE_URL}/version/{version_id}");
+        match self.get_json(&url).await {
+            Ok(json) => Ok(parse_version(&json)),
+            Err(ModpackError::Status { status: 404, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// Fetches the newest version of a project built for one game version and
@@ -270,6 +430,13 @@ fn parse_version(ver: &Value) -> Option<MrVersion> {
         })
         .unwrap_or_default();
 
+    let string_list = |key: &str| -> Vec<String> {
+        ver.get(key)
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default()
+    };
+
     Some(MrVersion {
         id,
         name,
@@ -279,6 +446,8 @@ fn parse_version(ver: &Value) -> Option<MrVersion> {
         sha1,
         changelog,
         dependencies,
+        game_versions: string_list("game_versions"),
+        loaders: string_list("loaders"),
     })
 }
 

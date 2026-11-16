@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Level.dat editor</title>
+<script src="./asset-36410a06.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-c3132ea4.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+select{font: 500 13px 'Plus Jakarta Sans'}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-4e672b56.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 20px; border-radius: 4px; background: {{accent}}"></span></sc-if></a>
+    </sc-for>
+  </nav>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <strong style="font-size: 15px; font-weight: 600">Level.dat editor</strong>
+      <span style="color: #9aa1b8">for</span>
+      <span style="height: 36px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); font: 600 13px 'Plus Jakarta Sans'"><img src="./asset-4192c670.png" alt="" style="width: 18px; height: 18px">Survival Village</span>
+      <div style="flex: 1"></div>
+      <button type="button" aria-label="Reload" title="Reload" style="width: 36px; height: 36px; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg></button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 16px; padding: 20px 24px; overflow: hidden">
+      <section style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+        <header style="padding: 16px 16px 12px"><strong style="font-weight: 600">World</strong></header>
+        <div style="display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 16px; border-top: 1px solid rgba(255,255,255,.05)">
+          <div style="flex: 1; min-width: 0"><strong style="display: block; font-weight: 500">Game type</strong></div>
+          <sc-raw-select aria-label="Game type" style="height: 36px; padding: 0 10px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: inherit; font-size: 13px; outline: none"><option selected="">Survival</option><option>Creative</option><option>Adventure</option><option>Spectator</option></sc-raw-select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 16px; border-top: 1px solid rgba(255,255,255,.05)">
+          <div style="flex: 1; min-width: 0"><strong style="display: block; font-weight: 500">Difficulty</strong></div>
+          <sc-raw-select aria-label="Difficulty" style="height: 36px; padding: 0 10px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: inherit; font-size: 13px; outline: none"><option>Peaceful</option><option>Easy</option><option selected="">Normal</option><option>Hard</option></sc-raw-select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 16px; border-top: 1px solid rgba(255,255,255,.05)">
+          <div style="flex: 1; min-width: 0"><strong style="display: block; font-weight: 500">World generator</strong></div>
+          <sc-raw-select aria-label="World generator" style="height: 36px; padding: 0 10px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: inherit; font-size: 13px; outline: none"><option>Legacy</option><option selected="">Infinite</option><option>Flat</option></sc-raw-select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 16px; border-top: 1px solid rgba(255,255,255,.05)">
+          <div style="flex: 1; min-width: 0"><strong style="display: block; font-weight: 500">Cheats enabled</strong></div>
+          <button type="button" role="switch" aria-checked="{{cheatsOn}}" aria-label="Cheats enabled" sc-camel-on-click="{{cheatsPick}}" style="width: 44px; height: 26px; border-radius: 999px; border: 0; background: {{cheatsTrack}}; padding: 3px; display: flex; justify-content: {{cheatsSide}}; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 999px; background: #fff"></span></button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 16px; border-top: 1px solid rgba(255,255,255,.05)">
+          <div style="flex: 1; min-width: 0"><strong style="display: block; font-weight: 500">Random seed</strong><span style="color: #9aa1b8; font-size: 12px">Read-only. Regenerating terrain from a new seed is not supported.</span></div>
+          <span style="color: #c3c8da; font-size: 13px; font-variant-numeric: tabular-nums">-4172936484103377520</span>
+        </div>
+      </section>
+
+      <section style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+        <header style="padding: 16px 16px 12px"><strong style="font-weight: 600">Experiments</strong></header>
+        <sc-for list="{{experiments}}" as="e" hint-placeholder-count="3">
+          <div style="display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 16px; border-top: 1px solid rgba(255,255,255,.05)">
+            <div style="flex: 1; min-width: 0"><strong style="display: block; font-weight: 500">{{e.name}}</strong></div>
+            <button type="button" role="switch" aria-checked="{{e.on}}" aria-label="{{e.name}}" sc-camel-on-click="{{e.flip}}" style="width: 44px; height: 26px; border-radius: 999px; border: 0; background: {{e.track}}; padding: 3px; display: flex; justify-content: {{e.side}}; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 999px; background: #fff"></span></button>
+          </div>
+        </sc-for>
+        <div style="display: flex; align-items: center; gap: 8px; margin: 12px 16px 16px; padding: 12px; border-radius: 10px; background: #0c0d18; color: #c3c8da; font-size: 12px"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Saved. Backup kept at level.dat.bak-20261115-162204</span></div>
+      </section>
+    </div>
+
+    <footer style="height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-top: 1px solid rgba(255,255,255,.05)">
+      <span style="flex: 1; color: #9aa1b8; font-size: 12px">A backup is made automatically before every save.</span>
+      <button type="button" style="height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 13px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"></path></svg>Save</button>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { cheats: false, exp: { 'Upcoming creator features': true, 'Holiday creator features': false, 'Beta APIs': false } }; }
+  renderVals() {
+    const s = this.state, A = '#7289da';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const sw = (on, flip) => ({ on, track: on ? A : '#2a2e48', side: on ? 'flex-end' : 'flex-start', flip });
+    const names = Object.keys(s.exp);
+    return {
+      accent: A,
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html', true),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      cheatsOn: s.cheats,
+      cheatsTrack: s.cheats ? A : '#2a2e48',
+      cheatsSide: s.cheats ? 'flex-end' : 'flex-start',
+      cheatsPick: () => this.setState({ cheats: !s.cheats }),
+      experiments: names.map(name => {
+        const on = s.exp[name];
+        return { name, on, track: on ? A : '#2a2e48', side: on ? 'flex-end' : 'flex-start',
+          flip: () => this.setState({ exp: { ...s.exp, [name]: !on } }) };
+      })
+    };
+  }
+}
+</script>
+
+
+</body></html>

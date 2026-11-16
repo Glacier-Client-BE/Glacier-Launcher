@@ -117,14 +117,11 @@ async fn resolve_modrinth_node_inner(
 
     // Resolve to a concrete version: an explicit version id if given (root
     // call may carry one from the UI's version picker), else "latest".
-    let version = if let Some(vid) = version_id {
-        // The public API has no direct "get version by id" used elsewhere in
-        // this codebase; fall back to latest if a specific one isn't handed
-        // in, which covers the common "install newest" path.
-        let _ = vid;
-        client.get_latest_version(project_id).await?
-    } else {
-        client.get_latest_version(project_id).await?
+    // An explicit version id (the UI's version picker) pins this node; otherwise
+    // take the newest version.
+    let version = match version_id {
+        Some(vid) => client.get_version(vid).await?,
+        None => client.get_latest_version(project_id).await?,
     };
 
     let Some(version) = version else {

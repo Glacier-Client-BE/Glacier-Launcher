@@ -7,6 +7,11 @@
   import { t, LANGUAGES } from './i18n'
   import { loadFilterPref, saveFilterPref } from './filterMemory'
   import type { LauncherSettings, JavaAccount } from './settings'
+  import { accountSettingsPatch } from './settings'
+  import { once, isBusy } from './ui/once'
+  import { deferDelete } from './ui/undo'
+  import DataFolderSection from './horizon/DataFolderSection.svelte'
+  import HorizonSettingsSection from './horizon/HorizonSettingsSection.svelte'
 
   // 1:1 port of the `settings` panel — Home.razor lines 1013-1928 plus
   // Pages/Home.Settings.cs. Every label, hint and option string below is
@@ -31,7 +36,7 @@
     onChange: (s: LauncherSettings) => void
     onBack?: () => void
     onNavigate?: (view: string) => void
-    initialCategory?: 'all' | 'injection' | 'java' | 'appearance' | 'account' | 'system'
+    initialCategory?: string
     /** Drives the same check the top-bar pill polls with, then opens the
      *  shared `UpdateAvailableModal` — see App.svelte's `checkForUpdatesNow`. */
     onCheckForUpdates?: () => void
@@ -48,16 +53,25 @@
   }
 
   async function toggleDiscordRpc() {
-    const enabling = !settings.DiscordRichPresence
-    try {
-      await invoke(enabling ? 'start_discord_presence' : 'stop_discord_presence')
-    } catch {
-      // best-effort — still flip the persisted preference
-    }
-    update('DiscordRichPresence', enabling)
+    await once('settings-discord-rpc', async () => {
+      const prev = !!settings.DiscordRichPresence
+      const enabling = !prev
+      // Optimistic: the switch flips at once; if the backend refuses, put it back so the
+      // persisted preference never disagrees with what is actually running.
+      update('DiscordRichPresence', enabling)
+      try {
+        await invoke(enabling ? 'start_discord_presence' : 'stop_discord_presence')
+      } catch (e) {
+        update('DiscordRichPresence', prev)
+        actionMessage = 'Discord presence failed: ' + String(e)
+      }
+    })
   }
 
   async function connectDiscord() {
+    await once('settings-discord-connect', connectDiscordInner)
+  }
+  async function connectDiscordInner() {
     discordConnecting = true
     actionMessage = ''
     try {
@@ -77,7 +91,7 @@
     try {
       await invoke('logout_discord')
       onChange({ ...settings, DiscordLoggedIn: false, DiscordUsername: '', DiscordAvatar: '' })
-      actionMessage = 'Discord disconnected.'
+      actionMessage = 'Discord disconnected'
     } catch (e) {
       actionMessage = 'Discord disconnect failed: ' + String(e)
     } finally {
@@ -158,6 +172,9 @@
   /** Adds a new account (or refreshes the current one) via the interactive
    * Microsoft sign-in popup. Port of `XboxAddAccount`/plain `XboxSignIn`. */
   async function connectXbox() {
+    await once('settings-xbox-connect', connectXboxInner)
+  }
+  async function connectXboxInner() {
     xboxSigningIn = true
     actionMessage = ''
     try {
@@ -189,7 +206,7 @@
       ActiveJavaAccountId: '',
       JavaOfflineMode: true,
     })
-    actionMessage = 'Xbox account disconnected.'
+    actionMessage = 'Xbox account disconnected'
   }
 
   /** Port of `SwitchJavaAccount`: applies a saved account's tokens without
@@ -198,16 +215,7 @@
     onChange({
       ...settings,
       ActiveJavaAccountId: account.Id,
-      XboxLiveRefreshToken: account.RefreshToken,
-      XboxGamertag: account.Gamertag,
-      XboxXuid: account.Xuid,
-      XboxGamerPictureUrl: account.GamerPictureUrl,
-      JavaUsername: account.Username,
-      JavaUuid: account.Uuid,
-      JavaAccessToken: account.MinecraftAccessToken,
-      JavaAccessTokenExpiry: account.MinecraftAccessTokenExpiry,
-      JavaSkinUrl: account.MinecraftSkinUrl,
-      JavaOfflineMode: false,
+      ...accountSettingsPatch(account),
     })
     actionMessage = `Switched to ${account.Username}`
   }
@@ -236,7 +244,7 @@
     } else {
       onChange({ ...settings, JavaAccounts: accounts })
     }
-    actionMessage = 'Account removed.'
+    actionMessage = 'Account removed'
   }
 
   const isBedrock = $derived(settings.Edition === 'bedrock')
@@ -244,8 +252,18 @@
 
   // QOL: remembers the last-open Settings category across restarts when the
   // caller didn't ask for a specific one (`initialCategory` unset).
-  let category = $state<'all' | 'injection' | 'java' | 'appearance' | 'account' | 'system'>(
-    initialCategory ?? (loadFilterPref('settings.category', 'all') as typeof category),
+  type SettingsCategory = 'general' | 'appearance' | 'injection' | 'java' | 'account' | 'downloads' | 'storage' | 'updates' | 'about'
+  const NAV_CATS: [SettingsCategory, string][] = [
+    ['general', 'General'], ['appearance', 'Looks'], ['injection', 'Injection'], ['java', 'Java'],
+    ['account', 'Accounts'], ['downloads', 'Downloads'], ['storage', 'Storage'], ['updates', 'Updates'], ['about', 'About'],
+  ]
+  function normCategory(c: string): SettingsCategory {
+    if (c === 'horizon') return 'java'
+    if (c === 'system' || c === 'all') return 'general'
+    return (NAV_CATS.some(([id]) => id === c) ? c : 'general') as SettingsCategory
+  }
+  let category = $state<SettingsCategory>(
+    normCategory(initialCategory ?? loadFilterPref('settings.category', 'general')),
   )
   let filter = $state('')
   /** Collapsed by default; a non-empty search always opens it so matches show. */
@@ -253,7 +271,7 @@
   const javaAdvancedShown = $derived(javaAdvancedOpen || q() !== '')
 
   /** Port of `Home.razor.cs`'s `_accentSwatches` — verbatim hex values. */
-  const accentSwatches = ['#7289da', '#5865f2', '#3ba55d', '#faa61a', '#f04747', '#eb459e', '#00d8ff', '#ff7043', '#a855f7', '#22d3ee', '#84cc16', '#f59e0b']
+  const accentSwatches = ['var(--accent)', '#5865f2', '#3ba55d', 'var(--orange)', 'var(--red)', '#eb459e', '#00d8ff', '#ff7043', '#a855f7', '#22d3ee', '#84cc16', '#f59e0b']
 
   function q() {
     return filter.trim().toLowerCase()
@@ -264,7 +282,7 @@
     if (isJava && section === 'injection') return false
     if (isBedrock && section === 'java') return false
     if (q()) return true
-    return category === 'all' || category === section
+    return category === (section === 'horizon' ? 'java' : section)
   }
 
   /** Port of `SH()` — true when the row carries `hidden-by-search`. */
@@ -319,23 +337,44 @@
     ['account', 'Discord account', 'discord login account'],
     ['account', 'Xbox profile', 'xbox gamertag account microsoft'],
 
-    ['system', 'Show recently launched', 'recent history'],
-    ['system', 'Show launch console', 'console log launch window java bedrock output stdout'],
-    ['system', 'Collapse instance groups', 'library instances folders collapse expand sections'],
-    ['system', 'Minimize to tray', 'tray minimize system'],
-    ['system', 'Clear recent history', 'clear history recent'],
-    ['system', 'Check for updates on startup', 'update auto check startup'],
-    ['system', 'Check for updates now', 'update manual check'],
-    ['system', 'Open launcher folder', 'launcher folder downloads location'],
-    ['system', 'Open Minecraft folder', 'minecraft com mojang folder'],
-    ['system', 'CurseForge API key', 'curseforge api key addons'],
-    ['system', 'Copy settings summary', 'copy diagnostic summary support troubleshooting clipboard'],
-    ['system', 'Export settings', 'export backup settings save'],
-    ['system', 'Import settings', 'import restore settings load'],
-    ['system', 'Reset settings', 'reset default factory settings'],
-    ['system', 'Keyboard shortcuts', 'shortcuts keyboard help'],
-    ['system', 'Credits', 'credits about launcher'],
+    ['horizon', 'Accent colour', 'horizon accent colour color'],
+    ['horizon', 'Custom colour', 'horizon accent hex colour color'],
+    ['horizon', 'Home background', 'horizon background picture wallpaper'],
+    ['horizon', 'Desktop shortcut', 'horizon shortcut desktop'],
+    ['general', 'Show recently launched', 'recent history'],
+    ['general', 'Show launch console', 'console log launch window java bedrock output stdout'],
+    ['general', 'Collapse instance groups', 'library instances folders collapse expand sections'],
+    ['general', 'Minimize to tray', 'tray minimize system'],
+    ['storage', 'Clear recent history', 'clear history recent'],
+    ['updates', 'Check for updates on startup', 'update auto check startup'],
+    ['updates', 'Check for updates now', 'update manual check'],
+    ['storage', 'Open launcher folder', 'launcher folder downloads location'],
+    ['storage', 'Open Minecraft folder', 'minecraft com mojang folder'],
+    ['downloads', 'CurseForge API key', 'curseforge api key addons'],
+    ['storage', 'Copy settings summary', 'copy diagnostic summary support troubleshooting clipboard'],
+    ['storage', 'Export settings', 'export backup settings save'],
+    ['storage', 'Import settings', 'import restore settings load'],
+    ['storage', 'Reset settings', 'reset default factory settings'],
+    ['about', 'Keyboard shortcuts', 'shortcuts keyboard help'],
+    ['downloads', 'Concurrent downloads', 'download concurrency parallel limit'],
+    ['downloads', 'Desktop notifications', 'desktop system os notification toast'],
+    ['downloads', 'Mute notification categories', 'mute notifications toast category downloads updates social'],
+    ['downloads', 'Auto-clear finished downloads', 'downloads cleanup auto clear'],
+    ['general', 'Gemini API key', 'gemini google ai crash explain assistant'],
+    ['storage', 'Diagnostics', 'diagnostics disk space crash startup'],
+    ['storage', 'Config profiles', 'config profiles presets streaming setup save load switch'],
+    ['storage', 'Undo last change', 'undo revert last settings change'],
+    ['storage', 'Delete all data', 'wipe factory reset uninstall data folder'],
+    ['updates', 'Update the launcher automatically', 'launcher auto update download'],
+    ['updates', 'Keep clients up to date', 'clients auto update flarial oderso levilamina'],
+    ['updates', 'Keep Horizon up to date', 'horizon auto update nightly'],
+    ['updates', 'Update mods before launching', 'mods auto update modrinth'],
+    ['about', 'Global quick-launch hotkey', 'global hotkey quick launch shortcut system-wide'],
+    ['about', 'Credits', 'credits about launcher'],
   ]
+
+  const navCat = (c: string) => (c === 'horizon' ? 'java' : c)
+  const defApplies = (cat: string) => !(isJava && cat === 'injection') && !(isBedrock && cat === 'java')
 
   /** Port of `VisibleSettingsCount()`. */
   const visibleCount = $derived(
@@ -343,7 +382,7 @@
       if (isJava && cat === 'injection') return false
       if (isBedrock && cat === 'java') return false
       const query = q()
-      if (!query && category !== 'all' && category !== cat) return false
+      if (!query && category !== navCat(cat)) return false
       if (query && !label.toLowerCase().includes(query) && !keywords.toLowerCase().includes(query)) return false
       return true
     }).length,
@@ -352,14 +391,11 @@
   /** Count of settings that belong to a category, ignoring the current
    *  filter/search — used for the nav rail's count badges. */
   function categoryCount(cat: string): number {
-    return settingDefs.filter(([c]) => c === cat).length
+    return settingDefs.filter(([c]) => navCat(c) === cat && defApplies(c)).length
   }
 
   /** Total settings applicable to the current edition, ignoring category and
    *  filter — the "All" nav button's count badge. */
-  const visibleAllCount = $derived(
-    settingDefs.filter(([cat]) => !(isJava && cat === 'injection') && !(isBedrock && cat === 'java')).length,
-  )
 
   /** QOL: how many settings match the current filter text, shown next to
    *  the search box — same match rule as `hidden()`/`sectionVisible()`
@@ -535,13 +571,16 @@
     const summary = lines.join('\n')
     try {
       await navigator.clipboard.writeText(summary)
-      actionMessage = 'Settings summary copied to clipboard.'
+      actionMessage = 'Settings summary copied to clipboard'
     } catch (e) {
       actionMessage = 'Could not copy to clipboard: ' + String(e)
     }
   }
 
   async function exportSettings() {
+    await once('settings-export', exportSettingsInner)
+  }
+  async function exportSettingsInner() {
     const target = await save({
       title: 'Export Glacier Launcher settings',
       defaultPath: 'glacier-settings.json',
@@ -561,6 +600,9 @@
   }
 
   async function importSettings() {
+    await once('settings-import', importSettingsInner)
+  }
+  async function importSettingsInner() {
     const source = await open({
       title: 'Import Glacier Launcher settings',
       multiple: false,
@@ -572,7 +614,7 @@
     try {
       const imported = await invoke<LauncherSettings>('import_latest_settings', { path: source })
       onChange(imported)
-      actionMessage = 'Settings imported.'
+      actionMessage = 'Settings imported'
     } catch (e) {
       actionMessage = 'Import failed: ' + String(e)
     } finally {
@@ -588,7 +630,7 @@
 
   async function loadProfiles() {
     try {
-      profiles = await invoke<ConfigProfile[]>('list_config_profiles')
+      profiles = (await invoke<ConfigProfile[]>('list_config_profiles')).filter((x) => !pendingProfileDeletes.has(x.path))
     } catch {
       profiles = []
     }
@@ -596,12 +638,15 @@
   loadProfiles()
 
   async function saveProfile() {
+    await once('settings-profile-save', saveProfileInner)
+  }
+  async function saveProfileInner() {
     const name = newProfileName.trim()
     if (!name) return
     try {
       await invoke('save_config_profile', { name })
       newProfileName = ''
-      actionMessage = `Profile "${name}" saved.`
+      actionMessage = `Profile "${name}" saved`
       await loadProfiles()
     } catch (e) {
       actionMessage = String(e)
@@ -609,30 +654,60 @@
   }
 
   async function loadProfile(p: ConfigProfile) {
+    await once('settings-profile-load', () => loadProfileInner(p))
+  }
+  async function loadProfileInner(p: ConfigProfile) {
     try {
       const loaded = await invoke<LauncherSettings>('load_config_profile', { path: p.path })
       onChange(loaded)
-      actionMessage = `Profile "${p.name}" loaded.`
+      actionMessage = `Profile "${p.name}" loaded`
     } catch (e) {
       actionMessage = String(e)
     }
   }
 
-  async function deleteProfile(p: ConfigProfile) {
-    try {
-      await invoke('delete_config_profile', { path: p.path })
-      await loadProfiles()
-    } catch (e) {
-      actionMessage = String(e)
-    }
+  /** Profiles inside their Undo window stay hidden even if the list reloads meanwhile. */
+  const pendingProfileDeletes = new Set<string>()
+
+  function deleteProfile(p: ConfigProfile) {
+    if (pendingProfileDeletes.has(p.path)) return
+    const idx = profiles.findIndex((x) => x.path === p.path)
+    pendingProfileDeletes.add(p.path)
+    deferDelete({
+      label: `Deleted profile "${p.name}"`,
+      hide: () => {
+        profiles = profiles.filter((x) => x.path !== p.path)
+      },
+      restore: () => {
+        pendingProfileDeletes.delete(p.path)
+        if (!profiles.some((x) => x.path === p.path)) {
+          const next = [...profiles]
+          next.splice(Math.min(Math.max(idx, 0), next.length), 0, p)
+          profiles = next
+        }
+      },
+      commit: async () => {
+        try {
+          await invoke('delete_config_profile', { path: p.path })
+        } finally {
+          pendingProfileDeletes.delete(p.path)
+        }
+      },
+      onError: () => {
+        void loadProfiles()
+      },
+    })
   }
 
   async function doReset() {
+    await once('settings-reset', doResetInner)
+  }
+  async function doResetInner() {
     resetting = true
     try {
       const fresh = await invoke<LauncherSettings>('reset_settings')
       onChange(fresh)
-      actionMessage = 'Settings reset.'
+      actionMessage = 'Settings reset'
     } catch (e) {
       actionMessage = String(e)
     } finally {
@@ -723,24 +798,64 @@
     window.setBackgroundFit?.(v, 1.0)
   }
 
+  /**
+   * Optimistic toggle: persist + apply live at once; if applying throws, restore both the
+   * stored value and the live state so nothing is left half-changed.
+   */
+  function applyToggle<K extends keyof LauncherSettings>(key: K, next: LauncherSettings[K], live: (v: LauncherSettings[K]) => void) {
+    const prev = settings[key]
+    update(key, next)
+    try {
+      live(next)
+    } catch (e) {
+      update(key, prev)
+      try {
+        live(prev)
+      } catch {
+        /* already reverting */
+      }
+      actionMessage = 'Could not apply setting: ' + String(e)
+    }
+  }
+
   function setCompactMode(on: boolean) {
-    update('CompactMode', on)
-    window.setCompactMode?.(on)
+    applyToggle('CompactMode', on, (v) => window.setCompactMode?.(v as boolean))
   }
 
   function setPanelSide(side: 'left' | 'right') {
-    update('PanelSide', side)
-    window.setPanelSide?.(side)
+    applyToggle('PanelSide', side, (v) => window.setPanelSide?.(v as 'left' | 'right'))
+  }
+
+
+  const lookPresets: [string, string, string, string, string][] = [
+    ['dark', 'Dark', 'var(--bg)', 'var(--bg-raised)', 'var(--border-strong)'],
+    ['light', 'Light', '#eef1f7', '#d7dcea', '#c3c9dc'],
+    ['midnight', 'Midnight', '#141520', '#1c1e30', '#2f3350'],
+    ['slate', 'Slate', '#2a2d35', '#33373f', '#4a4f5c'],
+    ['ocean', 'Ocean', '#0e1f2a', '#13293a', '#25506b'],
+    ['forest', 'Forest', '#16241a', '#1d2f22', '#2f5238'],
+    ['sunset', 'Sunset', '#2a1a26', '#33212f', '#5a3550'],
+    ['legacy', 'Legacy', '#23272a', '#2c2f33', '#40454a'],
+  ]
+  const motionLevel = $derived(
+    !settings.AnimationsEnabled ? 'Off' : settings.AnimationSpeed < 0.9 ? 'Fast' : settings.AnimationSpeed > 1.1 ? 'Silky' : 'Fluid',
+  )
+  const motionHint = $derived(({ Off: 'No animation', Fast: 'Snappy', Fluid: 'Default', Silky: 'Slow and soft' } as Record<string, string>)[motionLevel])
+  function setMotion(m: string) {
+    if (m === 'Off') {
+      setAnimationsEnabled(false)
+      return
+    }
+    if (!settings.AnimationsEnabled) setAnimationsEnabled(true)
+    setAnimSpeed(m === 'Fast' ? 0.5 : m === 'Silky' ? 1.5 : 1)
   }
 
   function setAnimationsEnabled(on: boolean) {
-    update('AnimationsEnabled', on)
-    window.setAnimationsEnabled?.(on)
+    applyToggle('AnimationsEnabled', on, (v) => window.setAnimationsEnabled?.(v as boolean))
   }
 
   function setAccessibilityMode(on: boolean) {
-    update('AccessibilityMode', on)
-    window.setAccessibilityMode?.(on)
+    applyToggle('AccessibilityMode', on, (v) => window.setAccessibilityMode?.(v as boolean))
   }
 
   // Feature 37: rebindable keyboard shortcuts. `KeyboardShortcuts` is a JSON
@@ -836,7 +951,7 @@
     if (parts.length < 2) {
       // A bare key with no modifier would hijack that key system-wide for
       // every other app — refuse rather than silently registering it.
-      quickLaunchHotkeyError = 'Include at least one modifier (Ctrl/Alt/Shift).'
+      quickLaunchHotkeyError = 'Include at least one modifier (Ctrl/Alt/Shift)'
       return
     }
     const combo = parts.join('+')
@@ -897,69 +1012,25 @@
   full remaining height to itself instead of fighting the switcher for it.
 -->
 <div class="settings-layout">
-  <nav class="settings-nav-rail" aria-label={t('tt.settingsCategories', settings.Language)}>
-    <button
-      type="button"
-      class="settings-nav-btn {category === 'all' ? 'active' : ''}"
-      onclick={() => setCategory('all')}
-      onmousedown={(e) => e.stopPropagation()}
-    >
-      <i class="fa-solid fa-layer-group"></i> All
-      <span class="settings-nav-btn-count">{visibleAllCount}</span>
-    </button>
-    {#if isBedrock}
-      <button
-        type="button"
-        class="settings-nav-btn {category === 'injection' ? 'active' : ''}"
-        onclick={() => setCategory('injection')}
-        onmousedown={(e) => e.stopPropagation()}
-      >
-        <i class="fa-solid fa-syringe"></i> Injection
-        <span class="settings-nav-btn-count">{categoryCount('injection')}</span>
-      </button>
-    {:else}
-      <button
-        type="button"
-        class="settings-nav-btn {category === 'java' ? 'active' : ''}"
-        onclick={() => setCategory('java')}
-        onmousedown={(e) => e.stopPropagation()}
-      >
-        <img class="chip-icon nav-logo" src="images/mc-java-logo.svg" alt=""> Java
-        <span class="settings-nav-btn-count">{categoryCount('java')}</span>
-      </button>
-    {/if}
-    <button
-      type="button"
-      class="settings-nav-btn {category === 'appearance' ? 'active' : ''}"
-      onclick={() => setCategory('appearance')}
-      onmousedown={(e) => e.stopPropagation()}
-    >
-      <i class="fa-solid fa-palette"></i> Looks
-      <span class="settings-nav-btn-count">{categoryCount('appearance')}</span>
-    </button>
-    <button
-      type="button"
-      class="settings-nav-btn {category === 'account' ? 'active' : ''}"
-      onclick={() => setCategory('account')}
-      onmousedown={(e) => e.stopPropagation()}
-    >
-      <i class="fa-solid fa-user"></i> Account
-      <span class="settings-nav-btn-count">{categoryCount('account')}</span>
-    </button>
-    <button
-      type="button"
-      class="settings-nav-btn {category === 'system' ? 'active' : ''}"
-      onclick={() => setCategory('system')}
-      onmousedown={(e) => e.stopPropagation()}
-    >
-      <i class="fa-solid fa-gear"></i> System
-      <span class="settings-nav-btn-count">{categoryCount('system')}</span>
-    </button>
+  <nav class="settings-nav-rail set-rail" aria-label={t('tt.settingsCategories', settings.Language)}>
+    {#each NAV_CATS as [id, label] (id)}
+      {#if categoryCount(id) > 0 || id === 'about'}
+        <button
+          type="button"
+          class="settings-nav-btn {category === id ? 'active' : ''}"
+          onclick={() => setCategory(id)}
+          onmousedown={(e) => e.stopPropagation()}
+        >
+          {label}
+          {#if id !== 'about'}<span class="settings-nav-btn-count">{categoryCount(id)}</span>{/if}
+        </button>
+      {/if}
+    {/each}
   </nav>
 
-  <div class="settings-content">
+  <div class="settings-content set-content">
     <div class="panel-search-wrap settings-search-wrap">
-      <i class="fa-solid fa-magnifying-glass"></i>
+      <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input
         class="panel-search-input"
         placeholder={t('ph.filterSettings', settings.Language)}
@@ -969,7 +1040,7 @@
       {#if filter}
         <span class="panel-search-count">{filterMatchCount} match{filterMatchCount === 1 ? '' : 'es'}</span>
         <button class="panel-search-clear" title="Clear filter" aria-label="Clear filter" onclick={clearFilter} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-xmark"></i>
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       {/if}
     </div>
@@ -977,7 +1048,7 @@
     <div class="panel-body settings-body">
       {#if visibleCount === 0}
     <div class="empty-state">
-      <i class="fa-solid fa-folder-open"></i>
+      <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3zM3 10h18l-2 9H5z"/></svg>
       <span>{t('empty.noMatchingSettings', settings.Language)}</span>
       <small>
         {#if filter.trim()}
@@ -988,7 +1059,7 @@
       </small>
       {#if filter.trim()}
         <button class="vcs-btn" onclick={clearFilter} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-xmark"></i> Clear filter
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg> Clear filter
         </button>
       {/if}
     </div>
@@ -1055,15 +1126,9 @@
           <span class="setting-label">{t('x.autoInject', settings.Language)}</span>
           <span class="setting-hint">{t('x.injectAutomaticallyOnceTheGameProcessIsD', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.AutoInject ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.AutoInject}
-          aria-label={t('tt.autoInject', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('AutoInject', !settings.AutoInject) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('AutoInject', !settings.AutoInject) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.AutoInject} onChanged={() => update('AutoInject', !settings.AutoInject)} />
+        </span>
       </div>
 
       <div
@@ -1077,15 +1142,9 @@
           <span class="setting-label">{t('x.closeAfterLaunch', settings.Language)}</span>
           <span class="setting-hint">{t('x.minimiseTheLauncherOnceInjectionSucceeds', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.CloseAfterLaunch ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.CloseAfterLaunch}
-          aria-label={t('tt.closeAfterLaunch', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('CloseAfterLaunch', !settings.CloseAfterLaunch) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('CloseAfterLaunch', !settings.CloseAfterLaunch) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.CloseAfterLaunch} onChanged={() => update('CloseAfterLaunch', !settings.CloseAfterLaunch)} />
+        </span>
       </div>
 
       <div
@@ -1099,15 +1158,9 @@
           <span class="setting-label">{t('x.verifyInjection', settings.Language)}</span>
           <span class="setting-hint">Confirm the DLL really appears in Minecraft's module list instead of trusting LoadLibrary alone</span>
         </div>
-        <div
-          class="toggle {settings.VerifyInjection ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.VerifyInjection}
-          aria-label={t('tt.verifyInjection', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('VerifyInjection', !settings.VerifyInjection) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('VerifyInjection', !settings.VerifyInjection) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.VerifyInjection} onChanged={() => update('VerifyInjection', !settings.VerifyInjection)} />
+        </span>
       </div>
 
       <div
@@ -1121,15 +1174,9 @@
           <span class="setting-label">{t('x.preventGameSuspend', settings.Language)}</span>
           <span class="setting-hint">Stop Windows throttling Bedrock when it isn't the focused window (needs AppLifecycleOptOut)</span>
         </div>
-        <div
-          class="toggle {settings.PreventGameSuspend ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.PreventGameSuspend}
-          aria-label={t('tt.preventGameSuspend', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('PreventGameSuspend', !settings.PreventGameSuspend) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('PreventGameSuspend', !settings.PreventGameSuspend) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.PreventGameSuspend} onChanged={() => update('PreventGameSuspend', !settings.PreventGameSuspend)} />
+        </span>
       </div>
 
       <div class="setting-row {hidden('Accelerate loading', 'accelerate loading runtimebroker faster startup') ? 'hidden-by-search' : ''}">
@@ -1219,7 +1266,9 @@
           <span class="setting-label">{t('x.storeGameFilesInMinecraft', settings.Language)}</span>
           <span class="setting-hint">On: use %APPDATA%\.minecraft. Off: keep versions & saves in the Glacier Launcher folder.</span>
         </div>
-        <div class="toggle {settings.JavaUseDotMinecraft ? 'on' : ''}"></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.JavaUseDotMinecraft} onChanged={() => update('JavaUseDotMinecraft', !settings.JavaUseDotMinecraft)} />
+        </span>
       </div>
 
       <div class="setting-row {hidden('Open Minecraft folder', 'minecraft folder dot directory open') ? 'hidden-by-search' : ''}">
@@ -1234,7 +1283,7 @@
           disabled={!settings.JavaMinecraftDir}
           data-tooltip={settings.JavaMinecraftDir ? undefined : MINECRAFT_DIR_DISABLED}
         >
-          <i class="fa-solid fa-folder-open"></i> Open
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3zM3 10h18l-2 9H5z"/></svg> Open
         </button>
       </div>
 
@@ -1250,15 +1299,9 @@
           <span class="setting-label">{t('x.closeAfterLaunch', settings.Language)}</span>
           <span class="setting-hint">{t('x.minimiseTheLauncherOnceTheGameStarts', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.CloseAfterLaunch ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.CloseAfterLaunch}
-          aria-label={t('tt.closeAfterLaunch', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('CloseAfterLaunch', !settings.CloseAfterLaunch) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('CloseAfterLaunch', !settings.CloseAfterLaunch) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.CloseAfterLaunch} onChanged={() => update('CloseAfterLaunch', !settings.CloseAfterLaunch)} />
+        </span>
       </div>
 
       <div
@@ -1272,15 +1315,9 @@
           <span class="setting-label">{t('x.offlineMode', settings.Language)}</span>
           <span class="setting-hint">Launch without signing in — online-mode servers will reject it</span>
         </div>
-        <div
-          class="toggle {settings.JavaOfflineMode ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.JavaOfflineMode}
-          aria-label={t('tt.offlineMode', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('JavaOfflineMode', !settings.JavaOfflineMode) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('JavaOfflineMode', !settings.JavaOfflineMode) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.JavaOfflineMode} onChanged={() => update('JavaOfflineMode', !settings.JavaOfflineMode)} />
+        </span>
       </div>
 
       {#if settings.JavaOfflineMode}
@@ -1312,15 +1349,9 @@
           <span class="setting-label">{t('x.backupSavesBeforeLaunch', settings.Language)}</span>
           <span class="setting-hint">{t('x.createsAZipOfTheActiveInstanceSavesFolde', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.JavaBackupSavesBeforeLaunch ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.JavaBackupSavesBeforeLaunch}
-          aria-label={t('tt.backupSavesBeforeLaunch', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('JavaBackupSavesBeforeLaunch', !settings.JavaBackupSavesBeforeLaunch) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('JavaBackupSavesBeforeLaunch', !settings.JavaBackupSavesBeforeLaunch) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.JavaBackupSavesBeforeLaunch} onChanged={() => update('JavaBackupSavesBeforeLaunch', !settings.JavaBackupSavesBeforeLaunch)} />
+        </span>
       </div>
 
       <div class="setting-row {hidden('Server auto-connect', 'server port multiplayer quick play') ? 'hidden-by-search' : ''}">
@@ -1359,15 +1390,9 @@
           <span class="setting-label">{t('label.fullscreen', settings.Language)}</span>
           <span class="setting-hint">Adds --fullscreen to Java launches</span>
         </div>
-        <div
-          class="toggle {settings.JavaFullscreen ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.JavaFullscreen}
-          aria-label={t('tt.fullscreen', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('JavaFullscreen', !settings.JavaFullscreen) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('JavaFullscreen', !settings.JavaFullscreen) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.JavaFullscreen} onChanged={() => update('JavaFullscreen', !settings.JavaFullscreen)} />
+        </span>
       </div>
 
       <div
@@ -1398,21 +1423,15 @@
             onchange={(e) => update('JavaWindowHeight', Number((e.currentTarget as HTMLInputElement).value))}
             onkeydown={(e) => e.stopPropagation()}
           />
-          <div
-            class="toggle {settings.JavaUseCustomResolution ? 'on' : ''}"
-            role="switch"
-            aria-checked={settings.JavaUseCustomResolution}
-            aria-label={t('tt.customResolution', settings.Language)}
-            tabindex="0"
-            onclick={() => update('JavaUseCustomResolution', !settings.JavaUseCustomResolution)}
-            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') update('JavaUseCustomResolution', !settings.JavaUseCustomResolution) }}
-          ></div>
+          <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+            <Toggle on={settings.JavaUseCustomResolution} onChanged={() => update('JavaUseCustomResolution', !settings.JavaUseCustomResolution)} />
+          </span>
         </div>
       </div>
 
       {#if !q()}
         <button class="settings-advanced-toggle" type="button" aria-expanded={javaAdvancedShown} onclick={() => (javaAdvancedOpen = !javaAdvancedOpen)}>
-          <i class="fa-solid fa-chevron-{javaAdvancedShown ? 'down' : 'right'}"></i> Advanced
+          <svg class="set-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{javaAdvancedShown ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'}"/></svg> Advanced
         </button>
       {/if}
       {#if javaAdvancedShown}
@@ -1457,15 +1476,9 @@
           <span class="setting-label">{t('x.showSnapshots', settings.Language)}</span>
           <span class="setting-hint">{t('x.includeExperimentalBuildsInTheVersionsLi', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.JavaShowSnapshots ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.JavaShowSnapshots}
-          aria-label={t('tt.showSnapshots', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('JavaShowSnapshots', !settings.JavaShowSnapshots) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('JavaShowSnapshots', !settings.JavaShowSnapshots) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.JavaShowSnapshots} onChanged={() => update('JavaShowSnapshots', !settings.JavaShowSnapshots)} />
+        </span>
       </div>
 
       <div
@@ -1479,15 +1492,9 @@
           <span class="setting-label">Show beta & alpha</span>
           <span class="setting-hint">{t('x.includeTheOriginalPreReleaseBuilds', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.JavaShowHistorical ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.JavaShowHistorical}
-          aria-label={t('tt.showBetaAlpha', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('JavaShowHistorical', !settings.JavaShowHistorical) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('JavaShowHistorical', !settings.JavaShowHistorical) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.JavaShowHistorical} onChanged={() => update('JavaShowHistorical', !settings.JavaShowHistorical)} />
+        </span>
       </div>
 
       <div class="setting-row {hidden('Custom JVM args', 'jvm args java options garbage collector gc') ? 'hidden-by-search' : ''}">
@@ -1511,7 +1518,7 @@
           <span class="setting-hint truncate" title={latestCrashLabel}>{latestCrashLabel}</span>
         </div>
         <button class="btn-sm" onclick={openLatestCrash} onmousedown={(e) => e.stopPropagation()} disabled={!latestCrash}>
-          <i class="fa-solid fa-bug"></i> Open
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 8V6a3 3 0 0 1 6 0v2M5 13h14M8 8h8v8a4 4 0 0 1-8 0zM4 9l3 2M20 9l-3 2"/></svg> Open
         </button>
       </div>
       {/if}
@@ -1531,6 +1538,42 @@
         as the detail content, same relationship as everywhere else in this
         overhaul (viewer/selector on top, the thing it's driving under it).
       -->
+      <span class="panel-section-label first-label">Theme</span>
+      <div class="lk-themes" role="radiogroup" aria-label="Theme preset">
+        {#each lookPresets as [id, label, bg, rail, line] (id)}
+          {@const on = settings.ThemePreset === id}
+          <button type="button" role="radio" aria-checked={on} class="lk-theme" class:on onclick={() => setThemePreset(id)} onmousedown={(e) => e.stopPropagation()}>
+            <span class="lk-prev" style="background:{bg}">
+              <span class="lk-prev-rail" style="background:{rail}"></span>
+              <span class="lk-prev-body">
+                <span style="width:60%;background:{line}"></span>
+                <span style="width:85%;background:{line}"></span>
+                <span class="lk-prev-acc" style="background:{settings.AccentColor}"></span>
+              </span>
+            </span>
+            <span class="lk-theme-label">{label}{#if on}<span class="lk-check" style="background:{settings.AccentColor}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span>{/if}</span>
+          </button>
+        {/each}
+      </div>
+      <div class="lk-pair">
+        <div class="lk-card">
+          <strong>Accent</strong>
+          <div class="lk-swatches">
+            {#each accentSwatches as c (c)}
+              <button type="button" class="lk-sw" class:on={settings.AccentColor === c} style="background:{c}" aria-label={`Accent color ${c}`} aria-pressed={settings.AccentColor === c} onclick={() => setAccent(c)} onmousedown={(e) => e.stopPropagation()}></button>
+            {/each}
+          </div>
+        </div>
+        <div class="lk-card">
+          <div class="lk-card-top"><strong>Motion</strong><span>{motionHint}</span></div>
+          <div class="lk-seg" role="radiogroup" aria-label="Motion">
+            {#each ['Off', 'Fast', 'Fluid', 'Silky'] as m (m)}
+              <button type="button" role="radio" aria-checked={motionLevel === m} class:on={motionLevel === m} onclick={() => setMotion(m)} onmousedown={(e) => e.stopPropagation()}>{m}</button>
+            {/each}
+          </div>
+        </div>
+      </div>
+
       <span class="panel-section-label first-label">{t('settings.section.customThemes', settings.Language)}</span>
       <p class="setting-hint setting-intro">
         Build a full custom look — every color, radius, blur, wallpaper and font in one saved theme that overrides Quick Look below while it's active.
@@ -1640,15 +1683,9 @@
           <span class="setting-label">{t('x.rememberWindowSize', settings.Language)}</span>
           <span class="setting-hint">{t('x.restoreLastUsedSizeOnNextLaunch', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.RememberWindowSize ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.RememberWindowSize}
-          aria-label={t('tt.rememberWindowSize', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('RememberWindowSize', !settings.RememberWindowSize) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('RememberWindowSize', !settings.RememberWindowSize) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.RememberWindowSize} onChanged={() => update('RememberWindowSize', !settings.RememberWindowSize)} />
+        </span>
       </div>
 
       <div class="setting-row {hidden('UI scale', 'ui scale zoom size interface') ? 'hidden-by-search' : ''}">
@@ -1678,33 +1715,10 @@
 
       {#if settings.ActiveThemeId}
         <div class="cache-notice">
-          <i class="fa-solid fa-circle-info"></i>
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>
           <span>A custom theme is active, so it overrides the colors/blur/font/wallpaper below — edit it in Custom Themes instead.</span>
         </div>
       {/if}
-
-      <div class="setting-row {hidden('Accent colour', 'accent color theme') ? 'hidden-by-search' : ''}">
-        <div class="setting-meta">
-          <span class="setting-label">{t('x.accentColour', settings.Language)}</span>
-          <span class="setting-hint">{t('x.usedForButtonsHighlightsAndGlows', settings.Language)}</span>
-        </div>
-        <div class="color-swatches">
-          {#each accentSwatches as c (c)}
-            <div
-              class="color-swatch {settings.AccentColor === c ? 'active' : ''}"
-              style="--swatch:{c};"
-              data-tooltip={c}
-              role="button"
-              tabindex="0"
-              aria-label={`Accent color ${c}`}
-              aria-pressed={settings.AccentColor === c}
-              onclick={() => setAccent(c)}
-              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAccent(c) } }}
-              onmousedown={(e) => e.stopPropagation()}
-            ></div>
-          {/each}
-        </div>
-      </div>
 
       <div class="setting-row {hidden('Theme preset', 'theme dark midnight slate ocean forest sunset light') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
@@ -1781,11 +1795,11 @@
         <div class="setting-control-tight">
           {#if settings.CustomBackgroundPath}
             <button class="btn-sm" onclick={resetWallpaper} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.resetDefault', settings.Language)}>
-              <i class="fa-solid fa-rotate-left"></i> Default
+              <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg> Default
             </button>
           {/if}
           <button class="btn-sm" onclick={chooseWallpaper} onmousedown={(e) => e.stopPropagation()}>
-            <i class="fa-solid fa-image"></i> Choose
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/></svg> Choose
           </button>
         </div>
       </div>
@@ -1830,6 +1844,10 @@
       </div>
 
     </div>
+  {/if}
+
+  {#if categoryVisible('horizon') && sectionVisible(['Accent colour', 'horizon accent colour color'], ['Home background', 'horizon background picture wallpaper'], ['Desktop shortcut', 'horizon shortcut desktop'])}
+    <HorizonSettingsSection />
   {/if}
 
   {#if categoryVisible('account')}
@@ -1899,22 +1917,16 @@
         onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleDiscordRpc() }}
       >
         <span class="setting-label">Discord Rich Presence</span>
-        <div
-          class="toggle {settings.DiscordRichPresence ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.DiscordRichPresence}
-          aria-label={t('tt.discordRichPresence', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); toggleDiscordRpc() }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); toggleDiscordRpc() } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.DiscordRichPresence} onChanged={() => toggleDiscordRpc()} />
+        </span>
       </div>
 
       <div class="setting-row {hidden('Discord account', 'discord login account') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
           <span class="setting-label">Discord account</span>
           <span class="setting-hint">
-            {#if settings.DiscordLoggedIn}<span class="status-ok"><i class="fa-solid fa-circle-check"></i> Connected as {settings.DiscordUsername}</span>{:else}<span class="status-muted"><i class="fa-regular fa-circle"></i> Not connected</span>{/if}
+            {#if settings.DiscordLoggedIn}<span class="status-ok"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> Connected as {settings.DiscordUsername}</span>{:else}<span class="status-muted"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg> Not connected</span>{/if}
           </span>
         </div>
         <button
@@ -1922,7 +1934,7 @@
           disabled={discordConnecting}
           onclick={() => (settings.DiscordLoggedIn ? disconnectDiscord() : connectDiscord())}
         >
-          <i class="fa-brands fa-discord"></i>
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14v10H9l-4 3z"/></svg>
           {#if discordConnecting}
             Working...
           {:else}
@@ -1935,7 +1947,7 @@
         <div class="setting-meta">
           <span class="setting-label">Xbox profile</span>
           <span class="setting-hint">
-            {#if settings.XboxGamertag}<span class="status-ok"><i class="fa-solid fa-circle-check"></i> Signed in as {settings.XboxGamertag}</span>{:else}<span class="status-muted"><i class="fa-regular fa-circle"></i> Not connected</span>{/if}
+            {#if settings.XboxGamertag}<span class="status-ok"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> Signed in as {settings.XboxGamertag}</span>{:else}<span class="status-muted"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg> Not connected</span>{/if}
           </span>
         </div>
         <button
@@ -1943,7 +1955,7 @@
           disabled={xboxSigningIn}
           onclick={() => (settings.XboxGamertag ? disconnectXbox() : connectXbox())}
         >
-          <i class="fa-solid fa-gamepad xbox-icon"></i>
+          <svg class="set-ico xbox-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5 2l-2-2h-2l-2 2a3 3 0 0 1-5-2v-1a4 4 0 0 1 4-4zM8 12v2M7 13h2M15 13h.01"/></svg>
           {#if xboxSigningIn}
             Working...
           {:else}
@@ -1956,22 +1968,22 @@
         <div class="setting-row setting-stack">
           <div class="setting-split">
             <span class="setting-label">{t('x.savedAccounts', settings.Language)}</span>
-            <button class="btn-sm" disabled={xboxSigningIn} onclick={connectXbox}>
-              <i class="fa-solid fa-plus"></i> Add account
+            <button class="btn-sm" disabled={xboxSigningIn || isBusy('settings-xbox-connect')} onclick={connectXbox}>
+              <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add account
             </button>
           </div>
           {#each settings.JavaAccounts as account (account.Id)}
             {@const isActive = account.Id === settings.ActiveJavaAccountId}
             <div class="instance-row {isActive ? 'active' : ''}">
               <button class="instance-name-btn" onclick={() => switchJavaAccount(account)} disabled={isActive}>
-                {#if isActive}<i class="fa-solid fa-circle-check"></i>{:else}<i class="fa-regular fa-circle"></i>{/if}
+                {#if isActive}<svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>{:else}<svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>{/if}
                 <span class="truncate" title={account.Username || account.Gamertag || account.Id}>{account.Username || account.Gamertag || account.Id}</span>
               </button>
               <button
                 class="instance-icon-btn"
                 onclick={() => removeJavaAccount(account)}
                 data-tooltip={t('tt.remove', settings.Language)} aria-label={t('tt.removeAccount', settings.Language)}
-              ><i class="fa-solid fa-trash"></i></button>
+              ><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
             </div>
           {/each}
         </div>
@@ -1979,11 +1991,18 @@
     </div>
   {/if}
 
-  {#if categoryVisible('system')}
+  {#if categoryVisible('storage') && !q()}
+    <div class="settings-section">
+      <span class="settings-group-label">Storage</span>
+      <DataFolderSection />
+    </div>
+  {/if}
+  {#if categoryVisible('general')}
     <div class="settings-section">
       {#if sectionVisible(['Show recently launched', 'recent history'], ['Minimize to tray', 'tray minimize system'], ['Clear recent history', 'clear history recent'])}
         <span class="panel-section-label">{t('settings.section.qualityOfLife', settings.Language)}</span>
       {/if}
+
 
       {#if !q()}<span class="settings-group-label">Launcher &amp; tray</span>{/if}
       <div
@@ -1997,15 +2016,9 @@
           <span class="setting-label">{t('x.showRecentlyLaunched', settings.Language)}</span>
           <span class="setting-hint">{t('x.quickAccessChipsOnTheHomeScreen', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.ShowRecentlyLaunched ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.ShowRecentlyLaunched}
-          aria-label={t('tt.showRecentlyLaunched', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('ShowRecentlyLaunched', !settings.ShowRecentlyLaunched) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('ShowRecentlyLaunched', !settings.ShowRecentlyLaunched) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.ShowRecentlyLaunched} onChanged={() => update('ShowRecentlyLaunched', !settings.ShowRecentlyLaunched)} />
+        </span>
       </div>
 
       <div
@@ -2019,15 +2032,9 @@
           <span class="setting-label">{t('x.showLaunchConsole', settings.Language)}</span>
           <span class="setting-hint">Pops a window with live game output (Java) or launcher events (Bedrock) on every launch</span>
         </div>
-        <div
-          class="toggle {settings.ShowLaunchConsole ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.ShowLaunchConsole}
-          aria-label={t('tt.showLaunchConsole', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('ShowLaunchConsole', !settings.ShowLaunchConsole) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('ShowLaunchConsole', !settings.ShowLaunchConsole) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.ShowLaunchConsole} onChanged={() => update('ShowLaunchConsole', !settings.ShowLaunchConsole)} />
+        </span>
       </div>
 
       <div
@@ -2041,15 +2048,9 @@
           <span class="setting-label">{t('x.collapseInstanceGroups', settings.Language)}</span>
           <span class="setting-hint">Start each folder section collapsed when you open Instances (pinned instances always stay visible)</span>
         </div>
-        <div
-          class="toggle {settings.CollapseInstanceGroups ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.CollapseInstanceGroups}
-          aria-label={t('tt.collapseInstanceGroups', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('CollapseInstanceGroups', !settings.CollapseInstanceGroups) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('CollapseInstanceGroups', !settings.CollapseInstanceGroups) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.CollapseInstanceGroups} onChanged={() => update('CollapseInstanceGroups', !settings.CollapseInstanceGroups)} />
+        </span>
       </div>
 
       <div
@@ -2063,17 +2064,15 @@
           <span class="setting-label">{t('x.minimizeToTray', settings.Language)}</span>
           <span class="setting-hint">{t('x.minimizeButtonSendsToSystemTray', settings.Language)}</span>
         </div>
-        <div
-          class="toggle {settings.MinimizeToTray ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.MinimizeToTray}
-          aria-label={t('tt.minimizeTray', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('MinimizeToTray', !settings.MinimizeToTray) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('MinimizeToTray', !settings.MinimizeToTray) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.MinimizeToTray} onChanged={() => update('MinimizeToTray', !settings.MinimizeToTray)} />
+        </span>
       </div>
 
+    </div>
+    {/if}
+    {#if categoryVisible('downloads')}
+    <div class="settings-section">
       {#if !q()}<span class="settings-group-label">Downloads &amp; alerts</span>{/if}
       <div class="setting-row {hidden('Concurrent downloads','download concurrency parallel limit') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
@@ -2103,15 +2102,9 @@
           <span class="setting-label">{t('x.desktopNotifications', settings.Language)}</span>
           <span class="setting-hint">System notifications for things like finished downloads while the window isn't focused</span>
         </div>
-        <div
-          class="toggle {settings.DesktopNotificationsEnabled ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.DesktopNotificationsEnabled}
-          aria-label={t('tt.desktopNotifications', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('DesktopNotificationsEnabled', !settings.DesktopNotificationsEnabled) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('DesktopNotificationsEnabled', !settings.DesktopNotificationsEnabled) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.DesktopNotificationsEnabled} onChanged={() => update('DesktopNotificationsEnabled', !settings.DesktopNotificationsEnabled)} />
+        </span>
       </div>
 
       <div class="setting-row {hidden('Mute notification categories', 'mute notifications toast category downloads updates social') ? 'hidden-by-search' : ''}">
@@ -2155,17 +2148,23 @@
         </select>
       </div>
 
+    </div>
+    {/if}
+    {#if categoryVisible('storage')}
+    <div class="settings-section">
       <div class="setting-row {hidden('Clear recent history', 'clear history recent') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
           <span class="setting-label">{t('x.clearRecentHistory', settings.Language)}</span>
           <span class="setting-hint">{settings.RecentlyLaunched.length} item(s)</span>
         </div>
         <button class="btn-sm" onclick={clearRecentHistory} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-trash"></i> Clear
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg> Clear
         </button>
       </div>
     </div>
+    {/if}
 
+    {#if categoryVisible('updates')}
     <div class="settings-section">
       {#if sectionVisible(['Check for updates on startup', 'update auto check startup'], ['Check for updates now', 'update manual check'])}
         <span class="panel-section-label">{t('settings.section.updates', settings.Language)}</span>
@@ -2180,17 +2179,43 @@
       >
         <div class="setting-meta">
           <span class="setting-label">{t('x.checkForUpdatesOnStartup', settings.Language)}</span>
-          <span class="setting-hint">Silently checks launcher + client updates in the background</span>
+          <span class="setting-hint">Master switch. Off stops every automatic check and update below.</span>
         </div>
-        <div
-          class="toggle {settings.CheckUpdatesOnStartup ? 'on' : ''}"
-          role="switch"
-          aria-checked={settings.CheckUpdatesOnStartup}
-          aria-label={t('tt.checkUpdatesStartup', settings.Language)}
-          tabindex="0"
-          onclick={(e) => { e.stopPropagation(); update('CheckUpdatesOnStartup', !settings.CheckUpdatesOnStartup) }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); update('CheckUpdatesOnStartup', !settings.CheckUpdatesOnStartup) } }}
-        ></div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={settings.CheckUpdatesOnStartup} onChanged={() => update('CheckUpdatesOnStartup', !settings.CheckUpdatesOnStartup)} />
+        </span>
+      </div>
+
+      <div class="setting-row {hidden('Update the launcher automatically', 'launcher auto update download') ? 'hidden-by-search' : ''}" class:is-disabled={!settings.CheckUpdatesOnStartup}>
+        <div class="setting-meta">
+          <span class="setting-label">Update the launcher automatically</span>
+          <span class="setting-hint">Installs a new launcher version when it starts (a few seconds to cancel). While running it only downloads, then asks you to restart</span>
+        </div>
+        <Toggle on={settings.AutoUpdateLauncher && settings.CheckUpdatesOnStartup} onChanged={() => settings.CheckUpdatesOnStartup && update('AutoUpdateLauncher', !settings.AutoUpdateLauncher)} />
+      </div>
+
+      <div class="setting-row {hidden('Keep clients up to date', 'clients auto update flarial oderso levilamina') ? 'hidden-by-search' : ''}" class:is-disabled={!settings.CheckUpdatesOnStartup}>
+        <div class="setting-meta">
+          <span class="setting-label">Keep clients up to date</span>
+          <span class="setting-hint">Flarial, OderSo, LeviLamina and web clients update on startup and before they launch</span>
+        </div>
+        <Toggle on={settings.AutoUpdateClients && settings.CheckUpdatesOnStartup} onChanged={() => settings.CheckUpdatesOnStartup && update('AutoUpdateClients', !settings.AutoUpdateClients)} />
+      </div>
+
+      <div class="setting-row {hidden('Keep Horizon up to date', 'horizon auto update nightly') ? 'hidden-by-search' : ''}" class:is-disabled={!settings.CheckUpdatesOnStartup}>
+        <div class="setting-meta">
+          <span class="setting-label">Keep Horizon up to date</span>
+          <span class="setting-hint">Installs the newest Horizon nightly on startup and every 30 minutes. Native mods are not rebuilt; rebuild them in Horizon &gt; Mods</span>
+        </div>
+        <Toggle on={settings.AutoUpdateHorizon && settings.CheckUpdatesOnStartup} onChanged={() => settings.CheckUpdatesOnStartup && update('AutoUpdateHorizon', !settings.AutoUpdateHorizon)} />
+      </div>
+
+      <div class="setting-row {hidden('Update mods before launching', 'mods auto update modrinth') ? 'hidden-by-search' : ''}" class:is-disabled={!settings.CheckUpdatesOnStartup}>
+        <div class="setting-meta">
+          <span class="setting-label">Update mods before launching</span>
+          <span class="setting-hint">Installs newer compatible mod versions when an instance starts</span>
+        </div>
+        <Toggle on={settings.AutoUpdateMods && settings.CheckUpdatesOnStartup} onChanged={() => settings.CheckUpdatesOnStartup && update('AutoUpdateMods', !settings.AutoUpdateMods)} />
       </div>
 
       <div class="setting-row {hidden('Check for updates now', 'update manual check') ? 'hidden-by-search' : ''}">
@@ -2207,13 +2232,15 @@
           {#if checkingUpdates}
             <span class="spinner spinner-sm"></span>
           {:else}
-            <i class="fa-solid fa-rotate"></i>
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
           {/if}
           Check
         </button>
       </div>
     </div>
+    {/if}
 
+    {#if categoryVisible('storage')}
     <div class="settings-section">
       {#if sectionVisible(['Open launcher folder', 'launcher folder downloads location'], ['Open Minecraft folder', 'minecraft com mojang folder'])}
         <span class="panel-section-label">{t('settings.section.folders', settings.Language)}</span>
@@ -2225,7 +2252,7 @@
           <span class="setting-hint">{t('x.settingsDownloadedClientsAndDllsLiveHere', settings.Language)}</span>
         </div>
         <button class="btn-sm" onclick={openLauncherFolder} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-folder-open"></i> Open
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3zM3 10h18l-2 9H5z"/></svg> Open
         </button>
       </div>
 
@@ -2235,11 +2262,13 @@
           <span class="setting-hint">com.mojang — resource packs, worlds, behaviour packs</span>
         </div>
         <button class="btn-sm" onclick={openMinecraftDataFolder} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-cubes"></i> Open
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg> Open
         </button>
       </div>
     </div>
+    {/if}
 
+    {#if categoryVisible('downloads')}
     <div class="settings-section">
       {#if sectionVisible(['CurseForge API key', 'curseforge api key addons'])}
         <span class="panel-section-label">{t('settings.section.curseforge', settings.Language)}</span>
@@ -2250,7 +2279,7 @@
           <span class="setting-label">CurseForge API key</span>
           <span class="setting-hint">
             {#if settings.CurseForgeApiKey.trim()}
-              <span class="key-status"><i class="fa-solid fa-circle-check"></i> Custom key set</span>
+              <span class="key-status"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> Custom key set</span>
             {:else}
               Required for Addons tab — get one free from CurseForge
             {/if}
@@ -2275,12 +2304,14 @@
             aria-label={t('tt.getApiKey', settings.Language)}
             onmousedown={(e) => e.stopPropagation()}
           >
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
           </a>
         </div>
       </div>
     </div>
+    {/if}
 
+    {#if categoryVisible('general')}
     <div class="settings-section">
       {#if sectionVisible(['Gemini API key', 'gemini google ai crash explain assistant'])}
         <span class="panel-section-label">{t('settings.section.ai', settings.Language)}</span>
@@ -2291,7 +2322,7 @@
           <span class="setting-label">{t('x.geminiApiKey', settings.Language)}</span>
           <span class="setting-hint">
             {#if settings.GeminiApiKey.trim()}
-              <span class="key-status"><i class="fa-solid fa-circle-check"></i> Custom key set</span>
+              <span class="key-status"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> Custom key set</span>
             {:else}
               Optional — enables "Explain with AI" on crash logs. Your own key, used directly from your machine.
             {/if}
@@ -2316,12 +2347,14 @@
             aria-label={t('tt.getApiKey', settings.Language)}
             onmousedown={(e) => e.stopPropagation()}
           >
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
           </a>
         </div>
       </div>
     </div>
+    {/if}
 
+    {#if categoryVisible('storage')}
     <div class="settings-section">
       {#if sectionVisible(['Diagnostics', 'diagnostics disk space crash startup'], ['Copy settings summary', 'copy diagnostic summary support troubleshooting clipboard'])}
         <span class="panel-section-label">{t('settings.section.diagnostics', settings.Language)}</span>
@@ -2335,14 +2368,14 @@
               {diagnostics.diskFreeLabel} free on {diagnostics.diskName} · Last update check: {settings.LastUpdateCheck ? formatRelativeTime(settings.LastUpdateCheck) : 'never'}
               {#if diagnostics.lastCrash}· Last crash: {diagnostics.lastCrash}{/if}
             {:else if diagnosticsFailed}
-              <span class="status-error"><i class="fa-solid fa-circle-exclamation"></i> Could not load diagnostics</span>
+              <span class="status-error"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.01"/></svg> Could not load diagnostics</span>
             {:else}
               Loading…
             {/if}
           </span>
         </div>
         <button class="btn-sm" onclick={loadDiagnostics} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-rotate"></i> {t('common.refresh', settings.Language)}
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg> {t('common.refresh', settings.Language)}
         </button>
       </div>
 
@@ -2352,11 +2385,13 @@
           <span class="setting-hint">Copies a short plain-text snapshot of your settings — handy to paste into a bug report</span>
         </div>
         <button class="btn-sm" onclick={copySettingsSummary} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-clipboard-list"></i> {t('common.copy', settings.Language)}
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM8 5H6v16h12V5h-2M9 12h6M9 16h6"/></svg> {t('common.copy', settings.Language)}
         </button>
       </div>
     </div>
+    {/if}
 
+    {#if categoryVisible('storage')}
     <div class="settings-section">
       {#if sectionVisible(['Export settings', 'export backup settings save'], ['Import settings', 'import restore settings load'], ['Reset settings', 'reset default factory settings'])}
         <span class="panel-section-label">{t('settings.section.backup', settings.Language)}</span>
@@ -2367,8 +2402,8 @@
           <span class="setting-label">{t('x.exportSettings', settings.Language)}</span>
           <span class="setting-hint">{t('x.saveYourSettingsAsAJsonBackup', settings.Language)}</span>
         </div>
-        <button class="btn-sm" onclick={exportSettings} onmousedown={(e) => e.stopPropagation()} disabled={exporting}>
-          <i class="fa-solid fa-file-export"></i> {t('common.export', settings.Language)}
+        <button class="btn-sm" onclick={exportSettings} onmousedown={(e) => e.stopPropagation()} disabled={exporting || isBusy('settings-export')}>
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6m-3-3 3 3 3-3"/></svg> {t('common.export', settings.Language)}
         </button>
       </div>
 
@@ -2377,8 +2412,8 @@
           <span class="setting-label">{t('x.importSettings', settings.Language)}</span>
           <span class="setting-hint">{t('x.restoreFromAPreviouslyExportedJson', settings.Language)}</span>
         </div>
-        <button class="btn-sm" onclick={importSettings} onmousedown={(e) => e.stopPropagation()} disabled={importing}>
-          <i class="fa-solid fa-file-import"></i> {t('common.import', settings.Language)}
+        <button class="btn-sm" onclick={importSettings} onmousedown={(e) => e.stopPropagation()} disabled={importing || isBusy('settings-import')}>
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 17v-6m-3 3 3-3 3 3"/></svg> {t('common.import', settings.Language)}
         </button>
       </div>
 
@@ -2394,8 +2429,8 @@
             bind:value={newProfileName}
             onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') saveProfile() }}
           />
-          <button class="btn-sm" onclick={saveProfile} onmousedown={(e) => e.stopPropagation()} disabled={!newProfileName.trim()}>
-            <i class="fa-solid fa-floppy-disk"></i> {t('common.save', settings.Language)}
+          <button class="btn-sm" onclick={saveProfile} onmousedown={(e) => e.stopPropagation()} disabled={!newProfileName.trim() || isBusy('settings-profile-save')}>
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg> {t('common.save', settings.Language)}
           </button>
         </div>
       </div>
@@ -2405,11 +2440,11 @@
           {#each profiles as p (p.path)}
             <div class="setting-control">
               <span class="setting-label setting-label-grow truncate">{p.name}</span>
-              <button class="btn-sm" onclick={() => loadProfile(p)} onmousedown={(e) => e.stopPropagation()}>
-                <i class="fa-solid fa-arrow-rotate-right"></i> Load
+              <button class="btn-sm" onclick={() => loadProfile(p)} disabled={isBusy('settings-profile-load')} onmousedown={(e) => e.stopPropagation()}>
+                <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg> Load
               </button>
               <button class="btn-sm btn-danger" onclick={() => deleteProfile(p)} onmousedown={(e) => e.stopPropagation()} aria-label="Delete profile {p.name}" data-tooltip="Delete profile">
-                <i class="fa-solid fa-trash"></i>
+                <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
               </button>
             </div>
           {/each}
@@ -2423,7 +2458,7 @@
             <span class="setting-hint">{t('x.restoresSettingsToJustBeforeYourMostRece', settings.Language)}</span>
           </div>
           <button class="btn-sm" onclick={onUndoLastChange} onmousedown={(e) => e.stopPropagation()}>
-            <i class="fa-solid fa-rotate-left"></i> Undo
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg> Undo
           </button>
         </div>
       {/if}
@@ -2444,7 +2479,7 @@
               onmousedown={(e) => e.stopPropagation()}
               disabled={resetting}
             >
-              <i class="fa-solid fa-check"></i> Confirm
+              <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg> Confirm
             </button>
             <button class="btn-sm" onclick={() => (resetConfirmOpen = false)} onmousedown={(e) => e.stopPropagation()}>
               Cancel
@@ -2456,7 +2491,7 @@
             onclick={() => (resetConfirmOpen = true)}
             onmousedown={(e) => e.stopPropagation()}
           >
-            <i class="fa-solid fa-arrow-rotate-left"></i> {t('common.reset', settings.Language)}
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg> {t('common.reset', settings.Language)}
           </button>
         {/if}
       </div>
@@ -2474,7 +2509,7 @@
               onmousedown={(e) => e.stopPropagation()}
               disabled={deletingAllData}
             >
-              {#if deletingAllData}<span class="spinner spinner-sm"></span>{:else}<i class="fa-solid fa-check"></i>{/if} Confirm delete everything
+              {#if deletingAllData}<span class="spinner spinner-sm"></span>{:else}<svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>{/if} Confirm delete everything
             </button>
             <button class="btn-sm" onclick={() => (deleteAllConfirmOpen = false)} onmousedown={(e) => e.stopPropagation()} disabled={deletingAllData}>
               Cancel
@@ -2486,7 +2521,7 @@
             onclick={() => (deleteAllConfirmOpen = true)}
             onmousedown={(e) => e.stopPropagation()}
           >
-            <i class="fa-solid fa-trash-can"></i> Delete everything
+            <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg> Delete everything
           </button>
         {/if}
       </div>
@@ -2498,7 +2533,9 @@
         <div class="setting-row"><span class="setting-hint">{actionMessage}</span></div>
       {/if}
     </div>
+    {/if}
 
+    {#if categoryVisible('about')}
     <div class="settings-section">
       {#if sectionVisible(['Keyboard shortcuts', 'shortcuts keyboard help'], ['Credits', 'credits about launcher'])}
         <span class="panel-section-label">{t('settings.section.about', settings.Language)}</span>
@@ -2543,7 +2580,7 @@
                 data-tooltip={t('tt.resetDefault', settings.Language)}
                 aria-label={t('tt.resetDefault', settings.Language)}
               >
-                <i class="fa-solid fa-rotate-left"></i>
+                <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
               </button>
             {/if}
           </div>
@@ -2579,10 +2616,10 @@
               class="btn-sm"
               onclick={clearQuickLaunchHotkey}
               onmousedown={(e) => e.stopPropagation()}
-              data-tooltip={t('tt.disable', settings.Language)}
-              aria-label={t('tt.disable', settings.Language)}
+              data-tooltip="Clear hotkey"
+              aria-label="Clear hotkey"
             >
-              <i class="fa-solid fa-xmark"></i>
+              <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
           {/if}
         </div>
@@ -2591,48 +2628,239 @@
       <div class="setting-row {hidden('Credits', 'credits about launcher') ? 'hidden-by-search' : ''}">
         <span class="setting-label">{t('nav.credits', settings.Language)}</span>
         <button class="btn-sm" onclick={() => onNavigate('credits')} onmousedown={(e) => e.stopPropagation()}>
-          <i class="fa-solid fa-heart"></i> View
+          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg> View
         </button>
       </div>
     </div>
-  {/if}
+    {/if}
+
     </div>
   </div>
 </div>
 
 <style>
-  /* Destructive actions use --red; the danger zone sits at the bottom of its
-     section, divided from the regular rows above it. */
-  .btn-danger {
-    color: var(--red);
+  .lk-themes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .lk-theme { padding: 8px 8px 12px; border-radius: 16px; background: var(--bg-panel); border: 1.5px solid var(--line); color: var(--text); text-align: left; font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+  .lk-theme.on { background: var(--accent-bg); border-color: var(--accent); }
+  .lk-prev { height: 80px; border-radius: 10px; overflow: hidden; display: flex; gap: 6px; padding: 8px; box-sizing: border-box; }
+  .lk-prev-rail { width: 10px; border-radius: 4px; }
+  .lk-prev-body { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+  .lk-prev-body > span { height: 6px; border-radius: 3px; }
+  .lk-prev-body > .lk-prev-acc { margin-top: auto; height: 10px; width: 40%; border-radius: 4px; }
+  .lk-theme-label { padding: 0 4px; display: flex; align-items: center; }
+  .lk-check { margin-left: auto; width: 18px; height: 18px; border-radius: 999px; color: var(--on-accent); display: grid; place-items: center; }
+  .lk-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .lk-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .lk-card strong { font-size: 14px; font-weight: 600; }
+  .lk-card-top { display: flex; align-items: center; }
+  .lk-card-top span { margin-left: auto; color: var(--text-dim); font-size: 12px; }
+  .lk-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .lk-sw { width: 32px; height: 32px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
+  .lk-sw.on { border-color: var(--text); }
+  .lk-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg-inset); }
+  .lk-seg button { height: 32px; border-radius: 10px; border: 0; background: transparent; color: var(--text-muted); font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
+  .lk-seg button.on { background: var(--accent); color: var(--on-accent); }
+  @container (max-width: 640px) { .lk-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lk-pair { grid-template-columns: minmax(0, 1fr); } }
+  /* Settings content column: the board's scrolling card stack. The 232px
+     section list beside it is drawn by revamp.css; here we only lay out a
+     44px filter field, 12px section headings, and 16px-radius cards. */
+  .set-content {
+    container-type: inline-size;
   }
-  .btn-danger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--red) 14%, transparent);
+  .settings-layout { grid-template-columns: 255px minmax(0, 1fr) !important; }
+  .settings-layout .settings-nav-rail.set-rail {
+    width: auto !important;
+    border-right: 1px solid var(--line-strong) !important;
+    box-sizing: border-box;
+    padding: 20px 12px !important;
+    gap: 2px;
+  }
+  .settings-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: calc(100% - 56px);
+    max-width: none;
+    height: 44px;
+    margin: 12px 28px 4px;
+    padding: 0 14px;
+    flex-shrink: 0;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+  }
+  .settings-search-wrap > .set-ico {
+    color: var(--text-dim);
+  }
+  .settings-search-wrap .panel-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 92px 0 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 13px;
+  }
+  .settings-search-wrap .panel-search-input:focus {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .settings-search-wrap:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .settings-search-wrap .panel-search-count {
+    right: 40px;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .settings-search-wrap .panel-search-clear {
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--bg-item);
+  }
+  .settings-search-wrap .panel-search-clear:hover {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .settings-body {
+    padding: 12px 28px 28px;
+    gap: 16px;
+  }
+  .set-content :global(.settings-section) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    grid-template-columns: none;
+    /* Cards are made of consecutive rows: no gap inside a section, the
+       headings and card radii do the grouping. */
+    gap: 0;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-sizing: border-box;
+  }
+  .set-content :global(.settings-section > *) {
+    width: 100%;
+    min-width: 0;
+  }
+  .set-content :global(.settings-section > :not(.setting-row):not(.settings-group-label)) {
+    margin-bottom: 8px;
+  }
+  .set-content :global(.settings-section > .panel-section-label) {
+    margin: 4px 0 16px;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text-dim);
+  }
+  .set-content :global(.settings-section > .first-label) {
+    margin-top: 2px;
+  }
+  .set-content :global(.settings-group-label) {
+    display: block;
+    margin: 16px 0 8px;
+    padding: 0 2px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-dim);
+  }
+  /* One row per setting: 13px/600 title, 12px dim hint, trailing control.
+     Consecutive rows read as a single 16px card with 1px hairlines between
+     them (the shared .setting-row surface from revamp.css, regrouped). */
+  .set-content :global(.setting-row) {
+    position: relative;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 12px 16px;
+    gap: 12px 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: none;
+    background: var(--bg-panel);
+    transition: background-color 120ms ease;
+  }
+  .set-content :global(.setting-row:hover) {
+    background: var(--bg-item-hover);
+  }
+  .set-content :global(.setting-row + .setting-row) {
+    margin-top: -1px;
+    border-top-color: var(--line-strong);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .set-content :global(.setting-row:has(+ .setting-row)) {
+    border-bottom-color: var(--line-strong);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .set-content :global(.setting-meta) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .set-content :global(.setting-row > .setting-label) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .set-content :global(.setting-label) {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text);
+  }
+  .set-content :global(.setting-hint) {
+    display: block;
+    margin-top: 2px;
+    max-width: 65ch;
+    font-size: 12px;
+    line-height: 1.45;
+    text-wrap: pretty;
+    color: var(--text-dim);
+  }
+  .set-content :global(.setting-row > :not(.setting-meta):not(.setting-label)) {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+  @container (max-width: 560px) {
+    .set-content :global(.setting-row) {
+      row-gap: 8px;
+    }
+    .set-content :global(.setting-meta) {
+      flex: 1 1 100%;
+    }
   }
   .danger-zone {
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 6px;
+    gap: 0;
+    margin-top: 8px;
     padding-top: 12px;
     border-top: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
   }
   .danger-zone-label {
-    font-size: 0.72rem;
+    margin: 0 2px 8px;
+    font-size: 12px;
+    line-height: 1.3;
     font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     color: var(--red);
-  }
-  /* Row rhythm: every setting row shares one minimum height and is divided
-     from its neighbour by a hairline, so each section reads as one list. */
-  .setting-row {
-    min-height: 48px;
-    box-sizing: border-box;
-  }
-  .setting-row + .setting-row {
-    border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
   }
   .setting-row.setting-stack {
     flex-direction: column;
@@ -2651,7 +2879,7 @@
     gap: 8px;
   }
   .setting-control-tight {
-    gap: 6px;
+    gap: 8px;
   }
   .setting-split {
     display: flex;
@@ -2669,21 +2897,16 @@
     opacity: 0.7;
   }
   .setting-intro {
-    margin: 0 0 6px;
+    margin: 0;
+    padding: 0 2px;
+    max-width: 65ch;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-dim);
+    text-wrap: pretty;
   }
   .first-label {
     margin-top: 0;
-  }
-  /* Titled sub-group inside a section: a clear gap above, tight to its rows. */
-  .settings-group-label {
-    display: block;
-    grid-column: 1 / -1;
-    margin: 20px 0 6px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-dim);
   }
   .settings-advanced-toggle {
     display: flex;
@@ -2691,43 +2914,86 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    margin: 20px 0 6px;
-    padding: 6px 0;
+    margin: 12px 0 8px;
+    min-height: 32px;
+    padding: 0 2px;
     background: none;
     border: none;
     color: var(--text-dim);
-    font-size: 0.7rem;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    line-height: 1.4;
     cursor: pointer;
+    transition: color var(--dur-fast, 120ms) ease-out, transform var(--dur-fast, 120ms) ease-out;
   }
   .settings-advanced-toggle:hover {
     color: var(--text);
   }
+  .settings-advanced-toggle:active {
+    transform: scale(0.97);
+  }
+  .settings-advanced-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .settings-advanced-toggle i {
-    width: 10px;
-    font-size: 0.7rem;
+    width: 12px;
+    font-size: 12px;
   }
   .slider-value {
-    min-width: 40px;
-    font-size: 11px;
+    min-width: 44px;
+    font-size: 12px;
     color: var(--text-dim);
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  /* Fields: 36px high, radius 10, var(--bg-panel) with a .08 ring; focus is the
+     accent at 55% plus a 3px accent glow, exactly as on the board. */
+  .set-content :global(input.setting-input),
+  .set-content :global(.setting-select),
+  .set-content :global(.modal-input) {
+    box-sizing: border-box;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    background-color: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 13px;
+  }
+  .set-content :global(.setting-select) {
+    padding: 0 28px 0 12px;
+    font-weight: 600;
+  }
+  .set-content :global(input.setting-input:focus),
+  .set-content :global(.setting-select:focus),
+  .set-content :global(.modal-input:focus) {
+    outline: none;
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .set-content :global(textarea.setting-input) {
+    box-sizing: border-box;
+    padding: 10px 12px;
+    background-color: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 13px;
   }
   .setting-input-xs {
     width: 130px;
   }
   .setting-input-sm {
     width: 70px;
+    font-variant-numeric: tabular-nums;
   }
   .setting-input-md {
     width: 150px;
   }
   .setting-input-key {
     width: 160px;
-    font-size: 11px;
   }
   .checkbox-group {
     display: flex;
@@ -2737,9 +3003,73 @@
   .checkbox-item {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    min-height: 32px;
     font-size: 12px;
+    line-height: 1.4;
     cursor: pointer;
+  }
+  .checkbox-item:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--r-sm);
+  }
+  /* Segmented controls: 4px-padded var(--bg-inset) track, 32px options, active fill
+     is the one accent in that control. */
+  .set-content :global(.seg-control) {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--bg-rail);
+    flex-shrink: 0;
+  }
+  .set-content :global(.seg-btn) {
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .set-content :global(.seg-btn:hover) {
+    background: var(--bg-item);
+    color: var(--text);
+  }
+  .set-content :global(.seg-btn.active) {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .set-content :global(.cache-notice) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 12px 16px;
+    border: 1px solid rgba(250, 166, 26, 0.22);
+    border-radius: 16px;
+    background: rgba(250, 166, 26, 0.08);
+    color: #f0c674;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  /* Saved-account rows inside a card keep the smaller row surface. */
+  .set-content :global(.instance-row) {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg-rail);
+  }
+  .set-content :global(.instance-row.active) {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
   .spinner-sm {
     width: 11px;
@@ -2754,8 +3084,33 @@
   .xbox-icon {
     color: var(--green);
   }
+  /* Accent swatches: 32px circles; selected = 2px white ring inside a 2px
+     accent ring, so the chosen hex reads at a glance. */
+  .color-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    max-width: none;
+    flex: 0 1 auto;
+  }
   .color-swatch {
+    width: 32px;
+    height: 32px;
+    margin: 2px;
+    border-radius: 999px;
     background: var(--swatch);
+    border: 2px solid transparent;
+    cursor: pointer;
+    box-shadow: none;
+    transition: border-color 120ms ease;
+  }
+  .color-swatch:hover {
+    border-color: color-mix(in srgb, var(--text) 50%, transparent);
+  }
+  .color-swatch.active {
+    border-color: var(--text);
+    box-shadow: 0 0 0 2px var(--accent);
   }
   .truncate {
     overflow: hidden;
@@ -2771,9 +3126,12 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 1px 6px;
+    padding: 2px 8px;
     border-radius: var(--r-sm);
     font-size: 11px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    transition: background-color var(--dur-base, 180ms) ease-out, color var(--dur-base, 180ms) ease-out;
   }
   .key-status,
   .status-ok {
@@ -2793,5 +3151,79 @@
   }
   .danger-zone .setting-row {
     border: 1px solid color-mix(in srgb, var(--red) 22%, transparent);
+  }
+  .set-content :global(.setting-row.is-disabled) {
+    opacity: 0.5;
+  }
+  .set-content :global(.settings-group-label) {
+    text-wrap: balance;
+  }
+  /* The 232px section list: 40px flat rows, 10px radius, translucent accent
+     fill for the active section and a dim count on the right. */
+  .settings-layout .settings-nav-rail .settings-nav-btn {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 400;
+    text-align: left;
+    box-shadow: none;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .settings-layout .settings-nav-rail .settings-nav-btn:hover {
+    background: var(--bg-item);
+    color: var(--text);
+  }
+  .settings-layout .settings-nav-rail .settings-nav-btn.active {
+    background: var(--bg-raised);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .settings-layout .settings-nav-rail .settings-nav-btn-count {
+    margin-left: auto;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--text-dim);
+    font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .settings-layout .settings-nav-rail .settings-nav-btn.active .settings-nav-btn-count {
+    background: none;
+    color: var(--text-dim);
+  }
+  /* Inline stroke icons (replaces the icon font), colored by the text role. */
+  .set-ico {
+    flex: none;
+    display: inline-block;
+    vertical-align: -3px;
+    color: currentColor;
+  }
+  .settings-nav-btn .set-ico {
+    color: var(--text-dim);
+  }
+  .settings-nav-btn.active .set-ico {
+    color: var(--text);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .settings-advanced-toggle,
+    .key-status,
+    .status-ok,
+    .status-muted,
+    .status-error {
+      transition: none;
+    }
+    .settings-advanced-toggle:active {
+      transform: none;
+    }
   }
 </style>

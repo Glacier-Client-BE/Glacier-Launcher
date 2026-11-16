@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Packs</title>
+<script src="./asset-22b8a915.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-4f814a0d.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-7ed70c6f.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 20px; border-radius: 4px; background: {{accent}}"></span></sc-if></a>
+    </sc-for>
+  </nav>
+
+  <aside aria-label="Pack kinds" style="width: 232px; flex: none; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid rgba(255,255,255,.05)">
+    <strong style="font-size: 15px; font-weight: 600; padding: 0 12px 12px">Packs</strong>
+    <sc-for list="{{kinds}}" as="k" hint-placeholder-count="6">
+      <button type="button" sc-camel-on-click="{{k.pick}}" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 12px; border-radius: 10px; border: 0; background: {{k.bg}}; color: {{k.fg}}; font: {{k.w}} 13px 'Plus Jakarta Sans'; text-align: left; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{k.d}}"></path></svg><span>{{k.label}}</span><span style="margin-left: auto; font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{k.n}}</span></button>
+    </sc-for>
+  </aside>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <strong style="font-size: 15px; font-weight: 600">Packs</strong>
+      <span style="color: #9aa1b8">for</span>
+      <button type="button" style="height: 36px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer"><img src="./asset-bf39f0c7.png" alt="" style="width: 18px; height: 18px">Default · Bedrock 1.26.40<svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+      <div style="flex: 1"></div>
+      <button type="button" aria-label="Open folder" title="Open folder" style="width: 36px; height: 36px; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></button>
+      <button type="button" aria-label="Refresh" title="Refresh" style="width: 36px; height: 36px; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg></button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="font-size: 14px; font-weight: 600; color: #eaecf6; font-variant-numeric: tabular-nums">{{countLabel}}</span>
+        <span style="margin-left: auto; color: #9aa1b8; font-size: 12px">Drag a .mcpack onto the launcher to import</span>
+      </div>
+
+      <sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 16px; border: 1px dashed rgba(255,255,255,.1); background: #0c0d18; text-align: center">
+          <span style="width: 48px; height: 48px; border-radius: 12px; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v4H4zM5 9v10h14V9M10 13h4"></path></svg></span>
+          <strong style="font-size: 15px; font-weight: 600">{{emptyTitle}}</strong>
+          <span style="color: #9aa1b8; font-size: 12px; max-width: 360px">Import a .mcpack by dragging it onto the launcher, or install one from CurseForge or Modrinth in Addons</span>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{hasCards}}" hint-placeholder-val="{{true}}">
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{cards}}" as="c" hint-placeholder-count="6">
+            <article style="border-radius: 16px; background: #121526; border: 1px solid {{c.ring}}; overflow: hidden; display: flex; flex-direction: column">
+              <div style="height: 96px; flex: none; background: #1a1d33; display: flex; align-items: center; justify-content: center; color: #c3c8da"><svg width="28" height="28" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.d}}"></path></svg></div>
+              <div style="flex: 1; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 4px">
+                <strong title="{{c.name}}" style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.name}}</strong>
+                <span style="font-size: 12px; color: {{c.subFg}}; font-variant-numeric: tabular-nums">{{c.sub}}</span>
+                <div style="margin-top: auto; padding-top: 12px; display: flex; justify-content: flex-end; gap: 8px">
+                  <sc-if value="{{c.idle}}" hint-placeholder-val="{{true}}">
+                    <button type="button" aria-label="More actions" title="More actions" style="width: 32px; height: 32px; border-radius: 10px; border: 0; background: #0c0d18; color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"></circle><circle cx="12" cy="12" r="1.75"></circle><circle cx="19" cy="12" r="1.75"></circle></svg></button>
+                  </sc-if>
+                  <sc-if value="{{c.ask}}" hint-placeholder-val="{{false}}">
+                    <button type="button" sc-camel-on-click="{{c.done}}" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 0; background: #f04747; color: #fff; font: 600 12px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Delete</button>
+                    <button type="button" aria-label="Cancel" title="Cancel" sc-camel-on-click="{{c.done}}" style="width: 32px; height: 32px; border-radius: 10px; border: 0; background: #0c0d18; color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+                  </sc-if>
+                </div>
+              </div>
+            </article>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{more}}" hint-placeholder-val="{{false}}">
+        <div style="display: flex; justify-content: center"><button type="button" style="height: 36px; padding: 0 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: transparent; color: #c3c8da; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{moreLabel}}</button></div>
+      </sc-if>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { kind: 'resource', confirm: 'Pixel Fauna 32x' }; }
+  renderVals() {
+    const s = this.state, A = '#7289da';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const PAL = 'M12 3a9 9 0 1 0 0 18 2 2 0 0 0 1.5-3.3 1.8 1.8 0 0 1 1.3-3.2H17a4 4 0 0 0 4-4A8.5 8.5 0 0 0 12 3z';
+    const BEH = 'M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14';
+    const SKN = 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0';
+    const KINDS = [
+      ['resource', 'Resource', 'resource packs', PAL],
+      ['behavior', 'Behavior', 'behavior packs', BEH],
+      ['skin', 'Skin', 'skin packs', SKN],
+      ['resource-dev', 'Resource (Dev)', 'dev resource packs', PAL],
+      ['behavior-dev', 'Behavior (Dev)', 'dev behavior packs', BEH],
+      ['skin-dev', 'Skin (Dev)', 'dev skin packs', SKN]
+    ];
+    const DATA = {
+      resource: [['Glacier HUD Pro', '4.2 MB · 2h ago'], ['Frostbite Textures 64x', '188 MB · 1d ago'], ['Soft Sky Clouds', '2.8 MB · 3d ago'], ['Nether Glow Lite', '11 MB · 5d ago'], ['Pixel Fauna 32x', '64 MB · 6d ago'], ['Blue Ice Menus', '950 KB · 9d ago'], ['Crisp Font Pack', '1.1 MB · 2w ago']],
+      behavior: [['Better Mobs Lite', '84 KB · 4h ago'], ['Chest Sorter', '212 KB · 2d ago'], ['Smarter Villagers', '1.4 MB · 3w ago']],
+      skin: [['Frost Knight', '3.1 MB · 5h ago'], ['Pixel Miner', '880 KB · 4d ago'], ['Dawn Ranger', '1.2 MB · 2w ago'], ['Stormcaller', '2.4 MB · 1mo ago']],
+      'resource-dev': [['Glacier HUD (WIP)', '3.6 MB · 12m ago']],
+      'behavior-dev': [],
+      'skin-dev': []
+    };
+    const list = DATA[s.kind] || [];
+    const meta = KINDS.find(k => k[0] === s.kind);
+    const n = list.length;
+    const cards = list.slice(0, 6).map(([name, sub]) => {
+      const ask = s.confirm === name;
+      return {
+        name, d: meta[3], sub: ask ? 'Delete this pack from disk?' : sub,
+        subFg: ask ? '#f04747' : '#9aa1b8', ring: ask ? 'rgba(240,71,71,.45)' : 'rgba(255,255,255,.06)',
+        ask: ask, idle: !ask,
+        done: () => this.setState({ confirm: ask ? '' : name })
+      };
+    });
+    const noun = n === 1 ? meta[2].replace(/s$/, '') : meta[2];
+    return {
+      accent: A,
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html', true),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      kinds: KINDS.map(([key, label, , d]) => ({
+        label, d, n: (DATA[key] || []).length, w: key === s.kind ? 600 : 500,
+        bg: key === s.kind ? 'rgba(114,137,218,.16)' : 'transparent', fg: key === s.kind ? '#eaecf6' : '#c3c8da',
+        pick: () => this.setState({ kind: key, confirm: '' })
+      })),
+      countLabel: `${n} ${noun}`,
+      empty: n === 0,
+      emptyTitle: `No ${meta[1].toLowerCase()} packs yet`,
+      hasCards: n > 0,
+      cards,
+      more: n > 6,
+      moreLabel: `Show more (${n - 6} left)`
+    };
+  }
+}
+</script>
+
+
+</body></html>

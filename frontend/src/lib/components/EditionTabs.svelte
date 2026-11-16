@@ -42,7 +42,7 @@
     { view: 'launchers', icon: 'fa-solid fa-rocket', label: 'Launchers' },
     { view: 'mods', icon: 'fa-solid fa-puzzle-piece', label: 'Mods' },
     { view: 'versions', icon: 'fa-solid fa-box-archive', label: 'Versions' },
-    { view: 'tweaks', icon: 'fa-solid fa-wand-magic-sparkles', label: 'Tweaks' },
+    { view: 'tweaks', icon: 'fa-solid fa-sliders', label: 'Tweaks' },
     { view: 'profile', icon: 'fa-solid fa-user', label: 'Profile' },
     { view: 'photos', icon: 'fa-solid fa-images', label: 'Photos' },
     { view: 'credits', icon: 'fa-solid fa-heart', label: 'Credits' },

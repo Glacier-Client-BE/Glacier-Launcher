@@ -36,7 +36,12 @@ impl InstanceService {
         std::fs::create_dir_all(Self::shared_libraries_dir_of(&root_dir))
             .map_err(io_err(&root_dir))?;
 
-        let instances = load_index(&index_path)?;
+        let mut instances = load_index(&index_path)?;
+        if migrate_legacy_loader_ids(&mut instances) {
+            // Best-effort: a failed write just means the same in-memory
+            // migration runs again next start.
+            let _ = save_index(&index_path, &instances);
+        }
 
         let svc = Self {
             root_dir,
@@ -205,6 +210,21 @@ impl InstanceService {
         save_index(&self.index_path, &list)
     }
 
+    /// Adds a finished play session to an instance: accumulates
+    /// `playtime_seconds` and stamps `last_played_at`. Unknown ids are a
+    /// no-op (the instance may have been deleted while the game was running).
+    pub fn record_session(&self, id: &str, seconds: u64) -> Result<()> {
+        let mut list = self.instances.lock().expect("instance list poisoned");
+        let Some(inst) = list.iter_mut().find(|x| x.id.eq_ignore_ascii_case(id)) else {
+            return Ok(());
+        };
+        inst.playtime_seconds = inst
+            .playtime_seconds
+            .saturating_add(i64::try_from(seconds).unwrap_or(i64::MAX));
+        inst.last_played_at = Some(now_iso());
+        save_index(&self.index_path, &list)
+    }
+
     /// Duplicate an existing instance's metadata and copy its directory tree.
     pub fn duplicate(&self, id: &str) -> Result<JavaInstance> {
         let source = self
@@ -217,6 +237,23 @@ impl InstanceService {
         if let Some(stored) = list.iter_mut().find(|x| x.id == copy.id) {
             stored.max_ram_mb = source.max_ram_mb;
             stored.min_ram_mb = source.min_ram_mb;
+            // A clone must launch exactly like its source: carry the loader,
+            // JVM args, per-instance overrides and organisation too (these
+            // used to be dropped, leaving a "Fabric" clone that launched
+            // vanilla with default settings).
+            stored.extra_jvm_args = source.extra_jvm_args.clone();
+            stored.jvm_args_preset = source.jvm_args_preset.clone();
+            stored.group = source.group.clone();
+            stored.accent_color = source.accent_color.clone();
+            stored.loader = source.loader;
+            stored.loader_version = source.loader_version.clone();
+            stored.loader_profile_id = source.loader_profile_id.clone();
+            stored.settings = source.settings.clone();
+            stored.description = source.description.clone();
+            stored.preferred_account_id = source.preferred_account_id.clone();
+            let icon = Path::new(&stored.directory).join("icon.png");
+            stored.icon = (source.icon.is_some() && icon.is_file())
+                .then(|| icon.to_string_lossy().into_owned());
         }
         save_index(&self.index_path, &list)?;
         Ok(list
@@ -247,6 +284,62 @@ impl InstanceService {
             return Ok(());
         };
         inst.accent_color = color.filter(|c| !c.trim().is_empty());
+        inst.updated_at = now_iso();
+        save_index(&self.index_path, &list)
+    }
+
+    /// Copies `source` into the instance folder as `icon.png` and records its
+    /// path. The file is sniffed (PNG/JPEG/GIF/WebP) and size-capped so a wrong
+    /// pick can't poison the instance; the copy goes through a temp file + rename.
+    pub fn set_instance_icon(&self, id: &str, source: &Path) -> Result<String> {
+        const MAX_BYTES: u64 = 8 * 1024 * 1024;
+        let meta = std::fs::metadata(source).map_err(io_err(source))?;
+        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_BYTES {
+            return Err(JavaError::Other(
+                "Icon must be an image file smaller than 8 MB.".to_string(),
+            ));
+        }
+        let bytes = std::fs::read(source).map_err(io_err(source))?;
+        let ok = bytes.starts_with(&[0x89, b'P', b'N', b'G'])
+            || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+            || bytes.starts_with(b"GIF8")
+            || (bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP");
+        if !ok {
+            return Err(JavaError::Other(
+                "That file is not a PNG, JPEG, GIF or WebP image.".to_string(),
+            ));
+        }
+        let mut list = self.instances.lock().expect("instance list poisoned");
+        let Some(inst) = list.iter_mut().find(|x| x.id.eq_ignore_ascii_case(id)) else {
+            return Err(JavaError::Other("Instance not found.".to_string()));
+        };
+        let dest = Path::new(&inst.directory).join("icon.png");
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+        }
+        let tmp = dest.with_extension("png.tmp");
+        let res = std::fs::write(&tmp, &bytes)
+            .and_then(|()| std::fs::rename(&tmp, &dest))
+            .map_err(io_err(&dest));
+        if let Err(e) = res {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        let path = dest.to_string_lossy().into_owned();
+        inst.icon = Some(path.clone());
+        inst.updated_at = now_iso();
+        save_index(&self.index_path, &list)?;
+        Ok(path)
+    }
+
+    /// Removes the custom icon (file + field). Missing file is not an error.
+    pub fn clear_instance_icon(&self, id: &str) -> Result<()> {
+        let mut list = self.instances.lock().expect("instance list poisoned");
+        let Some(inst) = list.iter_mut().find(|x| x.id.eq_ignore_ascii_case(id)) else {
+            return Ok(());
+        };
+        let _ = std::fs::remove_file(Path::new(&inst.directory).join("icon.png"));
+        inst.icon = None;
         inst.updated_at = now_iso();
         save_index(&self.index_path, &list)
     }
@@ -392,6 +485,63 @@ impl InstanceService {
     }
 }
 
+/// Splits a loader *profile id* into `(loader, loader version, Minecraft
+/// version)`: `fabric-loader-0.16.9-1.21.4`, `quilt-loader-0.26.0-1.20.4`,
+/// `1.20.1-forge-47.2.0`, `1.20.4-neoforge-20.4.190`. Returns `None` for a
+/// plain Minecraft version (or anything unrecognised).
+pub fn split_loader_profile_id(id: &str) -> Option<(crate::models::ModLoaderKind, String, String)> {
+    use crate::models::ModLoaderKind;
+    for (prefix, kind) in [
+        ("fabric-loader-", ModLoaderKind::Fabric),
+        ("quilt-loader-", ModLoaderKind::Quilt),
+    ] {
+        if let Some(rest) = id.strip_prefix(prefix) {
+            let (loader_version, mc) = rest.split_once('-')?;
+            if loader_version.is_empty() || mc.is_empty() {
+                return None;
+            }
+            return Some((kind, loader_version.to_string(), mc.to_string()));
+        }
+    }
+    for (infix, kind) in [
+        ("-neoforge-", ModLoaderKind::NeoForge),
+        ("-forge-", ModLoaderKind::Forge),
+    ] {
+        if let Some((mc, loader_version)) = id.split_once(infix) {
+            if mc.is_empty() || loader_version.is_empty() {
+                return None;
+            }
+            return Some((kind, loader_version.to_string(), mc.to_string()));
+        }
+    }
+    None
+}
+
+/// Older builds stored a loader's profile id straight in `version_id` with
+/// no `loader` recorded. Everything written since treats `version_id` as the
+/// vanilla base version and keeps the loader in its own fields, so those
+/// instances showed up as "vanilla fabric-loader-0.19.3-1.21.11" and broke
+/// loader installs (which read `version_id` as the Minecraft version).
+/// Rewrites them into the current shape; returns whether anything changed.
+fn migrate_legacy_loader_ids(list: &mut [JavaInstance]) -> bool {
+    use crate::models::ModLoaderKind;
+    let mut changed = false;
+    for inst in list.iter_mut() {
+        let has_loader = !matches!(inst.loader, None | Some(ModLoaderKind::Vanilla));
+        if has_loader {
+            continue;
+        }
+        let Some((kind, loader_version, mc)) = split_loader_profile_id(&inst.version_id) else {
+            continue;
+        };
+        inst.loader_profile_id = Some(std::mem::replace(&mut inst.version_id, mc));
+        inst.loader = Some(kind);
+        inst.loader_version = Some(loader_version);
+        changed = true;
+    }
+    changed
+}
+
 fn ensure_layout(instance: &JavaInstance) -> Result<()> {
     let dir = Path::new(&instance.directory);
     for sub in [
@@ -500,4 +650,59 @@ fn format_unix_secs(secs: u64) -> String {
     let y = if m_ <= 2 { y + 1 } else { y };
 
     format!("{y:04}-{m_:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+}
+
+#[cfg(test)]
+mod loader_id_tests {
+    use super::*;
+    use crate::models::ModLoaderKind;
+
+    #[test]
+    fn splits_known_loader_profile_ids() {
+        assert_eq!(
+            split_loader_profile_id("fabric-loader-0.19.3-1.21.11"),
+            Some((ModLoaderKind::Fabric, "0.19.3".into(), "1.21.11".into()))
+        );
+        assert_eq!(
+            split_loader_profile_id("quilt-loader-0.26.0-1.20.4"),
+            Some((ModLoaderKind::Quilt, "0.26.0".into(), "1.20.4".into()))
+        );
+        assert_eq!(
+            split_loader_profile_id("1.20.1-forge-47.2.0"),
+            Some((ModLoaderKind::Forge, "47.2.0".into(), "1.20.1".into()))
+        );
+        assert_eq!(
+            split_loader_profile_id("1.20.4-neoforge-20.4.190"),
+            Some((ModLoaderKind::NeoForge, "20.4.190".into(), "1.20.4".into()))
+        );
+        assert_eq!(split_loader_profile_id("1.21.4"), None);
+        assert_eq!(split_loader_profile_id(""), None);
+        assert_eq!(split_loader_profile_id("fabric-loader-"), None);
+    }
+
+    #[test]
+    fn migrates_legacy_instances_once() {
+        let mut list = vec![
+            JavaInstance {
+                id: "a".into(),
+                version_id: "fabric-loader-0.19.3-1.21.11".into(),
+                ..Default::default()
+            },
+            JavaInstance {
+                id: "b".into(),
+                version_id: "1.21.4".into(),
+                ..Default::default()
+            },
+        ];
+        assert!(migrate_legacy_loader_ids(&mut list));
+        assert_eq!(list[0].version_id, "1.21.11");
+        assert_eq!(list[0].loader, Some(ModLoaderKind::Fabric));
+        assert_eq!(list[0].loader_version.as_deref(), Some("0.19.3"));
+        assert_eq!(
+            list[0].loader_profile_id.as_deref(),
+            Some("fabric-loader-0.19.3-1.21.11")
+        );
+        assert_eq!(list[1].version_id, "1.21.4");
+        assert!(!migrate_legacy_loader_ids(&mut list));
+    }
 }

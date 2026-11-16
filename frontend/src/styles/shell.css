@@ -1,0 +1,314 @@
+/* Shell-level styles loaded after app.css: shared tokens, the panel tab
+   sidebar, the top-bar bell, right-opening tooltips.
+
+   Motion: background-color / color / border-color / transform / opacity only. */
+
+:root {
+    --rail-w: 56px;
+    --rail-open-w: 208px;
+    --line: var(--line-strong);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --text-muted: #6f7690;
+    --fs-xs: 10px;
+    --fs-sm: 11px;
+    --fs-md: 12px;
+    --fs-lg: 13px;
+    --fs-xl: 15px;
+}
+
+/* ------------------------------------------------- panel tab sidebar
+
+   Every panel that has sections (Settings, Mods, Packs, Utilities, the
+   client library, add-on browser...) shows them in the same place: a slim
+   icon rail on the panel's left edge, the layout people already know from
+   Discord, Lunar and NoRisk. The rail holds exactly the tabs that panel
+   has. Resting, it is icons only (the active one tinted); pointing at it or
+   reaching it with the keyboard opens it over the content to show each
+   tab's name and count, so sections that share an icon (game versions,
+   pack categories) are still told apart by name.
+
+   Opening is a width swap, not an animated resize: nothing is laid out
+   frame by frame, and the content underneath never moves. */
+
+/* One left column for every panel: the back button sits at its top, level
+   with the panel title, and a panel's tab rail continues straight below it.
+   The column is drawn once by the panel itself, so panels without tabs get
+   the same back button in the same place. */
+.panel-overlay {
+    padding-left: var(--rail-w);
+    box-sizing: border-box;
+}
+
+.panel-overlay::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--rail-w);
+    z-index: -1;
+    background: color-mix(in srgb, var(--bg) 88%, #000);
+    border-right: 1px solid var(--line);
+    pointer-events: none;
+}
+
+.panel-header .panel-back-btn {
+    position: absolute;
+    z-index: 7;
+    top: 6px;
+    left: calc(-1 * var(--rail-w) + (var(--rail-w) - 40px) / 2);
+    order: 0;
+    margin: 0;
+    width: 40px;
+    height: 40px;
+}
+
+:root[data-panel-side="left"] .panel-header .panel-back-btn {
+    order: 0;
+    margin: 0;
+}
+
+.panel-header.has-back {
+    gap: 0;
+}
+
+/* The tab rail is the column's lower half: it takes the panel's padding
+   back and starts under the header. */
+.settings-layout {
+    position: relative;
+    margin-left: calc(-1 * var(--rail-w));
+    padding-left: var(--rail-w);
+}
+
+.settings-nav-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 6;
+    flex: none;
+    width: var(--rail-w);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 8px;
+    background: transparent;
+    border-right: 1px solid transparent;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    transition: width 0s linear 0s;
+}
+
+.settings-nav-rail::-webkit-scrollbar {
+    display: none;
+}
+
+/* A short delay on the way in only, so sweeping the pointer across the rail
+   towards the content doesn't flash it open. */
+.settings-nav-rail:hover,
+.settings-nav-rail:has(:focus-visible) {
+    width: var(--rail-open-w);
+    background: color-mix(in srgb, var(--bg) 88%, #000);
+    border-right-color: var(--line-strong);
+    box-shadow: 14px 0 28px rgba(0, 0, 0, 0.35);
+    transition-delay: 0.18s;
+}
+
+.settings-nav-btn {
+    position: relative;
+    flex: 0 0 40px;
+    min-height: 40px;
+    height: 40px;
+    padding: 0;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 0;
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text-dim);
+    /* The label stays in the DOM (it is the button's accessible name) but
+       takes no room while the rail is closed; the icon sets its own size. */
+    font-size: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: background-color var(--t), color var(--t), border-color var(--t), font-size 0s linear 0s;
+}
+
+.settings-nav-btn i,
+.settings-nav-btn img {
+    flex: 0 0 38px;
+    width: 38px;
+    margin: 0;
+    font-size: 16px;
+    text-align: center;
+}
+
+.settings-nav-btn img {
+    height: 16px;
+    object-fit: contain;
+}
+
+.settings-nav-btn > span {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    min-width: 0;
+}
+
+.settings-nav-btn:hover {
+    background: var(--bg-item-hover);
+    color: var(--text);
+}
+
+.settings-nav-btn.active {
+    background: var(--accent-bg);
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--accent);
+}
+
+.settings-nav-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.settings-nav-btn-count {
+    display: none;
+    margin-left: auto;
+    font-size: 10px;
+}
+
+/* Open: names and counts appear (after the same delay as the width, so no
+   half-revealed text), icons stay exactly where they were. */
+.settings-nav-rail:hover .settings-nav-btn,
+.settings-nav-rail:has(:focus-visible) .settings-nav-btn {
+    padding-right: 10px;
+    font-size: 12px;
+    transition-delay: 0s, 0s, 0s, 0.18s;
+}
+
+.settings-nav-rail:hover .settings-nav-btn-count,
+.settings-nav-rail:has(:focus-visible) .settings-nav-btn-count {
+    display: inline-block;
+}
+
+/* ------------------------------------------------- top-bar bell */
+
+.topbar-bell {
+    position: relative;
+}
+
+.topbar-bell.active {
+    background: var(--accent-bg);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--accent);
+}
+
+.topbar-bell-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: var(--r-pill);
+    background: var(--red);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* ------------------------------------------------- misc */
+
+/* Tooltips that open to the right, for controls on a left edge. */
+[data-tooltip-pos="right"]::after {
+    top: 50%;
+    left: calc(100% + 10px);
+    transform: translate(-4px, -50%);
+}
+
+[data-tooltip-pos="right"]:hover::after,
+[data-tooltip-pos="right"]:focus-visible::after {
+    transform: translate(0, -50%);
+}
+
+/* The news ticker is decoration: it stops while a panel is open instead of
+   repainting underneath it. */
+.main-content.panel-open ~ .news-strip .news-track {
+    animation-play-state: paused;
+}
+
+/* Launch: a wider primary button with a second line saying what starts. */
+.btn-row .launch-btn.btn-wide {
+    width: auto;
+    min-width: 168px;
+    max-width: 260px;
+    height: 52px;
+    padding: 0 22px;
+}
+
+.launch-btn .launch-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    line-height: 1.15;
+}
+
+.launch-btn .launch-text small {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 600;
+    opacity: 0.8;
+}
+
+/* With a panel open the whole home surface recedes, footer included, so
+   the footer's account chip doesn't peek out beside the panel. */
+.window:has(.panel-overlay) .footer,
+.window:has(.panel-overlay) .news-strip {
+    opacity: 0.25;
+    pointer-events: none;
+}
+
+
+/* Modrinth Browse sits under a standard panel header now, so it fills the
+   space below it instead of claiming 100% of the panel (which pushed its
+   bottom edge, and the end of the list, out of view). */
+.modrinth-v2 {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    padding: var(--panel-band) var(--panel-gutter) var(--panel-gutter);
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.modrinth-v2-sidebar {
+    overflow-x: hidden;
+    overflow-y: auto;
+    min-width: 0;
+}
+
+.modrinth-v2-sidebar input,
+.modrinth-v2-sidebar select {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.modrinth-v2-main {
+    min-height: 0;
+}
+
+.modrinth-v2-viewport {
+    min-height: 0;
+}

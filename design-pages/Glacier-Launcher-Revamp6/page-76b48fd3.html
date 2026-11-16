@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Notifications</title>
+<script src="./asset-1d3c1e47.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-0a13f429.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}
+.btn{height:36px;padding:0 16px;border-radius:10px;border:0;display:inline-flex;align-items:center;gap:8px;font:600 13px 'Plus Jakarta Sans','Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}
+.btn-ghost{background:transparent;color:#c3c8da}
+.btn-sm{height:32px;padding:0 8px;font:500 12px 'Plus Jakarta Sans','Segoe UI',sans-serif;border:0;border-radius:8px;background:transparent;color:#8ea0e0;display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+.icon-btn{width:32px;height:32px;border-radius:10px;border:0;background:transparent;color:#9aa1b8;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.tabular{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <img src="./asset-d12921ce.jpeg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(10px) saturate(1.15); opacity: .5">
+  <div style="position: absolute; inset: 0; display: flex">
+    <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+      <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-8d68c188.png" alt="" style="width: 28px; height: 28px"></a>
+      <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+        <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+      </sc-for>
+    </nav>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+        <img src="./asset-8d68c188.png" alt="" style="width: 28px; height: 28px">
+        <span style="font-size: 14px; font-weight: 600">Glacier Launcher</span>
+        <div style="flex: 1"></div>
+        <button type="button" aria-label="Notifications" aria-expanded="true" style="position: relative; width: 36px; height: 36px; border-radius: 10px; border: 0; background: #1a1d33; color: #eaecf6; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 16V11a6 6 0 0 0-12 0v5l-2 2h16zM10 21h4"></path></svg><span style="position: absolute; top: 8px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: #f04747"></span></button>
+        <button type="button" aria-label="Settings" class="icon-btn" style="width: 36px; height: 36px; color: #c3c8da"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg></button>
+      </header>
+    </div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(5,6,12,.6)"></div>
+
+  <div role="dialog" aria-label="Notifications" style="position: absolute; top: 68px; right: 12px; width: 380px; max-height: 560px; box-sizing: border-box; display: flex; flex-direction: column; background: #121526; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.5); overflow: hidden">
+    <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 16px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <h2 style="margin: 0; flex: 1; font-size: 14px; font-weight: 600">Notifications</h2>
+      <button type="button" class="btn-sm">Clear all</button>
+      <button type="button" aria-label="Close notifications" class="icon-btn"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 4px 8px 12px">
+      <section style="display: flex; flex-direction: column">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 4px; font-size: 12px; font-weight: 500; color: #9aa1b8">
+          <span>Downloading 2</span>
+          <button type="button" class="btn-sm">View all</button>
+        </div>
+        <sc-for list="{{downloads}}" as="d" hint-placeholder-count="2">
+          <div style="display: flex; align-items: flex-start; gap: 12px; padding: 8px; border-radius: 10px">
+            <span style="width: 32px; height: 32px; border-radius: 8px; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"></path></svg></span>
+            <div style="flex: 1; min-width: 0">
+              <div style="display: flex; align-items: baseline; gap: 8px">
+                <span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.label}}</span>
+                <span class="tabular" style="font-size: 11px; color: #9aa1b8; flex: none">{{d.status}}</span>
+              </div>
+              <sc-if value="{{d.bar}}" hint-placeholder-val="{{false}}"><div style="height: 4px; margin-top: 8px; border-radius: 2px; background: #1a1d33; overflow: hidden"><span style="display: block; height: 100%; width: {{d.w}}; border-radius: 2px; background: #7289da"></span></div></sc-if>
+            </div>
+          </div>
+        </sc-for>
+      </section>
+
+      <div role="tablist" aria-label="Filter notifications" style="display: flex; gap: 4px; padding: 12px 8px 4px">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+          <button type="button" role="tab" aria-selected="{{t.on}}" style="height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; background: {{t.bg}}; color: {{t.fg}}; font: 500 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer">{{t.label}}<span class="tabular" style="opacity: .7">{{t.n}}</span></button>
+        </sc-for>
+      </div>
+
+      <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+        <section style="display: flex; flex-direction: column">
+          <div style="padding: 12px 8px 4px; font-size: 12px; font-weight: 500; color: #9aa1b8">{{g.label}}</div>
+          <sc-for list="{{g.items}}" as="n" hint-placeholder-count="3">
+            <div style="position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 8px; border-radius: 10px">
+              <sc-if value="{{n.unread}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 0; top: 18px; width: 4px; height: 4px; border-radius: 50%; background: #7289da"></span></sc-if>
+              <span style="width: 32px; height: 32px; border-radius: 8px; background: #1a1d33; color: {{n.c}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{n.d}}"></path></svg></span>
+              <div style="flex: 1; min-width: 0">
+                <div style="font-size: 13px; font-weight: 500; line-height: 1.35">{{n.title}}</div>
+                <sc-if value="{{n.hasMsg}}" hint-placeholder-val="{{false}}"><div style="margin-top: 4px; font-size: 12px; line-height: 1.5; color: #9aa1b8">{{n.msg}}</div></sc-if>
+                <div class="tabular" style="margin-top: 4px; font-size: 11px; color: #9aa1b8">{{n.time}}</div>
+              </div>
+              <button type="button" aria-label="More actions" class="icon-btn" style="width: 28px; height: 28px"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+            </div>
+          </sc-for>
+        </section>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const OK = '#43b581', WARN = '#faa61a', ERR = '#f04747', CHECK = 'M5 12.5l4.5 4.5L19 7.5', INFO = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01', ALERT = 'M12 3l10 18H2zM12 10v4M12 17.5v.5', X = 'M6 6l12 12M18 6L6 18';
+    const note = (d, c, title, msg, time, unread) => ({ d, c, title, msg, hasMsg: !!msg, time, unread: !!unread });
+    const tab = (label, n, on) => ({ label, n, on: !!on, bg: on ? 'rgba(114,137,218,.14)' : 'transparent', fg: on ? '#b3c0ef' : '#9aa1b8' });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html', true),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      downloads: [
+        { label: 'Bedrock 1.21.120 for Windows', status: '64%', bar: true, w: '64%' },
+        { label: 'Sodium 0.6.13 for Fabric 1.21.4', status: 'Queued', bar: false, w: '0%' }
+      ],
+      tabs: [tab('All', 3, true), tab('Downloads', 1), tab('Updates', 1)],
+      groups: [
+        { label: 'Today', items: [
+          note(CHECK, OK, 'Latite Client updated to 1.3.0', '', '12 min ago', true),
+          note(ALERT, WARN, 'Java 21 is not installed', 'Minecraft 1.21.4 needs Java 21. Glacier downloads it on launch.', '2 h ago', false)
+        ] },
+        { label: 'Yesterday', items: [
+          note('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6', ERR, 'Backup failed for Survival Cabin', 'Drive C: is full. Free up space and try again.', '1 d ago', false)
+        ] }
+      ]
+    };
+  }
+}
+</script>
+
+
+</body></html>

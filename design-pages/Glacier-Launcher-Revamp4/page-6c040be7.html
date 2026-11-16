@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Horizon Launch options</title>
+<script src="./asset-ee5f87b8.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-c42a62a7.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+strong,b{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 13px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 14px"><img src="./asset-e40517e1.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 14px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <strong style="font-size: 15px">Launch options</strong>
+      <span style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 4px; border-radius: 10px; background: #1a1d33; color: #c3c8da; font-size: 12px; font-weight: 500"><img src="./asset-e6a1ed00.svgxml" alt="" style="width: 18px; height: 18px">Horizon</span>
+      <div style="flex: 1"></div>
+      <button aria-label="Copy console" title="Copy console" style="width: 36px; height: 36px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></button>
+      <button aria-label="Refresh" title="Refresh" style="width: 36px; height: 36px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg></button>
+    </header>
+    <div role="tablist" aria-label="Horizon sections" style="display: flex; gap: 4px; padding: 12px 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+        <button role="tab" aria-selected="{{t.on}}" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 0; background: {{t.bg}}; color: {{t.fg}}; font: 500 13px 'Plus Jakarta Sans'; cursor: pointer">{{t.label}}</button>
+      </sc-for>
+    </div>
+
+    <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; padding: 20px 24px; overflow: hidden">
+      <section aria-label="Launch options" style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+        <div style="padding: 16px 20px 8px; font-size: 12px; font-weight: 500; color: #9aa1b8">Launch options</div>
+        <sc-for list="{{fields}}" as="f" hint-placeholder-count="3">
+          <div style="display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: center; padding: 12px 20px; border-top: 1px solid rgba(255,255,255,.06)">
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <strong style="font-size: 14px">{{f.label}}</strong>
+              <span style="font-size: 12px; line-height: 1.5; color: #9aa1b8">{{f.hint}}</span>
+            </div>
+            <input aria-label="{{f.label}}" value="{{f.value}}" placeholder="{{f.placeholder}}" style="width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 13px 'JetBrains Mono', Consolas, monospace; outline: none">
+          </div>
+        </sc-for>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid rgba(255,255,255,.06); font-size: 12px; color: #9aa1b8">{{note}}</div>
+      </section>
+
+      <section aria-label="Console" style="flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px">
+          <span style="font-size: 12px; font-weight: 500; color: #9aa1b8">Console</span>
+          <span style="margin-left: auto; font-size: 12px; color: #9aa1b8">{{consoleMeta}}</span>
+        </div>
+        <pre aria-label="Horizon console output" style="flex: 1; min-height: 0; margin: 0; padding: 12px 20px; overflow: hidden; background: #0c0d18; border-top: 1px solid rgba(255,255,255,.06); color: #c3c8da; font: 12px/1.6 'JetBrains Mono', Consolas, monospace; white-space: pre">{{consoleText}}</pre>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const tab = (label, on) => ({ label, on, bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const lines = [
+      '[Horizon] Launcher 26.3, native build native-2026.11.12',
+      '[Horizon] Java runtime 26.3 at C:\\Users\\User\\Glacier\\runtime',
+      '[Horizon] Loading content mods from horizon-mods/ (2 on)',
+      '[Horizon] Native mods up to date',
+      '[Horizon] Wrapper: nice -n 5',
+      '[Horizon] Environment: MESA_DEBUG=1',
+      '[Horizon] Window created, 1920x1080, vsync on',
+      '[Horizon] Shader pack: none selected'
+    ];
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html', true),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      tabs: [tab('Versions', false), tab('Instances', false), tab('Launch options', true)],
+      fields: [
+        { label: 'Pre-launch command', hint: 'Runs first. Horizon starts only if it succeeds.', value: '', placeholder: 'e.g. echo starting' },
+        { label: 'Wrapper', hint: 'Runs the game through another program, such as nice -n 5.', value: 'nice -n 5', placeholder: 'e.g. nice -n 5' },
+        { label: 'Environment variables', hint: 'One NAME=value per line.', value: 'MESA_DEBUG=1', placeholder: 'MESA_DEBUG=1' }
+      ],
+      note: 'Changes save when you leave a field. Close Horizon to change its launch options.',
+      consoleMeta: 'Live, Horizon is running',
+      consoleText: lines.join('\n')
+    };
+  }
+}
+</script>
+
+
+</body></html>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHeader from './components/PanelHeader.svelte'
   import { t } from './i18nStore.svelte'
 /**
  * `bedrockpacks` panel — literal port of Home.razor:3929-4021 plus its
@@ -18,9 +19,10 @@
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { untrack } from 'svelte'
 import SubTabs from './components/SubTabs.svelte'
-import IconBtn from './components/IconBtn.svelte'
+import Cover from './components/Cover.svelte'
 import type { BedrockInstance } from './settings'
-  import ListSkeleton from './components/ListSkeleton.svelte'
+import { swr, peek, invalidate } from './ui/swr'
+import { deferDelete } from './ui/undo'
 
 /** Port of Models/BedrockPack.cs (Rust: gl-bedrock model.rs:52). */
 type BedrockPack = {
@@ -61,36 +63,58 @@ let isLoadingBedrockPacks = $state(false)
 // svelte-ignore state_referenced_locally -- mirrors OpenBedrockPacks(kind) seeding the field once
 let bedrockPacksKind = $state<BedrockPacksKind>(initialKind)
 let confirmDeletePackPath = $state('')
+let packsError = $state('')
+/** Rows rendered so far; grows by 100 per "Show more" click. */
+let packsLimit = $state(100)
 
 /** Port of `SwitchBedrockPacksKind` (Home.Packs.cs:25). Exported: the original
  *  has no in-panel call site, so the only way to reach it is from outside. */
 export async function switchBedrockPacksKind(kind: BedrockPacksKind) {
   if (bedrockPacksKind === kind) return
   bedrockPacksKind = kind
-  await refreshBedrockPacks()
+  await refreshBedrockPacks(false)
 }
 
 /** Port of `RefreshBedrockPacksAsync` (Home.Packs.cs:33). */
-export async function refreshBedrockPacks() {
-  isLoadingBedrockPacks = true
+export async function refreshBedrockPacks(force: unknown = true) {
+  // Buttons pass a MouseEvent (truthy) = force; cached first paint passes false.
+  const fresh = force !== false
   const kind = bedrockPacksKind
+  const key = packsKey(kind)
+  if (fresh) invalidate(key)
+  const cachedFirst = !fresh && peek<BedrockPack[]>(key) !== undefined
+  if (!cachedFirst) isLoadingBedrockPacks = true
+  packsError = ''
+  packsLimit = 100
   try {
-    bedrockPacks = await invoke<BedrockPack[]>('list_bedrock_packs', {
+    const list = await swr<BedrockPack[]>(
+      key,
       // An empty instanceDir means "the live game install"; the backend
       // resolves the real per-account com.mojang path itself.
-      instanceDir: instance?.directory ?? '',
-      kind,
-    })
+      () => invoke<BedrockPack[]>('list_bedrock_packs', { instanceDir: instance?.directory ?? '', kind }),
+      { ttlMs: 30_000, onUpdate: (f) => { if (key === packsKey(bedrockPacksKind)) applyPacks(f) } },
+    )
+    if (kind === bedrockPacksKind) applyPacks(list)
   } catch (e) {
-    bedrockPacks = []
+    if (kind === bedrockPacksKind) {
+      bedrockPacks = []
+      packsError = String(e)
+    }
     onToast?.(String(e), 'error')
   }
-  isLoadingBedrockPacks = false
+  if (kind === bedrockPacksKind) isLoadingBedrockPacks = false
+}
+
+/** Paths hidden by a pending (undoable) delete; never resurrected by a background refresh. */
+const pendingDeletes = new Set<string>()
+const packsKey = (kind: string) => `bedrock-packs:${instance?.directory ?? ''}:${kind}`
+function applyPacks(list: BedrockPack[]) {
+  bedrockPacks = list.filter((p) => !pendingDeletes.has(p.folder_path))
 }
 
 $effect(() => {
   void instance
-  untrack(() => refreshBedrockPacks())
+  untrack(() => refreshBedrockPacks(false))
 })
 
 /**
@@ -135,15 +159,39 @@ function cancelDeletePack() {
 }
 
 /** Port of `DeleteBedrockPack` (Home.Packs.cs:58). */
-async function deleteBedrockPack(pack: BedrockPack) {
-  try {
-    await invoke('delete_bedrock_pack', { packPath: pack.folder_path })
-    confirmDeletePackPath = ''
-    await refreshBedrockPacks()
-    onToast?.(t('toast.deletedName', { name: pack.name }), 'success')
-  } catch (e) {
-    onToast?.(String(e), 'error')
-  }
+function deleteBedrockPack(pack: BedrockPack) {
+  const path = pack.folder_path
+  const kind = bedrockPacksKind
+  confirmDeletePackPath = ''
+  if (pendingDeletes.has(path)) return
+  const index = Math.max(0, bedrockPacks.findIndex((p) => p.folder_path === path))
+  deferDelete({
+    label: t('toast.deletedName', { name: pack.name }),
+    hide: () => {
+      pendingDeletes.add(path)
+      bedrockPacks = bedrockPacks.filter((p) => p.folder_path !== path)
+    },
+    restore: () => {
+      pendingDeletes.delete(path)
+      if (kind === bedrockPacksKind && !bedrockPacks.some((p) => p.folder_path === path)) {
+        const next = [...bedrockPacks]
+        next.splice(Math.min(index, next.length), 0, pack)
+        bedrockPacks = next
+      }
+    },
+    commit: async () => {
+      try {
+        await invoke('delete_bedrock_pack', { packPath: path })
+      } finally {
+        invalidate(packsKey(kind))
+      }
+      pendingDeletes.delete(path)
+    },
+    onError: () => {
+      pendingDeletes.delete(path)
+      if (kind === bedrockPacksKind) void refreshBedrockPacks(true)
+    },
+  })
 }
 
 /** Port of `FormatSize` (Home.razor.cs:692). */
@@ -179,28 +227,55 @@ function formatRelativeTime(isoTimestamp: string): string {
 function fileToUrl(path: string | null): string {
   return path ? convertFileSrc(path) : ''
 }
+
+/** Stable cover colour: hashes the pack name onto one of 8 hues. */
+function packTint(name: string): string {
+  let hash = 0
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0
+  return `hsl(${(hash % 8) * 45} 55% 55%)`
+}
 </script>
+
+<style>
+  .list-more { display: flex; justify-content: center; padding: 12px 0; }
+  /* Flat surfaces, no shadows, weights capped at 600. */
+  .cv-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: none;
+    overflow: hidden;
+  }
+  .pk-body { padding: 20px 24px; gap: 16px; }
+  .pk-head { display: flex; align-items: center; gap: 12px; }
+  .pk-count { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pk-hint { margin-left: auto; font-size: 12px; color: var(--text-dim); }
+  .pk-body :global(.cv-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .pk-body :global(.cv-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .cv-title { font-weight: 600; }
+  .more-menu { position: relative; }
+  .more-menu > summary { list-style: none; cursor: pointer; }
+  .more-menu > summary::-webkit-details-marker { display: none; }
+  .more-menu-list {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 168px;
+    display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 10px;
+    background: var(--bg-panel); border: 1px solid var(--line-strong);
+  }
+  .more-menu-item {
+    height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    border: 0; border-radius: 8px; background: transparent; color: var(--text);
+    font: 500 13px 'Plus Jakarta Sans'; text-align: left; cursor: pointer;
+  }
+  .more-menu-item:hover { background: var(--bg-item-hover); }
+  .more-menu-item.is-danger { color: var(--red); }
+
+  .cv-sub { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+</style>
 
 <!-- `.panel-overlay` and `.panel-handle` are supplied once by App.svelte
    around whichever panel is active, so this panel must not emit its own
    or the two nest and render a panel inside a panel. -->
-<div class="panel-header has-back">
-  <button
-    type="button"
-    class="panel-back-btn"
-    onclick={onBack}
-    onmousedown={(e) => e.stopPropagation()}
-    data-tooltip={t('tt.back')}
-    aria-label={t('tt.back')}
-  >
-    <i class="fa-solid fa-arrow-left"></i>
-  </button>
-  <div class="panel-title-wrap">
-    <span class="panel-title">{t('nav.packs')}</span>
-    <div class="panel-title-underline"></div>
-  </div>
-  <div class="panel-header-spacer"></div>
-  <div class="panel-header-actions">
+{#snippet headerActions()}
     <button
       class="panel-icon-btn"
       disabled={!packsFolderPath}
@@ -211,7 +286,7 @@ function fileToUrl(path: string | null): string {
         : 'Open folder — unavailable: the packs folder path is resolved by the game install and is only known once packs are listed'}
       aria-label={t('tt.openFolder')}
     >
-      <i class="fa-solid fa-folder-open"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v9H3z"/></svg>
     </button>
     <button
       class="panel-icon-btn {isLoadingBedrockPacks ? 'spinning' : ''}"
@@ -221,10 +296,10 @@ function fileToUrl(path: string | null): string {
       data-tooltip={t('tt.refresh')}
       aria-label={t('tt.refresh')}
     >
-      <i class="fa-solid fa-rotate"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.6M20 4v4.6h-4.6"/></svg>
     </button>
-  </div>
-</div>
+{/snippet}
+<PanelHeader title={t('nav.packs')} onBack={onBack} extraActions={headerActions} />
 
 <SubTabs strip="packs-addons" active="packs" edition="bedrock" {onNavigate} />
 
@@ -247,7 +322,7 @@ function fileToUrl(path: string | null): string {
       onclick={() => switchBedrockPacksKind('resource')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-palette"></i> Resource
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-2 0-3 3 0 4-1a7 7 0 0 0-6-12z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/></svg> Resource
     </button>
     <button
       type="button"
@@ -255,7 +330,7 @@ function fileToUrl(path: string | null): string {
       onclick={() => switchBedrockPacksKind('behavior')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-gears"></i> Behavior
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg> Behavior
     </button>
     <button
       type="button"
@@ -263,7 +338,7 @@ function fileToUrl(path: string | null): string {
       onclick={() => switchBedrockPacksKind('skin')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-shirt"></i> Skin
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3l-5 3 2 4 3-1v12h8V9l3 1 2-4-5-3-2 2h-2z"/></svg> Skin
     </button>
     <button
       type="button"
@@ -271,7 +346,7 @@ function fileToUrl(path: string | null): string {
       onclick={() => switchBedrockPacksKind('resource-dev')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-palette"></i> Resource (Dev)
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3l3 3-9 9-3-3zM8 14a3 3 0 1 0-3 3c1 0 2 1 2 3"/></svg> Resource (Dev)
     </button>
     <button
       type="button"
@@ -279,7 +354,7 @@ function fileToUrl(path: string | null): string {
       onclick={() => switchBedrockPacksKind('behavior-dev')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-gears"></i> Behavior (Dev)
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg> Behavior (Dev)
     </button>
     <button
       type="button"
@@ -287,17 +362,42 @@ function fileToUrl(path: string | null): string {
       onclick={() => switchBedrockPacksKind('skin-dev')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-shirt"></i> Skin (Dev)
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M4 21a6 6 0 0 1 9-5.2M17 14l4 4-4 1z"/></svg> Skin (Dev)
     </button>
   </nav>
 
   <div class="settings-content">
-    <div class="panel-body">
+    <div class="panel-body pk-body">
+      {#if !isLoadingBedrockPacks && !packsError}
+        <div class="pk-head">
+          <span class="pk-count">{bedrockPacks.length} {bedrockPacksKind} pack{bedrockPacks.length === 1 ? '' : 's'}</span>
+          <span class="pk-hint">Drag a .mcpack onto the launcher to import</span>
+        </div>
+      {/if}
       {#if isLoadingBedrockPacks}
-        <ListSkeleton rows={4} />
+        <div class="cv-grid">
+          {#each Array(6) as _, i (i)}
+            <div class="cv-card is-skeleton">
+              <div class="cv"></div>
+              <div class="cv-body">
+                <div class="skeleton-block skeleton-line"></div>
+                <div class="skeleton-block skeleton-line skeleton-line-sm"></div>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else if packsError}
+        <div class="empty-state">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.2L2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17h.01"/></svg>
+          <span>Could not load {bedrockPacksKind} packs</span>
+          <small>{packsError}</small>
+          <button type="button" class="btn-sm" onclick={refreshBedrockPacks} onmousedown={(e) => e.stopPropagation()}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.6M20 4v4.6h-4.6"/></svg> Try again
+          </button>
+        </div>
       {:else if bedrockPacks.length === 0}
         <div class="empty-state">
-          <i class="fa-solid fa-boxes-stacked"></i>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>
           <span>No {bedrockPacksKind} packs yet</span>
           <small
             >Import a .mcpack by dragging it onto the launcher, or install one from
@@ -305,59 +405,62 @@ function fileToUrl(path: string | null): string {
           >
         </div>
       {:else}
-        <div class="version-list grid-view">
-        {#each bedrockPacks as pack (pack.folder_path)}
+        <div class="cv-grid">
+        {#each bedrockPacks.slice(0, packsLimit) as pack (pack.folder_path)}
           {@const packIconUrl = fileToUrl(pack.icon_path)}
-          <div class="version-row">
-            {#if packIconUrl}
-              <img class="version-icon" src={packIconUrl} alt="" loading="lazy" decoding="async" />
-            {:else}
-              <div class="version-icon version-icon-placeholder">
-                <i class="fa-solid fa-boxes-stacked"></i>
-              </div>
-            {/if}
-            <div class="version-meta">
-              <span class="version-name">{pack.name}</span>
-              <span class="version-sub"
-                >{formatSize(pack.size_bytes)} · {formatRelativeTime(pack.modified_at)}</span
-              >
-            </div>
-            <div class="version-actions">
-              <IconBtn
-                ghost
-                icon="fa-solid fa-folder-open"
-                title="Open folder"
-                onClick={() => openBedrockPackFolder(pack)}
-                onMouseDown={(e) => e.stopPropagation()}
-              />
-              {#if confirmDeletePackPath === pack.folder_path}
-                <IconBtn
-                  ghost
-                  icon="fa-solid fa-check"
-                  title="Confirm delete"
-                  onClick={() => deleteBedrockPack(pack)}
-                  onMouseDown={(e) => e.stopPropagation()}
-                />
-                <IconBtn
-                  ghost
-                  icon="fa-solid fa-xmark"
-                  title="Cancel"
-                  onClick={cancelDeletePack}
-                  onMouseDown={(e) => e.stopPropagation()}
-                />
+          {@const tint = packTint(pack.name)}
+          {@const sub = `${formatSize(pack.size_bytes)} · ${formatRelativeTime(pack.modified_at)}`}
+          <article class="cv-card" style="--cv-tint:{tint}">
+            <Cover {tint} mark={packIconUrl} height={96} />
+            <div class="cv-icon" aria-hidden="true">
+              {#if packIconUrl}
+                <img src={packIconUrl} alt="" loading="lazy" decoding="async" />
               {:else}
-                <IconBtn
-                  ghost
-                  icon="fa-solid fa-trash"
-                  title="Delete"
-                  onClick={() => confirmDeletePack(pack.folder_path)}
-                  onMouseDown={(e) => e.stopPropagation()}
-                />
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>
               {/if}
             </div>
-          </div>
+            <div class="cv-body">
+              <div class="cv-title" title={pack.name}>{pack.name}</div>
+              <div class="cv-sub" title={sub}>{sub}</div>
+              <div class="cv-actions">
+              <button
+                type="button"
+                class="lib-more"
+                data-tooltip="Open folder"
+                aria-label="Open folder"
+                onclick={() => openBedrockPackFolder(pack)}
+                onmousedown={(e) => e.stopPropagation()}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v9H3z"/></svg>
+              </button>
+              {#if confirmDeletePackPath === pack.folder_path}
+                <details class="more-menu" open>
+                  <summary class="lib-more" aria-label="More actions" data-tooltip="More actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg></summary>
+                  <div class="more-menu-list">
+                    <button type="button" class="more-menu-item is-danger" onclick={() => deleteBedrockPack(pack)} onmousedown={(e) => e.stopPropagation()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Confirm delete</button>
+                    <button type="button" class="more-menu-item" onclick={cancelDeletePack} onmousedown={(e) => e.stopPropagation()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg> Cancel</button>
+                  </div>
+                </details>
+              {:else}
+                <details class="more-menu">
+                  <summary class="lib-more" aria-label="More actions" data-tooltip="More actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg></summary>
+                  <div class="more-menu-list">
+                    <button type="button" class="more-menu-item is-danger" onclick={() => confirmDeletePack(pack.folder_path)} onmousedown={(e) => e.stopPropagation()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg> Delete</button>
+                  </div>
+                </details>
+              {/if}
+              </div>
+            </div>
+          </article>
         {/each}
         </div>
+        {#if bedrockPacks.length > packsLimit}
+          <div class="list-more">
+            <button type="button" class="btn-sm" onclick={() => (packsLimit += 100)}>
+              Show more ({bedrockPacks.length - packsLimit} left)
+            </button>
+          </div>
+        {/if}
       {/if}
     </div>
   </div>

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Profile</title>
+<script src="./asset-c7f48569.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-2f13c6e7.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+strong{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 13px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-ca7586d3.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 13px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 20px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <strong style="font-size: 15px">Profile</strong>
+      <span style="display: flex; align-items: center; gap: 8px; color: #9aa1b8; font-size: 12px"><span style="width: 6px; height: 6px; border-radius: 999px; background: #43b581"></span>Not in game</span>
+      <div style="flex: 1"></div>
+      <button aria-label="More actions" style="width: 36px; height: 36px; border-radius: 11px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; padding: 24px">
+      <section aria-label="Skin" style="position: relative; border-radius: 16px; overflow: hidden; background: #121526; border: 1px solid rgba(255,255,255,.06); display: flex; flex-direction: column; min-height: 0">
+        <img src="./asset-ebf3d10f.jpeg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5">
+        <div style="position: absolute; inset: 0; background: rgba(5,6,12,.6)"></div>
+        <div style="position: relative; flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0">
+          <svg width="150" height="260" sc-camel-view-box="0 0 150 260" aria-label="Skin preview" role="img" style="display: block">
+            <rect x="48" y="8" width="54" height="54" rx="6" fill="#c3c8da"></rect>
+            <rect x="48" y="8" width="54" height="18" rx="4" fill="#7289da" opacity=".9"></rect>
+            <rect x="54" y="30" width="10" height="10" fill="#0a0b14"></rect>
+            <rect x="86" y="30" width="10" height="10" fill="#0a0b14"></rect>
+            <rect x="48" y="66" width="54" height="78" rx="4" fill="#9aa1b8"></rect>
+            <rect x="20" y="66" width="26" height="78" rx="4" fill="#9aa1b8"></rect>
+            <rect x="104" y="66" width="26" height="78" rx="4" fill="#9aa1b8"></rect>
+            <rect x="48" y="148" width="25" height="104" rx="4" fill="#1a1d33"></rect>
+            <rect x="77" y="148" width="25" height="104" rx="4" fill="#1a1d33"></rect>
+          </svg>
+        </div>
+        <div style="position: relative; padding: 12px; display: flex; justify-content: center">
+          <div role="radiogroup" aria-label="Pose" style="display: grid; grid-template-columns: repeat(3, 84px); gap: 4px; padding: 4px; border-radius: 12px; background: rgba(12,13,24,.8)">
+            <sc-for list="{{poses}}" as="p" hint-placeholder-count="3"><button sc-camel-on-click="{{p.pick}}" aria-pressed="{{p.sel}}" style="height: 32px; border-radius: 9px; border: 0; background: {{p.bg}}; color: {{p.fg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{p.label}}</button></sc-for>
+          </div>
+        </div>
+      </section>
+
+      <div style="display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 16px; min-width: 0; min-height: 0">
+        <section aria-label="Identity" style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 20px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em">FrostWalker</h1>
+            <span style="display: flex; align-items: center; gap: 8px; color: #9aa1b8; font-size: 12px">
+              <svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8"></rect><rect x="13" y="3" width="8" height="8"></rect><rect x="3" y="13" width="8" height="8"></rect><rect x="13" y="13" width="8" height="8"></rect></svg>
+              Microsoft account · Java Edition
+            </span>
+          </div>
+
+          <button type="button" aria-label="Copy UUID" sc-camel-on-click="{{copyUuid}}" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 12px; border-radius: 11px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8; font: 400 12px 'Plus Jakarta Sans'; cursor: pointer; text-align: left">
+            <span style="flex: none">UUID</span>
+            <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Consolas, monospace; color: #eaecf6; font-variant-numeric: tabular-nums">{{uuid}}</span>
+            <svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg>
+          </button>
+
+          <div style="display: flex; align-items: center; gap: 8px">
+            <button type="button" sc-camel-on-click="{{noop}}" style="height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 11px; border: 0; background: #7289da; color: #0a0b14; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"></path></svg>Change skin</button>
+            <button type="button" sc-camel-on-click="{{noop}}" style="height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 11px; background: #1a1d33; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">Skin library</button>
+            <button type="button" aria-label="More actions" sc-camel-on-click="{{noop}}" style="width: 36px; height: 36px; border-radius: 11px; background: #1a1d33; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.05)">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><strong>Slim arms</strong><span style="color: #9aa1b8; font-size: 12px">Alex model, used the next time you upload a skin</span></span>
+            <button type="button" role="switch" aria-checked="{{slim}}" aria-label="Slim arms" sc-camel-on-click="{{toggleSlim}}" style="width: 44px; height: 26px; border-radius: 999px; border: 0; background: {{slimTrack}}; padding: 3px; display: flex; justify-content: {{slimSide}}; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 999px; background: #eaecf6"></span></button>
+          </div>
+        </section>
+
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{stats}}" as="st" hint-placeholder-count="4">
+            <div style="min-width: 0; padding: 12px 16px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.06); display: flex; flex-direction: column; gap: 6px">
+              <span style="color: #9aa1b8; font-size: 12px">{{st.label}}</span>
+              <span style="display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><sc-if value="{{st.hasIcon}}" hint-placeholder-val="{{false}}"><img src="./asset-44a2d7ad.png" alt="" style="width: 18px; height: 18px; flex: none"></sc-if>{{st.value}}</span>
+            </div>
+          </sc-for>
+        </div>
+
+        <section aria-label="Profile links" style="min-height: 0; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden; display: flex; flex-direction: column">
+          <sc-for list="{{links}}" as="l" hint-placeholder-count="4">
+            <button type="button" sc-camel-on-click="{{l.pick}}" style="flex: 1; min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border: 0; border-top: 1px solid rgba(255,255,255,.05); background: transparent; color: #eaecf6; font: 400 13px 'Plus Jakarta Sans'; text-align: left; cursor: pointer">
+              <svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#9aa1b8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{l.d}}"></path></svg>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">{{l.label}}</span><span style="color: #9aa1b8; font-size: 12px">{{l.sub}}</span></span>
+              <svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="#9aa1b8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+            </button>
+          </sc-for>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { pose: 'front', slim: false, uuid: '3f1a9c2e7b5d4e08a6c1d9f2e4b7a013' }; }
+  renderVals() {
+    const s = this.state;
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const poses = [['front', 'Front'], ['back', 'Back'], ['walk', 'Walk']].map(([k, label]) => ({ label, sel: s.pose === k, bg: s.pose === k ? '#1a1d33' : 'transparent', fg: s.pose === k ? '#eaecf6' : '#9aa1b8', pick: () => this.setState({ pose: k }) }));
+    const stats = [
+      { label: 'Playtime', value: '412h 36m', hasIcon: false },
+      { label: 'Last played', value: '2h ago', hasIcon: false },
+      { label: 'Instance', value: 'Default', hasIcon: true },
+      { label: 'Memory', value: '6144 MB', hasIcon: false }
+    ];
+    const links = [
+      { label: 'Statistics', sub: 'Playtime by day and recent sessions', d: 'M4 20V10M10 20V4M16 20v-7M22 20H2', pick: () => {} },
+      { label: 'World backups', sub: 'Back up and restore your saves', d: 'M4 7h16v4H4zM5 11v8h14v-8M10 15h4', pick: () => {} },
+      { label: 'Logs', sub: 'Game logs and crash reports', d: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', pick: () => {} },
+      { label: 'NameMC profile', sub: 'Name history and past skins, in your browser', d: 'M14 4h6v6M20 4l-9 9M11 5H5v14h14v-6', pick: () => {} }
+    ];
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html', true),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      poses,
+      uuid: s.uuid,
+      stats,
+      links,
+      slim: s.slim,
+      slimTrack: s.slim ? '#7289da' : '#2a2e48',
+      slimSide: s.slim ? 'flex-end' : 'flex-start',
+      toggleSlim: () => this.setState({ slim: !s.slim }),
+      copyUuid: () => {},
+      noop: () => {}
+    };
+  }
+}
+</script>
+
+
+</body></html>

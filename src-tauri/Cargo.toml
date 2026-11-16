@@ -21,6 +21,9 @@ tauri-build = { version = "2.6.3", features = [] }
 serde_json.workspace = true
 serde.workspace = true
 winreg = "0.52"
+minisign-verify = "0.3"
+toml = "0.8"
+sha1 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 log = "0.4"
 tauri = { version = "2.11.3", features = ["protocol-asset", "tray-icon"] }

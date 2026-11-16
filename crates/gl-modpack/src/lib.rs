@@ -11,6 +11,8 @@ pub mod manifest;
 pub mod models;
 pub mod modrinth;
 pub mod pack_preview;
+pub mod pack_convert;
+pub mod pack_tools;
 pub mod unified;
 
 pub use curseforge::CurseForgeClient;

@@ -56,12 +56,20 @@ pub async fn list_loader_versions(
     let client = LoaderClient::new(state.http.clone());
     match kind {
         ModLoaderKind::Vanilla => Ok(Vec::new()),
-        ModLoaderKind::Fabric => client
-            .resolve_fabric_profile(&mc_version, "")
+        ModLoaderKind::Fabric => {
+            meta_loader_versions(
+                &state.http,
+                &format!("https://meta.fabricmc.net/v2/versions/loader/{mc_version}"),
+            )
             .await
-            .map(|_| Vec::new())
-            .or(Ok(Vec::new())),
-        ModLoaderKind::Quilt => Ok(Vec::new()),
+        }
+        ModLoaderKind::Quilt => {
+            meta_loader_versions(
+                &state.http,
+                &format!("https://meta.quiltmc.org/v3/versions/loader/{mc_version}"),
+            )
+            .await
+        }
         ModLoaderKind::Forge => client
             .latest_forge_version(&mc_version)
             .await
@@ -73,6 +81,39 @@ pub async fn list_loader_versions(
             .map(|v| vec![v])
             .map_err(|e| e.to_string()),
     }
+}
+
+/// Loader builds published for one Minecraft version by a Fabric-style meta
+/// API (Fabric and Quilt share the response shape: an array of
+/// `{ "loader": { "version": "..." }, ... }`, newest first). An empty array
+/// — what both APIs answer for a game version they don't support — comes
+/// back as an empty list, which the UI shows as "not available".
+async fn meta_loader_versions(http: &reqwest::Client, url: &str) -> Result<Vec<String>, String> {
+    let response = http.get(url).send().await.map_err(|e| e.to_string())?;
+    // Both APIs answer 400/404 for a game version they have never heard of.
+    if response.status().is_client_error() {
+        return Ok(Vec::new());
+    }
+    let entries: Vec<serde_json::Value> = response
+        .error_for_status()
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut versions = Vec::new();
+    for entry in &entries {
+        if let Some(v) = entry
+            .get("loader")
+            .and_then(|l| l.get("version"))
+            .and_then(|v| v.as_str())
+        {
+            if !versions.iter().any(|known| known == v) {
+                versions.push(v.to_string());
+            }
+        }
+    }
+    versions.truncate(40);
+    Ok(versions)
 }
 
 #[derive(Serialize, Clone)]
@@ -178,10 +219,16 @@ pub async fn install_loader(
         .java_instances
         .lock()
         .map_err(|_| "java instance service lock poisoned".to_string())?;
+    // With no explicit version the installer resolved "latest" itself; read
+    // what it actually installed back out of the profile id so the UI can
+    // show a real loader version instead of a blank.
+    let recorded_version = version.clone().or_else(|| {
+        gl_java::split_loader_profile_id(&profile_id).map(|(_, loader_version, _)| loader_version)
+    });
     svc.set_instance_loader(
         &instance_id,
         Some(kind),
-        version.clone(),
+        recorded_version,
         Some(profile_id.clone()),
     )
     .map_err(|e| e.to_string())?;

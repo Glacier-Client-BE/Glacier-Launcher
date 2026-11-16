@@ -20,8 +20,8 @@ window.toggleFullscreen = async () => {
     window.dispatchEvent(new CustomEvent('glacier:fullscreen-changed', { detail: next }));
 };
 
-const BASE_W = 880;
-const BASE_H = 600;
+const BASE_W = 1280; // the redesign is laid out on a 1280x800 canvas
+const BASE_H = 800;
 const MIN_SCALE = 0.75;
 const MAX_SCALE = 3.0;
 
@@ -255,7 +255,15 @@ window.glacierViewTransition = (apply) => {
     });
 };
 
+// Each preset brings its own accent; it's used while the accent is still the stock blurple
+// (i.e. the user never picked one), so Forest is green, Ocean blue, etc.
+const DEFAULT_ACCENT = '#7289da';
+const THEME_ACCENTS = { forest: '#43b581', ocean: '#3ba4d8', sunset: '#f0845c', slate: '#8fa3bf', light: '#5865f2' };
+window.themeAccent = (accent, theme) =>
+    (!accent || accent.toLowerCase() === DEFAULT_ACCENT) && THEME_ACCENTS[theme] ? THEME_ACCENTS[theme] : accent;
+
 window.applyStoredSettings = (accent, theme, blur, customBg, compact, animations, animSpeed, panelSide, panelWidth) => {
+    accent = window.themeAccent(accent, theme);
     if (accent) window.setAccentColor(accent);
     if (theme)  window.setTheme(theme);
     if (blur != null) window.setBlurIntensity(blur);

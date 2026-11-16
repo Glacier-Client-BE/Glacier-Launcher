@@ -769,6 +769,29 @@ pub fn process_start_time_unix(process_id: u32) -> Option<u64> {
     Some(unix_100ns / 10_000_000)
 }
 
+/// Lowers (`true`) or restores (`false`) the launcher's own process priority
+/// class while a game runs, so the game gets CPU time ahead of the UI. Only
+/// touches the launcher itself via the current-process pseudo-handle, which
+/// needs no permission and no close. Returns whether the call succeeded.
+#[cfg(windows)]
+pub fn set_launcher_background_priority(background: bool) -> bool {
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+    };
+    let class = if background {
+        BELOW_NORMAL_PRIORITY_CLASS
+    } else {
+        NORMAL_PRIORITY_CLASS
+    };
+    unsafe { SetPriorityClass(GetCurrentProcess(), class) }.is_ok()
+}
+
+/// Non-Windows builds have no priority-class API; report "not applied".
+#[cfg(not(windows))]
+pub fn set_launcher_background_priority(_background: bool) -> bool {
+    false
+}
+
 /// Blocks the calling thread until the process `process_id` exits (or is
 /// already gone). Used to know when to release a [`set_prevent_suspend`]
 /// request — run this on a blocking thread, never the async executor.

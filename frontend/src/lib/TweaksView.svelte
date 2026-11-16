@@ -12,6 +12,8 @@
   import PanelHeader from './components/PanelHeader.svelte'
   import SubTabs from './components/SubTabs.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
+  import { swr, invalidate } from './ui/swr'
+  import { once, isBusy } from './ui/once'
 
   let {
     edition,
@@ -81,28 +83,53 @@
   )
 
   /** Port of `LoadTweaksAsync` - clears selection AND expansion each time. */
-  async function load() {
+  type BedrockIndex = { categories: Category[]; engine_version: [number, number, number]; version_label: string }
+  const TWEAKS_TTL = 10 * 60_000
+  let loadToken = 0
+
+  async function load(force: unknown = false) {
+    const token = ++loadToken
     loading = true
     error = ''
     selected = new Map()
     selectedCategoryId = ''
     loadedEditionIsJava = isJava
+    const java = isJava
+    const version = javaVersion
+    // The pack catalogs are remote, rarely-changing lists: cache them per edition/version.
+    const key = java ? `tweaks:java:${version}` : 'tweaks:bedrock'
     try {
-      if (isJava) {
-        categories = await invoke<Category[]>('list_vanilla_tweaks', { version: javaVersion })
+      if (force === true) invalidate(key)
+      if (java) {
+        const list = await swr<Category[]>(key, () => invoke<Category[]>('list_vanilla_tweaks', { version }), {
+          ttlMs: TWEAKS_TTL,
+          onUpdate: (fresh) => {
+            if (token === loadToken) categories = fresh
+          },
+        })
+        if (token !== loadToken) return
+        categories = list
       } else {
-        const idx = await invoke<{ categories: Category[]; engine_version: [number, number, number]; version_label: string }>(
-          'list_bedrock_tweaks',
-        )
+        const idx = await swr<BedrockIndex>(key, () => invoke<BedrockIndex>('list_bedrock_tweaks'), {
+          ttlMs: TWEAKS_TTL,
+          onUpdate: (fresh) => {
+            if (token !== loadToken) return
+            categories = fresh.categories
+            engineVersion = fresh.engine_version
+            versionLabel = fresh.version_label
+          },
+        })
+        if (token !== loadToken) return
         categories = idx.categories
         engineVersion = idx.engine_version
         versionLabel = idx.version_label
       }
     } catch (e) {
+      if (token !== loadToken) return
       error = String(e)
       categories = []
     } finally {
-      loading = false
+      if (token === loadToken) loading = false
     }
   }
 
@@ -172,7 +199,8 @@
   $effect(() => {
     if (categoryGroups.length === 0) return
     if (!categoryGroups.some((g) => g.id === selectedCategoryId)) {
-      selectCategory(categoryGroups[0])
+      const first = categoryGroups[0]
+      untrack(() => selectCategory(first))
     }
   })
 
@@ -200,7 +228,11 @@
   }
 
   /** Port of `InstallTweaksAsync` - same toast texts, selection cleared on success. */
-  async function buildAndInstall() {
+  function buildAndInstall() {
+    return once('tweaks-build', runBuildAndInstall)
+  }
+
+  async function runBuildAndInstall() {
     if (selected.size === 0 || building) return
     building = true
     error = ''
@@ -312,8 +344,7 @@
   if (!untrack(() => isJava)) load()
 </script>
 
-<PanelHeader title={tweaksTitle} {onBack}>
-  {#snippet extraActions()}
+{#snippet headerActions()}
     {#if isJava}
       <div class="tw-dropdown {javaVerOpen ? 'open' : ''}">
         <button
@@ -322,9 +353,9 @@
           onmousedown={(e) => e.stopPropagation()}
           disabled={loading || building}
         >
-          <i class="fa-solid fa-cube"></i>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/></svg>
           <span>MC {javaVersion}</span>
-          <i class="fa-solid fa-chevron-down tw-dropdown-caret"></i>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="tw-dropdown-caret"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         {#if javaVerOpen}
           <div class="tw-dropdown-menu">
@@ -336,7 +367,7 @@
               >
                 <span>MC {ver}</span>
                 {#if javaVersion === ver}
-                  <i class="fa-solid fa-check"></i>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
                 {/if}
               </button>
             {/each}
@@ -345,22 +376,22 @@
       </div>
     {:else if tweaksVersionLabel}
       <span class="tweaks-version-pill" data-tooltip={t('tt.bedrocktweaksShipsOneCurrentPackSet')}>
-        <i class="fa-solid fa-cube"></i> {tweaksVersionLabel}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/></svg> {tweaksVersionLabel}
       </span>
     {/if}
     <button
       type="button"
       class="panel-icon-btn {loading ? 'spinning' : ''}"
       disabled={loading}
-      onclick={load}
+      onclick={() => load(true)}
       onmousedown={(e) => e.stopPropagation()}
       data-tooltip={t('tt.refresh')}
       aria-label={t('tt.refresh')}
     >
-      <i class="fa-solid fa-rotate"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
     </button>
-  {/snippet}
-</PanelHeader>
+{/snippet}
+<PanelHeader title={tweaksTitle} {onBack} extraActions={headerActions} />
 
 <!-- Home.razor:3156-3159: the Bedrock edition gets the shared
      Packs/Addons cross-nav strip here; Java does not. -->
@@ -373,7 +404,7 @@
 {:else if error && categories.length === 0}
   <div class="panel-body">
     <div class="empty-state">
-      <i class="fa-solid fa-triangle-exclamation"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>
       <span>{t('empty.couldnTLoadTweaks')}</span>
       <small>{error}</small>
       <button
@@ -382,14 +413,14 @@
         onclick={load}
         onmousedown={(e) => e.stopPropagation()}
       >
-        <i class="fa-solid fa-rotate"></i> {t('common.retry')}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg> {t('common.retry')}
       </button>
     </div>
   </div>
 {:else if categories.length === 0}
   <div class="panel-body">
     <div class="empty-state">
-      <i class="fa-solid fa-wand-magic-sparkles"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
       <span>{t('empty.noTweaksAvailable')}</span>
       <small>{t('empty.tryDifferentMinecraftVersion')}</small>
     </div>
@@ -405,7 +436,7 @@
           onclick={() => selectCategory(g)}
           onmousedown={(e) => e.stopPropagation()}
         >
-          <i class="fa-solid fa-wand-magic-sparkles"></i>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
           <span class="nav-label truncate" title={g.name}>{g.name}</span>
           <span class="settings-nav-btn-count {selCount > 0 ? 'count-active' : ''}"
             >{selCount > 0 ? selCount : groupPackCount(g)}</span
@@ -415,12 +446,18 @@
     </nav>
 
     <div class="settings-content">
-      <div class="panel-body">
-        <p class="setting-hint intro">
-          {isJava
-            ? 'Pick tweaks, then build & install them straight into your resourcepacks folder.'
-            : 'Pick tweaks — Glacier assembles a single .mcpack and imports it into your resource packs.'}
-        </p>
+      <div class="panel-body tw-body">
+        <div class="tw-head">
+          <div>
+            {#if selectedCategory}<h2>{selectedCategory.name}</h2>{/if}
+            <p class="setting-hint intro">
+              {isJava
+                ? 'Pick tweaks, then build & install them straight into your resourcepacks folder.'
+                : 'Pick tweaks, then Glacier assembles a single .mcpack and imports it into your resource packs.'}
+            </p>
+          </div>
+          <span class="tw-picked">{selected.size} picked across all topics</span>
+        </div>
         {#if selectedCategory}
           {#each selectedCategory.categories as c (c.id)}
             {@const subLabel = subCategoryLabel(selectedCategory, c)}
@@ -437,12 +474,12 @@
                 >
                   <div class="client-card-header">
                     <span class="tweak-icon client-card-icon tweak-icon-box">
-                      <i class="fa-solid fa-wand-magic-sparkles tweak-icon-fallback"></i>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="tweak-icon-fallback"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
                       {#if iconCache.has(p.icon_url)}
                         <img class="tweak-icon-img" src={iconCache.get(p.icon_url)} alt="" loading="lazy" decoding="async" />
                       {/if}
                     </span>
-                    <div class="client-card-meta">
+                    <div class="client-card-meta tw-meta">
                       <span class="client-card-name truncate" title={p.name}>{p.name}</span>
                     </div>
                     <div
@@ -466,29 +503,38 @@
           {/each}
         {/if}
       </div>
-    </div>
-  </div>
-{/if}
 
-{#if categories.length > 0}
-  <div class="panel-footer-bar">
-    {#if building}
-      <div class="progress-bar-wrap progress-grow">
-        <div class="progress-bar-fill" style="width:{Math.round(tweaksProgress * 100)}%"></div>
+      <!-- Footer lives in the right column (under the pack grid), not full width. -->
+      <div class="tw-footer">
+        {#if building}
+          <div class="progress-bar-wrap progress-grow">
+            <div class="progress-bar-fill" style="width:{Math.round(tweaksProgress * 100)}%"></div>
+          </div>
+          <span class="dl-pct">{Math.floor(tweaksProgress * 100)}%</span>
+        {:else}
+          <span class="footer-count">{selected.size} {selected.size === 1 ? 'tweak' : 'tweaks'} selected</span>
+          <div class="tw-footer-spacer"></div>
+          <button
+            type="button"
+            class="tw-clear-btn"
+            disabled={selected.size === 0}
+            onclick={() => (selected = new Map())}
+            onmousedown={(e) => e.stopPropagation()}
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            class="btn-sm btn-primary tw-build-btn"
+            disabled={selected.size === 0 || isBusy('tweaks-build')}
+            onclick={buildAndInstall}
+            onmousedown={(e) => e.stopPropagation()}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"/></svg> Build &amp; Install
+          </button>
+        {/if}
       </div>
-      <span class="dl-pct">{Math.floor(tweaksProgress * 100)}%</span>
-    {:else}
-      <span class="footer-count">{selected.size} selected</span>
-      <button
-        type="button"
-        class="action-btn"
-        disabled={selected.size === 0}
-        onclick={buildAndInstall}
-        onmousedown={(e) => e.stopPropagation()}
-      >
-        <i class="fa-solid fa-download"></i> Build &amp; Install
-      </button>
-    {/if}
+    </div>
   </div>
 {/if}
 
@@ -496,7 +542,7 @@
   /* Pack cards sit on the shared client-card surface; this file only adds the
      spacing and small text roles its markup needs. Colours come from tokens. */
   .retry-btn {
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .nav-label {
     flex: 1;
@@ -510,18 +556,41 @@
     margin: 0 0 8px;
   }
   .has-sub {
-    margin-bottom: 14px;
+    margin-bottom: 16px;
   }
   .tweak-icon-box {
-    padding: 6px;
+    padding: 8px;
   }
   .progress-grow {
     flex: 1;
     min-width: 0;
   }
+  .tw-meta {
+    min-width: 0;
+  }
   .footer-count {
     font-size: 12px;
     color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    min-width: 2ch;
+  }
+  .count-active {
+    font-variant-numeric: tabular-nums;
+  }
+  .intro {
+    line-height: 1.5;
+    text-wrap: pretty;
+    max-width: 65ch;
+  }
+  .retry-btn {
+    min-height: 32px;
+  }
+  .retry-btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .retry-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .truncate {
     overflow: hidden;
@@ -533,6 +602,71 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    line-height: 1.5;
+    text-wrap: pretty;
+    font-size: 12px;
+    color: var(--text-dim);
   }
+  .tweak-pack-card {
+    padding: 16px;
+    gap: 12px;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    box-shadow: none;
+  }
+  .tweak-pack-card.client-active {
+    background: var(--bg-panel);
+    border-color: var(--accent);
+  }
+  .tweak-icon-box {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    box-shadow: none;
+  }
+  .client-card-name { font-size: 14px; font-weight: 600; color: var(--text); }
+  .panel-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .settings-nav-btn {
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-weight: 500;
+    color: var(--text-dim);
+    background: transparent;
+  }
+  .settings-nav-btn.active { background: var(--bg-raised); color: var(--text); font-weight: 600; }
+  .intro { color: var(--text-dim); font-size: 13px; }
+  .footer-count { color: var(--text-muted); font-size: 13px; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none; }
+  .settings-layout { gap: 0; padding-block: 0; padding-right: 0; }
+  .settings-nav-rail { width: 220px; flex: none; padding: 20px 12px; gap: 4px; border-right: 1px solid var(--line-strong); }
+  .settings-nav-btn { height: 44px; gap: 12px; font-size: 13px; }
+  .settings-nav-btn.active { background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel)); }
+  .settings-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .tw-body { padding: 20px 28px 12px; gap: 16px; flex: 1; min-height: 0; overflow: auto; }
+  .tw-footer { height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 28px; border-top: 1px solid var(--line); background: var(--bg-inset); }
+  .tw-footer-spacer { flex: 1; }
+  .tw-clear-btn { height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent; color: var(--text-dim); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
+  .tw-clear-btn:disabled { opacity: 0.5; cursor: default; }
+  .tw-footer .tw-build-btn { height: 40px; padding: 0 20px; border-radius: 10px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .tw-footer .tw-build-btn:disabled { background: var(--line); color: #7d84a3; opacity: 1; }
+  .tw-head { display: flex; align-items: flex-end; gap: 16px; }
+  .tw-head > div { flex: 1; min-width: 0; }
+  .tw-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  .tw-head p.intro { margin: 8px 0 0; max-width: none; }
+  .tw-picked { color: var(--text-dim); font-size: 12px; white-space: nowrap; }
+  .tw-body .client-card-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tw-body .panel-section-label { margin: 0 0 -4px; font-size: 11px; }
+  .tweak-pack-card.client-active { background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel)); border-color: var(--accent); }
+  .tweak-pack-card .toggle { width: 40px; height: 24px; flex: none; }
 </style>
 

@@ -1,8 +1,6 @@
 <script lang="ts">
   import { t } from './i18nStore.svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import { listen } from '@tauri-apps/api/event'
-  import { onDestroy } from 'svelte'
   import PanelHeader from './components/PanelHeader.svelte'
   import Spinner from './components/Spinner.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
@@ -14,16 +12,38 @@
   let {
     instanceDir,
     instanceId,
+    edition = 'java',
     geminiApiKey = '',
     onBack,
     embedded = false,
   }: {
     instanceDir: string
     instanceId?: string
+    /** Bedrock keeps its logs outside the instance folder (content log,
+     *  client logs), so the panel asks the backend where they are. */
+    edition?: 'java' | 'bedrock'
     geminiApiKey?: string
     onBack?: () => void
     embedded?: boolean
   } = $props()
+
+  import type { JavaInstance } from './settings'
+  import { onMount } from 'svelte'
+  let instances = $state<JavaInstance[]>([])
+  let dirOverride = $state('')
+  const dir = $derived(dirOverride || instanceDir)
+  const showPicker = $derived(!embedded && edition === 'java' && instances.length > 1)
+  onMount(() => {
+    if (!embedded && edition === 'java') {
+      invoke<JavaInstance[]>('list_java_instances').then((r) => (instances = r)).catch(() => {})
+    }
+  })
+  function pickInstance(e: Event) {
+    dirOverride = (e.currentTarget as HTMLSelectElement).value
+    openFile = null
+    openText = ''
+    void load()
+  }
 
   type LogFile = { name: string; path: string; size: number; modified_at: string; is_crash: boolean }
 
@@ -46,10 +66,11 @@
   let exportingSupport = $state(false)
   let exportedSupportPath = $state('')
   async function exportSupportBundle() {
+    if (exportingSupport) return
     exportingSupport = true
     exportedSupportPath = ''
     try {
-      const path = await invoke<string>('export_support_bundle', { instanceDir, maxLogs: 5 })
+      const path = await invoke<string>('export_support_bundle', { instanceDir: dir, maxLogs: 5 })
       exportedSupportPath = path
       await invoke('open_folder', { path: path.replace(/[\\/][^\\/]*$/, '') })
     } catch (e) {
@@ -79,7 +100,8 @@
     loading = true
     error = ''
     try {
-      files = await invoke<LogFile[]>('list_logs', { instanceDir })
+      const extraDirs = edition === 'bedrock' ? await invoke<string[]>('bedrock_log_dirs').catch(() => []) : []
+      files = await invoke<LogFile[]>('list_logs', { instanceDir: dir, extraDirs })
     } catch (e) {
       error = String(e)
     } finally {
@@ -111,7 +133,7 @@
   }
 
   async function share() {
-    if (!openText) return
+    if (!openText || sharing) return
     sharing = true
     shareUrl = ''
     try {
@@ -142,93 +164,510 @@
 
   load()
 
-  // --- Phase 4: live-tail mode ----------------------------------------------
-  // Subscribes to `java-log-line` (emitted by the Rust launch-streaming loop,
-  // see `commands::launch::stream_child_output`) filtered to `instanceId`,
-  // appending lines to a view instead of a static file read. Independent of
-  // the file browser above — toggling it doesn't affect `openFile`.
-  type JavaLogLine = { instance_id: string; line: string; level: string }
-  let liveTailing = $state(false)
-  let liveLines = $state<string[]>([])
-  const LIVE_TAIL_MAX_LINES = 5000 // mirrors the Rust ring-buffer cap
-  let unlistenLogLine: (() => void) | undefined
-
-  // Incoming lines are buffered and flushed at most once per animation frame,
-  // so a chatty game process doesn't trigger one array copy + full re-render
-  // per line on the weak N5100 target.
-  let pendingLines: string[] = []
-  let flushHandle: number | undefined
-  function flushPendingLines() {
-    flushHandle = undefined
-    if (pendingLines.length === 0) return
-    const batch = pendingLines
-    pendingLines = []
-    let next = liveLines.concat(batch)
-    if (next.length > LIVE_TAIL_MAX_LINES) next = next.slice(next.length - LIVE_TAIL_MAX_LINES)
-    liveLines = next
-  }
-  function cancelPendingFlush() {
-    if (flushHandle !== undefined) cancelAnimationFrame(flushHandle)
-    flushHandle = undefined
-    pendingLines = []
-  }
-
-  // Bumped on every toggle and on unmount so an async start that was
-  // superseded (second click, or panel closed) releases its listener instead
-  // of leaking a handler that keeps pushing lines.
-  let tailGen = 0
-  let logsDisposed = false
-
-  async function toggleLiveTail() {
-    tailGen++
-    if (liveTailing) {
-      liveTailing = false
-      unlistenLogLine?.()
-      unlistenLogLine = undefined
-      cancelPendingFlush()
-      return
-    }
-    if (!instanceId) return
-    const gen = tailGen
-    liveLines = []
+  /** The console window keeps the whole current session buffered (both
+   *  editions), so "live" output opens there instead of a second, weaker
+   *  tail inside this panel. */
+  async function openConsole() {
     try {
-      const buffer = await invoke<string[]>('get_instance_log_buffer', { instanceId })
-      if (gen !== tailGen) return
-      liveLines = buffer
-    } catch {
-      // best-effort — start tailing from empty if the buffer read fails
+      await invoke('open_game_console')
+    } catch (e) {
+      error = String(e)
     }
-    const un = await listen<JavaLogLine>('java-log-line', (evt) => {
-      if (evt.payload.instance_id !== instanceId) return
-      pendingLines.push(evt.payload.line)
-      if (flushHandle === undefined) flushHandle = requestAnimationFrame(flushPendingLines)
-    })
-    if (gen !== tailGen || logsDisposed) {
-      un()
-      return
-    }
-    unlistenLogLine = un
-    liveTailing = true
   }
 
-  onDestroy(() => {
-    logsDisposed = true
-    tailGen++
-    unlistenLogLine?.()
-    cancelPendingFlush()
-  })
+  function fmtWhen(secs: string): string {
+    const t0 = Number(secs) * 1000
+    if (!t0) return ''
+    const mins = Math.round((Date.now() - t0) / 60000)
+    if (mins < 1) return 'just now'
+    if (mins < 60) return `${mins}m ago`
+    if (mins < 60 * 24) return `${Math.round(mins / 60)}h ago`
+    if (mins < 60 * 24 * 14) return `${Math.round(mins / 1440)}d ago`
+    return new Date(t0).toLocaleDateString()
+  }
 </script>
 
+{#snippet consoleIcon()}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+{/snippet}
+
+{#snippet refreshIcon()}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/></svg>
+{/snippet}
+
+{#snippet exportIcon()}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M10 11h2M10 15h2M10 19h2"/></svg>
+{/snippet}
+
 {#if !embedded}
-  <style>
+
+<PanelHeader title={t('panel.logs')} {onBack}>
+    {#snippet extraActions()}
+      {#if showPicker}
+        <select class="logs-inst-select" aria-label="Instance" value={dir} onchange={pickInstance}>
+          {#each instances as inst (inst.id)}<option value={inst.directory}>{inst.name}</option>{/each}
+        </select>
+      {/if}
+      <button type="button" class="logs-icon-btn" onclick={openConsole} data-tooltip="Open the live game console" aria-label="Open the live game console">
+        {@render consoleIcon()}
+      </button>
+      <button type="button" class="logs-icon-btn {loading ? 'spinning' : ''}" onclick={load} data-tooltip={t('tt.refresh')} aria-label={t('tt.refresh')}>
+        {@render refreshIcon()}
+      </button>
+      <button
+        type="button"
+        class="logs-icon-btn {exportingSupport ? 'spinning' : ''}"
+        onclick={exportSupportBundle}
+        disabled={exportingSupport}
+        data-tooltip={t('tt.exportLogsSupport')}
+        aria-label={t('tt.exportLogsSupport')}
+      >
+        {@render exportIcon()}
+      </button>
+    {/snippet}
+  </PanelHeader>
+{:else}
+  <div class="panel-body-inline-actions">
+    <button type="button" class="logs-icon-btn" onclick={openConsole} data-tooltip="Open the live game console" aria-label="Open the live game console">
+      {@render consoleIcon()}
+    </button>
+    <button type="button" class="logs-icon-btn {loading ? 'spinning' : ''}" onclick={load} data-tooltip={t('tt.refresh')} aria-label={t('tt.refresh')}>
+      {@render refreshIcon()}
+    </button>
+    <button
+      type="button"
+      class="logs-icon-btn {exportingSupport ? 'spinning' : ''}"
+      onclick={exportSupportBundle}
+      disabled={exportingSupport}
+      data-tooltip={t('tt.exportLogsSupport')}
+      aria-label={t('tt.exportLogsSupport')}
+    >
+      {@render exportIcon()}
+    </button>
+  </div>
+{/if}
+
+<div class="panel-body logs-body" class:standalone={!embedded}>
+  {#if loading}
+    <ListSkeleton rows={4} />
+  {:else if error}
+    <div class="logs-load-error">
+      <span class="error-text">{error}</span>
+      <button type="button" class="btn-sm" onclick={load}>{t('common.retry')}</button>
+    </div>
+  {:else if files.length === 0}
+    <div class="logs-empty">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"/></svg>
+      <span>{t('empty.noLogsFound')}</span>
+      <small>
+        {edition === 'bedrock'
+          ? 'Bedrock only writes a log when Settings > Creator > "Enable Content Log File" is turned on in the game.'
+          : t('empty.playSessionOrTriggerCrashGenerate')}
+      </small>
+    </div>
+  {:else}
+    <div class="logs-split">
+      <div class="logs-side">
+        <span class="logs-count">{files.length} {files.length === 1 ? 'file' : 'files'}</span>
+        <div class="logs-file-list">
+          {#each files as f (f.path)}
+            <button type="button" class="logs-file {openFile?.path === f.path ? 'active' : ''}" aria-pressed={openFile?.path === f.path} onclick={() => openLog(f)}>
+              <span class="logs-file-icon {f.is_crash ? 'crash' : ''}">
+                {#if f.is_crash}
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="7"/><path d="M9 17v4M15 17v4M9 10h.01M15 10h.01"/></svg>
+                {:else}
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"/></svg>
+                {/if}
+              </span>
+              <span class="logs-file-main">
+                <span class="logs-file-name" title={f.name}>{f.name}</span>
+                <span class="logs-file-meta">{fmtWhen(f.modified_at)} · {fmtSize(f.size)}</span>
+              </span>
+              {#if f.is_crash}<span class="logs-crash-tag"><span class="logs-crash-dot"></span>Crash</span>{/if}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <section class="logs-viewer" aria-label={openFile ? openFile.name : 'Log viewer'}>
+        {#if !openFile}
+          <div class="logs-viewer-empty">Pick a log to view it.</div>
+        {:else}
+          <div class="logs-toolbar">
+            <span class="logs-open-icon {openFile.is_crash ? 'crash' : ''}" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"/></svg>
+            </span>
+            <span class="logs-open-name" title={openFile.name}>{openFile.name}</span>
+            {#if openFile.is_crash}
+              <button
+                type="button"
+                class="logs-btn logs-btn-primary"
+                disabled={aiExplaining || openLoading || !geminiApiKey.trim()}
+                onclick={explainWithAi}
+                data-tooltip={geminiApiKey.trim()
+                  ? undefined
+                  : 'Add your own Gemini API key in Settings → System → AI to use this'}
+              >
+                {#if aiExplaining}
+                  <Spinner size={12} />
+                {/if}
+                Explain with AI
+              </button>
+            {/if}
+            <button type="button" class="logs-btn" disabled={sharing || openLoading} onclick={share}>
+              {#if sharing}
+                <Spinner size={12} />
+              {/if}
+              Share
+            </button>
+          </div>
+          {#if shareUrl}
+            <div class="logs-share-url">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+              <a href={shareUrl} target="_blank" rel="noreferrer" title={shareUrl}>{shareUrl}</a>
+            </div>
+          {/if}
+          {#if aiError}
+            <span class="error-text logs-inline-error">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v4M12 17h.01"/></svg>
+              {aiError}
+            </span>
+          {/if}
+          {#if aiExplanation}
+            <div class="logs-ai-notice">
+              <span class="logs-ai-dot" aria-hidden="true"></span>
+              <span>{aiExplanation}</span>
+            </div>
+          {/if}
+          {#if openLoading}
+            <ListSkeleton rows={2} />
+          {:else}
+            <div class="logs-view">{#each openLines as ln, i (i)}<span class="log-line {lineLevel(ln)}">{ln}</span>{'\n'}{/each}</div>
+          {/if}
+        {/if}
+      </section>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .logs-body {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 24px;
+  }
+  .logs-inst-select {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    max-width: 220px;
+  }
+  .logs-icon-btn {
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-panel);
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .logs-icon-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .logs-icon-btn:focus-visible,
+  .logs-file:focus-visible,
+  .logs-btn:focus-visible,
+  .logs-share-url a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .logs-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 32px 16px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+  .logs-empty small {
+    font-size: 12px;
+  }
+  .logs-load-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .logs-split {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 16px;
+    align-items: stretch;
+    min-height: 0;
+  }
+  @media (max-width: 860px) {
+    .logs-split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .logs-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .logs-count {
+    font-size: 12px;
+    color: var(--text-dim);
+    padding: 0 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .logs-file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .logs-file {
+    height: 56px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .logs-file:hover {
+    background: var(--bg-item-hover);
+  }
+  .logs-file.active {
+    background: var(--bg-raised);
+  }
+  .logs-file-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    flex: none;
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .logs-file-icon.crash {
+    color: var(--red);
+  }
+  .logs-file-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .logs-file-name,
+  .logs-open-name {
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .logs-file-meta {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .logs-crash-tag {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--red);
+    flex: none;
+  }
+  .logs-crash-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--red);
+  }
+
+  .logs-viewer {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+  }
+  /* Standalone panel only: log body sits on a darker well with mono 12px
+     lines, matching the Logs mockup. Embedded tabs keep their current look. */
+  .logs-body.standalone {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .logs-body.standalone .logs-split {
+    flex: 1;
+    min-height: 0;
+  }
+  .logs-body.standalone .logs-viewer {
+    height: 100%;
+    min-height: 0;
+  }
+  .logs-body.standalone .logs-file-icon.crash {
+    color: var(--text-muted);
+  }
+  .logs-body.standalone .logs-view {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    color: var(--text-muted);
+    font-weight: 400;
+    background: var(--bg-inset);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .logs-viewer-empty {
+    padding: 32px 0;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  .logs-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .logs-toolbar .logs-open-name {
+    flex: 1;
+  }
+  .logs-open-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    display: inline-flex;
+    color: var(--text-muted);
+  }
+  .logs-open-icon.crash {
+    color: var(--red);
+  }
+  .logs-btn {
+    height: 36px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex: none;
+  }
+  .logs-btn:hover {
+    background: var(--bg-item-hover);
+  }
+  .logs-btn-primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
+  }
+  .logs-btn-primary:hover:not(:disabled) {
+    background: var(--accent);
+    filter: none;
+    opacity: 0.9;
+  }
+  .logs-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .logs-share-url {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .logs-share-url a {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+  }
+  .logs-inline-error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .logs-ai-notice {
+    display: flex;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--bg-raised);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    text-wrap: pretty;
+  }
+
+  .logs-ai-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    margin-top: 7px;
+    border-radius: 999px;
+    background: var(--red);
+  }
+
   .logs-view {
     font-family: ui-monospace, Consolas, 'Cascadia Mono', monospace;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    scrollbar-gutter: stable;
     color: var(--text);
     background: var(--bg-inset);
-    border-radius: var(--r-sm);
-    padding: 10px 12px;
+    border-radius: 12px;
+    padding: 12px 16px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     max-height: 60vh;
@@ -237,156 +676,4 @@
   .lvl-error { color: var(--red); }
   .lvl-warn { color: var(--orange); }
   .lvl-debug { color: var(--text-dim); }
-  .logs-inline-error {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 6px 0;
-  }
-  .logs-ai-notice {
-    align-items: flex-start;
-    white-space: pre-wrap;
-  }
-  .logs-ai-notice > i {
-    margin-top: 2px;
-    flex-shrink: 0;
-  }
 </style>
-
-<PanelHeader title={t('panel.logs')} {onBack}>
-    {#snippet extraActions()}
-      {#if instanceId}
-        <button
-          type="button"
-          class="panel-icon-btn {liveTailing ? 'active' : ''}"
-          onclick={toggleLiveTail}
-          data-tooltip={liveTailing ? 'Stop live tail' : 'Live tail this instance'}
-          aria-label={t('tt.liveTail')}
-        >
-          <i class="fa-solid {liveTailing ? 'fa-satellite-dish' : 'fa-tower-broadcast'}"></i>
-        </button>
-      {/if}
-      <button type="button" class="panel-icon-btn {loading ? 'spinning' : ''}" onclick={load} data-tooltip={t('tt.refresh')} aria-label={t('tt.refresh')}>
-        <i class="fa-solid fa-rotate"></i>
-      </button>
-      <button
-        type="button"
-        class="panel-icon-btn {exportingSupport ? 'spinning' : ''}"
-        onclick={exportSupportBundle}
-        disabled={exportingSupport}
-        data-tooltip={t('tt.exportLogsSupport')}
-        aria-label={t('tt.exportLogsSupport')}
-      >
-        <i class="fa-solid fa-file-zipper"></i>
-      </button>
-    {/snippet}
-  </PanelHeader>
-{:else}
-  <div class="panel-body-inline-actions">
-    {#if instanceId}
-      <button
-        type="button"
-        class="panel-icon-btn {liveTailing ? 'active' : ''}"
-        onclick={toggleLiveTail}
-        data-tooltip={liveTailing ? 'Stop live tail' : 'Live tail this instance'}
-        aria-label={t('tt.liveTail')}
-      >
-        <i class="fa-solid {liveTailing ? 'fa-satellite-dish' : 'fa-tower-broadcast'}"></i>
-      </button>
-    {/if}
-    <button type="button" class="panel-icon-btn {loading ? 'spinning' : ''}" onclick={load} data-tooltip={t('tt.refresh')} aria-label={t('tt.refresh')}>
-      <i class="fa-solid fa-rotate"></i>
-    </button>
-    <button
-      type="button"
-      class="panel-icon-btn {exportingSupport ? 'spinning' : ''}"
-      onclick={exportSupportBundle}
-      disabled={exportingSupport}
-      data-tooltip={t('tt.exportLogsSupport')}
-      aria-label={t('tt.exportLogsSupport')}
-    >
-      <i class="fa-solid fa-file-zipper"></i>
-    </button>
-  </div>
-{/if}
-
-<div class="panel-body">
-  {#if liveTailing}
-    <div class="logs-toolbar">
-      <span class="logs-open-name"><i class="fa-solid fa-satellite-dish"></i> Live: {instanceId}</span>
-    </div>
-    <div class="logs-view">{#each liveLines as ln, i (i)}<span class="log-line {lineLevel(ln)}">{ln}</span>{'\n'}{/each}</div>
-  {:else if loading}
-    <ListSkeleton rows={4} />
-  {:else if error}
-    <span class="error-text">{error}</span>
-  {:else if files.length === 0}
-    <div class="empty-state">
-      <i class="fa-solid fa-file-lines"></i>
-      <span>{t('empty.noLogsFound')}</span>
-      <small>{t('empty.playSessionOrTriggerCrashGenerate')}</small>
-    </div>
-  {:else}
-    <div class="logs-file-list">
-      {#each files as f (f.path)}
-        <button type="button" class="logs-file {f.is_crash ? 'crash' : ''} {openFile?.path === f.path ? 'active' : ''}" onclick={() => openLog(f)}>
-          <i class={f.is_crash ? 'fa-solid fa-skull-crossbones' : 'fa-solid fa-file-lines'}></i>
-          <span class="logs-file-name">{f.name}</span>
-          <span class="logs-file-size">{fmtSize(f.size)}</span>
-        </button>
-      {/each}
-    </div>
-
-    {#if openFile}
-      <div class="logs-toolbar">
-        <span class="logs-open-name">{openFile.name}</span>
-        {#if openFile.is_crash}
-          <button
-            type="button"
-            class="btn-sm"
-            disabled={aiExplaining || openLoading || !geminiApiKey.trim()}
-            onclick={explainWithAi}
-            data-tooltip={geminiApiKey.trim()
-              ? undefined
-              : 'Add your own Gemini API key in Settings → System → AI to use this'}
-          >
-            {#if aiExplaining}
-              <Spinner size={12} />
-            {:else}
-              <i class="fa-solid fa-wand-magic-sparkles"></i>
-            {/if}
-            Explain with AI
-          </button>
-        {/if}
-        <button type="button" class="btn-sm" disabled={sharing || openLoading} onclick={share}>
-          {#if sharing}
-            <Spinner size={12} />
-          {:else}
-            <i class="fa-solid fa-share-nodes"></i>
-          {/if}
-          Share
-        </button>
-      </div>
-      {#if shareUrl}
-        <div class="logs-share-url">
-          <i class="fa-solid fa-link"></i>
-          <a href={shareUrl} target="_blank" rel="noreferrer">{shareUrl}</a>
-        </div>
-      {/if}
-      {#if aiError}
-        <span class="error-text logs-inline-error"><i class="fa-solid fa-triangle-exclamation"></i> {aiError}</span>
-      {/if}
-      {#if aiExplanation}
-        <div class="cache-notice logs-ai-notice">
-          <i class="fa-solid fa-wand-magic-sparkles"></i>
-          <span>{aiExplanation}</span>
-        </div>
-      {/if}
-      {#if openLoading}
-        <ListSkeleton rows={2} />
-      {:else}
-        <div class="logs-view">{#each openLines as ln, i (i)}<span class="log-line {lineLevel(ln)}">{ln}</span>{'\n'}{/each}</div>
-      {/if}
-    {/if}
-  {/if}
-</div>

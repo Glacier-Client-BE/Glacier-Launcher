@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier LeviLamina Mods</title>
+<script src="./asset-b3145ff6.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-e71922b2.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-8fc44570.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -14px; width: 4px; height: 20px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <strong style="font-size: 15px; font-weight: 600">LeviLamina mods</strong>
+      <span style="color: #9aa1b8">for</span>
+      <span style="height: 36px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); font-weight: 500; font-size: 13px"><img src="./asset-c4f6854a.svgxml" alt="" style="width: 18px; height: 18px">Bedrock</span>
+      <div style="flex: 1"></div>
+      <button aria-label="Refresh" style="width: 36px; height: 36px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"></path></svg></button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 16px; padding: 16px 24px">
+      <div style="display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0">
+        <label style="height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Search LeviLamina mods" placeholder="Search LeviLamina mods" style="flex: 1; min-width: 0; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+        <div style="flex: none; font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{countLabel}}</div>
+
+        <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; overflow: hidden">
+          <sc-for list="{{items}}" as="i" hint-placeholder-count="6">
+            <article style="display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06)">
+              <div style="display: flex; align-items: center; gap: 12px; min-width: 0">
+                <span style="width: 48px; height: 48px; flex: none; border-radius: 12px; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"></path></svg></span>
+                <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                  <strong style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.name}}</strong>
+                  <span style="display: flex; align-items: center; gap: 12px; font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums"><span>v{{i.v}}</span><span style="display: flex; align-items: center; gap: 4px">{{i.stars}} stars</span></span>
+                </div>
+                <div style="display: flex; gap: 8px; flex: none; align-items: center">
+                  <sc-if value="{{i.busy}}" hint-placeholder-val="{{false}}">
+                    <div style="width: 120px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 11px; font-weight: 500; color: #c3c8da; text-align: right; font-variant-numeric: tabular-nums">{{i.pct}}</span><div style="height: 6px; border-radius: 999px; background: #0c0d18; overflow: hidden"><span style="display: block; height: 100%; width: {{i.pw}}; border-radius: 999px; background: #7289da"></span></div></div>
+                  </sc-if>
+                  <sc-if value="{{i.install}}" hint-placeholder-val="{{false}}">
+                    <button aria-label="Install" style="height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: {{i.ibg}}; color: {{i.ifg}}; font: 600 12px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 6px; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"></path></svg>Install</button>
+                  </sc-if>
+                  <sc-if value="{{i.more}}" hint-placeholder-val="{{false}}">
+                    <button aria-label="More actions" style="width: 36px; height: 36px; border-radius: 10px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+                  </sc-if>
+                </div>
+              </div>
+              <p style="margin: 0; color: #c3c8da; font-size: 13px; line-height: 1.5">{{i.desc}}</p>
+              <sc-if value="{{i.confirm}}" hint-placeholder-val="{{false}}">
+                <div style="display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.06)">
+                  <span style="flex: 1; font-size: 12px; color: #c3c8da">Remove this mod</span>
+                  <button style="height: 32px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #9aa1b8; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Cancel</button>
+                  <button style="height: 32px; padding: 0 12px; border-radius: 10px; border: 0; background: #f04747; color: #ffffff; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">Remove</button>
+                </div>
+              </sc-if>
+              <sc-if value="{{i.busyRow}}" hint-placeholder-val="{{false}}">
+                <span style="font-size: 12px; color: #9aa1b8">Installing</span>
+              </sc-if>
+            </article>
+          </sc-for>
+        </div>
+      </div>
+
+      <aside style="display: flex; flex-direction: column; gap: 12px; min-height: 0">
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+          <strong style="font-size: 13px; font-weight: 600">Downloading</strong>
+          <sc-for list="{{queue}}" as="q" hint-placeholder-count="1">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="display: flex; align-items: center; gap: 8px"><span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{q.name}}</span><span style="font-size: 12px; font-weight: 500; color: #c3c8da; font-variant-numeric: tabular-nums">{{q.pct}}</span></div>
+              <div style="height: 6px; border-radius: 999px; background: #0c0d18; overflow: hidden"><span style="display: block; height: 100%; width: {{q.pw}}; border-radius: 999px; background: #7289da"></span></div>
+            </div>
+          </sc-for>
+        </div>
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 8px">
+          <strong style="font-size: 13px; font-weight: 600">Removing a mod</strong>
+          <p style="margin: 0; color: #9aa1b8; font-size: 12px; line-height: 1.6">The mod leaves the list at once. Its files are deleted when the undo window closes, so a mistake can still be reverted.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const base = { install: false, more: false, busy: false, busyRow: false, confirm: false, pw: '0%', pct: '', ibg: '#1a1d33', ifg: '#eaecf6' };
+    const items = [
+      { ...base, name: 'Lamina Chat Tools', v: '1.4.2', stars: '318', desc: 'Chat formatting, mentions and a searchable message log.', install: true, ibg: '#7289da', ifg: '#0a0b14' },
+      { ...base, name: 'Nether Compass', v: '0.9.1', stars: '142', desc: 'Shows the matching Overworld coordinate in the HUD.', confirm: true, more: true },
+      { ...base, name: 'Warp Pads', v: '2.0.0', stars: '207', desc: 'Placeable teleport pads with named destinations.', busy: true, pw: '64%', pct: '64%' },
+      { ...base, name: 'Mob Health Bars', v: '1.1.0', stars: '96', desc: 'Shows health above hostile mobs, with a toggle.', more: true },
+      { ...base, name: 'Auto Sort Chests', v: '0.6.3', stars: '74', desc: 'Sorts chest contents by category with one key press.', install: true },
+      { ...base, name: 'Fps Counter Plus', v: '3.2.0', stars: '58', desc: 'Frame-time graph and a low-end mode for weaker GPUs.', install: true }
+    ];
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html', true),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      items,
+      countLabel: '48 mods from the LeviLamina catalog',
+      queue: [{ name: 'Warp Pads', pw: '64%', pct: '64%' }]
+    };
+  }
+}
+</script>
+
+
+</body></html>

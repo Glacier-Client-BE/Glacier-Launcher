@@ -25,6 +25,12 @@ pub struct CfFile {
     pub download_url: String,
     pub file_length: i64,
     pub display_name: String,
+    /// The file's SHA-1 as CurseForge lists it; empty when it lists none.
+    #[serde(default)]
+    pub sha1: String,
+    /// The Minecraft versions the file says it is made for.
+    #[serde(default)]
+    pub game_versions: Vec<String>,
 }
 
 /// Result of a CurseForge search request.
@@ -63,6 +69,12 @@ pub struct MrVersion {
     pub changelog: Option<String>,
     #[serde(default)]
     pub dependencies: Vec<MrDependency>,
+    /// Minecraft versions the file targets (Modrinth `game_versions`).
+    #[serde(default)]
+    pub game_versions: Vec<String>,
+    /// Loaders the file targets (Modrinth `loaders`, e.g. "fabric").
+    #[serde(default)]
+    pub loaders: Vec<String>,
 }
 
 /// One entry of a Modrinth version's `dependencies` array (feature 12:
@@ -80,6 +92,32 @@ pub struct MrDependency {
 pub struct MrSearchResult {
     pub projects: Vec<MrProject>,
     pub total_count: i32,
+}
+
+/// One gallery image on a Modrinth project page.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MrGalleryImage {
+    pub url: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+}
+
+/// One row of a project's full version list (the "All versions" view).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MrVersionSummary {
+    pub name: String,
+    pub version_number: String,
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+    pub date_published: String,
+    pub downloads: i64,
+}
+
+/// Gallery plus version list for one project (`get_modrinth_project_details`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MrProjectDetails {
+    pub gallery: Vec<MrGalleryImage>,
+    pub versions: Vec<MrVersionSummary>,
 }
 
 /// A mod loader kind, kept distinct because each has its own manifest shape

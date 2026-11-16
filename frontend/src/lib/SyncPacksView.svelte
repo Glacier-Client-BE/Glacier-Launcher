@@ -16,7 +16,8 @@
   import PanelHeader from './components/PanelHeader.svelte'
   import Modal from './components/Modal.svelte'
   import type { JavaInstance } from './settings'
-  import ListSkeleton from './components/ListSkeleton.svelte'
+  import { once, isBusy } from './ui/once'
+  import { deferDelete } from './ui/undo'
 
   let {
     onBack,
@@ -86,6 +87,7 @@
   let packs = $state<SyncPack[]>([])
   let instances = $state<JavaInstance[]>([])
   let isLoading = $state(true)
+  let loadError = $state('')
   let busy = $state(false)
 
   // Create-pack modal.
@@ -103,6 +105,11 @@
   let report = $state<SyncReport | null>(null)
   let previewing = $state(false)
   let applying = $state(false)
+
+  /** Flat neutral cover tile (no hue-per-name colour washes). */
+  function coverTint(_name: string): string {
+    return 'var(--bg-raised)'
+  }
 
   function instanceName(id: string): string {
     return instances.find((i) => i.id === id)?.name ?? id
@@ -167,9 +174,11 @@
         invoke<SyncPack[]>('list_sync_packs'),
         invoke<JavaInstance[]>('list_java_instances'),
       ])
-      packs = p
+      packs = p.filter((x) => !pendingDeletes.has(x.id))
       instances = i
+      loadError = ''
     } catch (e) {
+      loadError = String(e)
       onToast?.(String(e), 'error')
     } finally {
       isLoading = false
@@ -215,6 +224,9 @@
   }
 
   async function createPack() {
+    await once('sync-create', createPackInner)
+  }
+  async function createPackInner() {
     const id = newPackId.trim()
     const name = newPackName.trim()
     if (!id || !name || draftTargets.length === 0) {
@@ -234,17 +246,41 @@
     }
   }
 
-  async function deletePack(pack: SyncPack) {
-    busy = true
-    try {
-      await invoke('delete_sync_pack', { packId: pack.id })
-      await reload()
-      onToast?.(t('toast.deletedQuotedName', { name: pack.name }), 'info')
-    } catch (e) {
-      onToast?.(String(e), 'error')
-    } finally {
-      busy = false
-    }
+  /** Packs inside their Undo window; kept hidden even if a reload races in. */
+  const pendingDeletes = new Set<string>()
+
+  function deletePack(pack: SyncPack) {
+    if (pendingDeletes.has(pack.id)) return
+    if (!window.confirm(`Delete sync pack "${pack.name}"? This cannot be undone.`)) return
+    const idx = packs.findIndex((x) => x.id === pack.id)
+    pendingDeletes.add(pack.id)
+    deferDelete({
+      label: t('toast.deletedQuotedName', { name: pack.name }),
+      hide: () => {
+        packs = packs.filter((x) => x.id !== pack.id)
+        // A pack being deleted can't be the target of an open apply dialog.
+        if (activePack?.id === pack.id) closeApplyModal()
+      },
+      restore: () => {
+        pendingDeletes.delete(pack.id)
+        if (!packs.some((x) => x.id === pack.id)) {
+          const next = [...packs]
+          next.splice(Math.min(Math.max(idx, 0), next.length), 0, pack)
+          packs = next
+        }
+      },
+      commit: async () => {
+        try {
+          await invoke('delete_sync_pack', { packId: pack.id })
+        } finally {
+          pendingDeletes.delete(pack.id)
+        }
+        await reload()
+      },
+      onError: () => {
+        void reload()
+      },
+    })
   }
 
   // ------------------------------------------------------------ apply flow
@@ -273,6 +309,9 @@
   }
 
   async function runPreview() {
+    await once('sync-preview', runPreviewInner)
+  }
+  async function runPreviewInner() {
     if (!activePack || selectedInstanceIds.size === 0) return
     previewing = true
     try {
@@ -296,6 +335,9 @@
   )
 
   async function runApply() {
+    await once('sync-apply', runApplyInner)
+  }
+  async function runApplyInner() {
     if (!activePack || !canApply) return
     applying = true
     try {
@@ -321,6 +363,9 @@
   let resolvingKey = $state<string | null>(null)
 
   async function resolveConflict(instanceId: string, targetLabel: string, strategy: AdoptStrategy) {
+    await once('sync-resolve:' + instanceId + '::' + targetLabel, () => resolveConflictInner(instanceId, targetLabel, strategy))
+  }
+  async function resolveConflictInner(instanceId: string, targetLabel: string, strategy: AdoptStrategy) {
     if (!activePack) return
     const key = `${instanceId}::${targetLabel}`
     resolvingKey = key
@@ -345,6 +390,9 @@
   }
 
   async function runDetach(instanceId: string, mode: DetachMode) {
+    await once('sync-detach:' + instanceId, () => runDetachInner(instanceId, mode))
+  }
+  async function runDetachInner(instanceId: string, mode: DetachMode) {
     if (!activePack) return
     busy = true
     try {
@@ -374,7 +422,7 @@
       data-tooltip={t('tt.refresh')}
       aria-label={t('tt.refresh')}
     >
-      <i class="fa-solid fa-rotate"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
     </button>
     <button
       type="button"
@@ -384,124 +432,76 @@
       data-tooltip={t('tt.newSyncPack')}
       aria-label={t('tt.newSyncPack')}
     >
-      <i class="fa-solid fa-plus"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
   {/snippet}
 </PanelHeader>
 
-<div class="panel-body">
-  <p class="instance-hint" style="margin-bottom:10px;">
+<div class="sp-layout">
+<div class="panel-body sp-body">
+  <p class="instance-hint sp-intro">
     A sync pack keeps a directory, a merged file, or a mod list identical across the Java instances it's applied to.
     Nothing is ever touched without a preview first.
   </p>
 
   {#if isLoading}
-    <ListSkeleton rows={4} />
-  {:else if packs.length === 0}
-    <div class="empty-state">
-      <i class="fa-solid fa-arrows-turn-to-dots"></i>
-      <span>{t('empty.noSyncPacksYetCreateOne')}</span>
-    </div>
-  {:else}
-    {#each packs as pack (pack.id)}
-      {@const trackingCount = instances.filter((i) => i.sync_pack_ids?.includes(pack.id)).length}
-      <div class="instance-card">
-        <div class="instance-card-head">
-          <span><i class="fa-solid fa-arrows-turn-to-dots"></i> {pack.name}</span>
-          <div style="flex:1"></div>
-          <span class="instance-hint">{trackingCount} instance{trackingCount === 1 ? '' : 's'}</span>
-        </div>
-        <div class="instance-hint" style="margin-bottom:8px;">
-          {#each pack.targets as target, i (i)}
-            <div>{targetLabel(target)}</div>
-          {/each}
-        </div>
-        <div class="profile-actions">
-          <button class="btn-sm" onclick={() => openApplyModal(pack)} disabled={busy}>
-            <i class="fa-solid fa-arrows-rotate"></i> Apply to instances
-          </button>
-          <button class="btn-sm skin-btn-ghost" onclick={() => deletePack(pack)} disabled={busy}>
-            <i class="fa-solid fa-trash"></i> {t('common.delete')}
-          </button>
-        </div>
-      </div>
-    {/each}
-  {/if}
-</div>
-
-<!-- Create pack -->
-<Modal open={showCreateModal} title="New Sync Pack" icon="fa-solid fa-plus" onClose={() => (showCreateModal = false)}>
-  <div class="setting-row">
-    <label for="sync-pack-id">{t('label.packId')}</label>
-    <input id="sync-pack-id" class="setting-input" placeholder="shared-resourcepacks" bind:value={newPackId} />
-  </div>
-  <div class="setting-row">
-    <label for="sync-pack-name">{t('label.name')}</label>
-    <input id="sync-pack-name" class="setting-input" placeholder={t('ph.sharedResourcepacks')} bind:value={newPackName} />
-  </div>
-
-  <span class="panel-section-label">{t('label.targets')}</span>
-  <div class="setting-row">
-    <select class="setting-select" bind:value={newTargetKind} aria-label={t('tt.targetKind')}>
-      <option value="DirLink">Directory link (e.g. resourcepacks)</option>
-      <option value="FileMerge">Merged file (options.txt)</option>
-      <option value="FileCopy">Copied file (e.g. icon.png)</option>
-      <option value="Mods">{t('x.modIdList')}</option>
-    </select>
-  </div>
-  {#if newTargetKind === 'Mods'}
-    <div class="setting-row">
-      <input
-        class="setting-input"
-        placeholder="sodium, lithium, iris"
-        bind:value={newTargetModIds}
-        onkeydown={(e) => { if (e.key === 'Enter') addDraftTarget() }}
-      />
-      <button class="vcs-btn" onclick={addDraftTarget} aria-label={t('tt.addTarget')}><i class="fa-solid fa-plus"></i></button>
-    </div>
-  {:else}
-    <div class="setting-row">
-      <input
-        class="setting-input"
-        placeholder={newTargetKind === 'FileMerge' ? 'options.txt' : 'resourcepacks'}
-        bind:value={newTargetPath}
-        onkeydown={(e) => { if (e.key === 'Enter') addDraftTarget() }}
-      />
-      <button class="vcs-btn" onclick={addDraftTarget} aria-label={t('tt.addTarget')}><i class="fa-solid fa-plus"></i></button>
-    </div>
-  {/if}
-
-  {#if draftTargets.length > 0}
-    <div class="instance-hint">
-      {#each draftTargets as target, i (i)}
-        <div class="instance-row">
-          <span>{targetLabel(target)}</span>
-          <div style="flex:1"></div>
-          <button class="instance-icon-btn" onclick={() => removeDraftTarget(i)} aria-label={t('tt.removeTarget')}>
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
+    <div class="cv-grid">
+      {#each Array(6) as _, i (i)}
+        <div class="cv-card is-skeleton"><div class="cv"></div><div class="cv-body"><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line skeleton-line-sm"></div></div></div>
       {/each}
     </div>
+  {:else if loadError && packs.length === 0}
+    <div class="empty-state">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>
+      <span>Couldn't load sync packs</span>
+      <small>{loadError}</small>
+      <button type="button" class="btn-sm" onclick={reload}>{t('common.retry')}</button>
+    </div>
+  {:else if packs.length === 0}
+    <div class="empty-state">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h10"/><path d="M17 3l3 3-3 3M17 15l3 3-3 3"/></svg>
+      <span>{t('empty.noSyncPacksYetCreateOne')}</span>
+      <small>Create a pack, then apply it to the instances that should share it</small>
+    </div>
+  {:else}
+    <div class="cv-grid">
+    {#each packs as pack (pack.id)}
+      {@const trackingCount = instances.filter((i) => i.sync_pack_ids?.includes(pack.id)).length}
+      {@const tint = coverTint(pack.name)}
+      <article class="cv-card" style="--cv-tint:{tint}">
+        <div class="sp-strip">
+          <img src="/images/mc-java-logo.png" alt="" width="32" height="32" />
+          <span>{trackingCount} instance{trackingCount === 1 ? '' : 's'}</span>
+        </div>
+        <div class="cv-icon sp-hide"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h10"/><path d="M17 3l3 3-3 3M17 15l3 3-3 3"/></svg></div>
+        <div class="cv-body">
+          <div class="cv-title sync-pack-name" title={pack.name}>{pack.name}</div>
+          <div class="cv-sub">{pack.targets.length} target{pack.targets.length === 1 ? '' : 's'}</div>
+          <div class="sync-targets">
+            {#each pack.targets as target, i (i)}
+              <div class="sync-target" title={targetLabel(target)}>{targetLabel(target)}</div>
+            {/each}
+          </div>
+          <div class="cv-actions">
+            <button class="btn-sm" onclick={() => openApplyModal(pack)} disabled={busy}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg> Apply to instances
+            </button>
+            <details class="sp-more">
+              <summary class="lib-more" aria-label="More actions" title="More actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
+              <div class="bw-menu" role="menu">
+                <button type="button" role="menuitem" class="is-danger" onclick={() => deletePack(pack)} disabled={busy}>{t('common.delete')}</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </article>
+    {/each}
+    </div>
   {/if}
-
-  <div class="profile-actions" style="margin-top:14px;">
-    <button class="btn-sm" onclick={createPack} disabled={busy}>
-      <i class="fa-solid fa-check"></i> Create pack
-    </button>
-    <button class="btn-sm skin-btn-ghost" onclick={() => (showCreateModal = false)}>{t('common.cancel')}</button>
-  </div>
-</Modal>
-
-<!-- Apply / preview -->
-<Modal
-  open={activePack !== null}
-  title={activePack ? `Apply "${activePack.name}"` : ''}
-  icon="fa-solid fa-arrows-rotate"
-  onClose={closeApplyModal}
-  class="sync-apply-modal"
->
+</div>
+<aside class="sp-aside" aria-label="Preview">
   {#if activePack}
+    <div class="sp-aside-head"><div><strong>Apply "{activePack.name}"</strong><span>Preview first, then apply to the selected instances</span></div><button type="button" class="sp-aside-x" aria-label="Close" onclick={closeApplyModal}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
     <span class="panel-section-label">{t('nav.instances')}</span>
     <div class="instance-hint">
       {#each instances as inst (inst.id)}
@@ -519,26 +519,27 @@
               class="instance-icon-btn"
               data-tooltip={t('tt.detachKeepCurrentContent')}
               aria-label={t('tt.detachKeepContent')}
+              disabled={isBusy('sync-detach:' + inst.id)}
               onclick={() => runDetach(inst.id, 'Materialize')}
             >
-              <i class="fa-solid fa-link-slash"></i>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg>
             </button>
           {/if}
         </label>
       {/each}
     </div>
 
-    <div class="profile-actions" style="margin-top:10px;">
-      <button class="btn-sm" onclick={runPreview} disabled={previewing || selectedInstanceIds.size === 0}>
-        <i class="fa-solid fa-magnifying-glass"></i> {previewing ? 'Previewing…' : 'Preview'}
+    <div class="profile-actions" style="margin-top:12px;">
+      <button class="btn-sm" onclick={runPreview} disabled={previewing || isBusy('sync-preview') || selectedInstanceIds.size === 0}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg> {previewing ? 'Previewing…' : 'Preview'}
       </button>
       <button
-        class="btn-sm"
+        class="btn-sm btn-primary"
         onclick={runApply}
-        disabled={!canApply || applying}
+        disabled={!canApply || applying || isBusy('sync-apply')}
         data-tooltip={report ? '' : 'Run a preview first'}
       >
-        <i class="fa-solid fa-check"></i> {applying ? 'Applying…' : 'Apply'}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg> {applying ? 'Applying…' : 'Apply'}
       </button>
     </div>
 
@@ -559,15 +560,15 @@
             <div class="instance-hint" style="padding-left:8px;">{e.detail}</div>
             {#if e.action === 'ConflictNeedsResolution'}
               {@const key = `${e.instance_id}::${e.target_label}`}
-              {@const busyHere = resolvingKey === key}
-              <div class="profile-actions" style="padding-left:8px; margin-bottom:6px;">
+              {@const busyHere = resolvingKey === key || isBusy('sync-resolve:' + key)}
+              <div class="profile-actions" style="padding-left:8px; margin-bottom:8px;">
                 <button
                   class="btn-sm"
                   disabled={busyHere}
                   onclick={() => resolveConflict(e.instance_id, e.target_label, 'KeepExisting')}
                   data-tooltip={t('tt.thisInstanceSCurrentContentBecomes')}
                 >
-                  <i class="fa-solid fa-hard-drive"></i> Keep this instance's version
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h18v6H3zM4 13l2-7h12l2 7M6 17h.01"/></svg> Keep this instance's version
                 </button>
                 <button
                   class="btn-sm"
@@ -575,7 +576,7 @@
                   onclick={() => resolveConflict(e.instance_id, e.target_label, 'TakePackVersion')}
                   data-tooltip={t('tt.discardThisInstanceSCurrentContent')}
                 >
-                  <i class="fa-solid fa-arrows-turn-to-dots"></i> Take pack version
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h10"/><path d="M17 3l3 3-3 3M17 15l3 3-3 3"/></svg> Take pack version
                 </button>
                 {#if conflictTargetKind(e.target_label) === 'FileMerge'}
                   <button
@@ -584,7 +585,7 @@
                     onclick={() => resolveConflict(e.instance_id, e.target_label, 'Merge')}
                     data-tooltip={t('tt.combineBothPackManagedKeysWin')}
                   >
-                    <i class="fa-solid fa-code-merge"></i> Merge
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/></svg> Merge
                   </button>
                 {/if}
               </div>
@@ -593,11 +594,218 @@
         </div>
       {/if}
     {/if}
+  {:else}
+    <div class="sp-aside-head"><div><strong>Preview</strong><span>Pick "Apply to instances" on a pack to preview what would change</span></div></div>
   {/if}
+</aside>
+</div>
+
+
+<!-- Create pack -->
+<Modal open={showCreateModal} title="New Sync Pack" icon="fa-solid fa-plus" onClose={() => (showCreateModal = false)}>
+  <div class="sp-dlg">
+    <div class="sp-dlg-pair">
+      <label class="sp-field" for="sync-pack-id">
+        <span>{t('label.packId')}</span>
+        <input id="sync-pack-id" class="setting-input" placeholder="shared-resourcepacks" spellcheck="false" bind:value={newPackId} />
+      </label>
+      <label class="sp-field" for="sync-pack-name">
+        <span>{t('label.name')}</span>
+        <input id="sync-pack-name" class="setting-input" placeholder={t('ph.sharedResourcepacks')} bind:value={newPackName} />
+      </label>
+    </div>
+
+    <div class="sp-field">
+      <span>{t('label.targets')}</span>
+      <div class="sp-dlg-add">
+        <select class="setting-select" bind:value={newTargetKind} aria-label={t('tt.targetKind')}>
+          <option value="DirLink">Directory link (e.g. resourcepacks)</option>
+          <option value="FileMerge">Merged file (options.txt)</option>
+          <option value="FileCopy">Copied file (e.g. icon.png)</option>
+          <option value="Mods">{t('x.modIdList')}</option>
+        </select>
+        {#if newTargetKind === 'Mods'}
+          <input
+            class="setting-input"
+            placeholder="sodium, lithium, iris"
+            aria-label="Target mod IDs"
+            bind:value={newTargetModIds}
+            onkeydown={(e) => { if (e.key === 'Enter') addDraftTarget() }}
+          />
+        {:else}
+          <input
+            class="setting-input"
+            placeholder={newTargetKind === 'FileMerge' ? 'options.txt' : 'resourcepacks'}
+            aria-label="Target path"
+            bind:value={newTargetPath}
+            onkeydown={(e) => { if (e.key === 'Enter') addDraftTarget() }}
+          />
+        {/if}
+        <button type="button" class="sp-dlg-plus" onclick={addDraftTarget} aria-label={t('tt.addTarget')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <span class="sp-dlg-hint">Directory link shares a folder such as resourcepacks. Merged file combines options.txt lines.</span>
+      {#if draftTargets.length > 0}
+        <div class="sp-dlg-list">
+          {#each draftTargets as target, i (i)}
+            <div class="sp-dlg-item">
+              <span class="sp-dlg-label">{targetLabel(target)}</span>
+              <button type="button" class="sp-dlg-x" onclick={() => removeDraftTarget(i)} aria-label={t('tt.removeTarget')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  <div class="profile-actions sp-dlg-foot">
+    <button class="btn-sm skin-btn-ghost" onclick={() => (showCreateModal = false)}>{t('common.cancel')}</button>
+    <button class="btn-sm btn-primary" onclick={createPack} disabled={busy || isBusy('sync-create')}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg> Create pack
+    </button>
+  </div>
 </Modal>
 
 <style>
   .sync-report-bad { color: var(--red); }
   .sync-report-good { color: var(--green); }
   .sync-report-neutral { opacity: 0.75; }
+  .instance-hint {
+    line-height: 1.5;
+    text-wrap: pretty;
+    max-width: 65ch;
+    font-variant-numeric: tabular-nums;
+  }
+  .instance-row[style*="cursor:pointer"]:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .instance-row[style*="cursor:pointer"] {
+    min-height: 32px;
+  }
+  .sync-pack-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sync-targets {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-dim);
+  }
+  .sync-target {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cv-icon i {
+    font-size: 18px;
+    color: var(--text-dim);
+  }
+  .cv-card {
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    box-shadow: none;
+  }
+  .cv-body { padding: 16px; gap: 12px; }
+  .cv-title { font-size: 15px; font-weight: 600; color: var(--text); }
+  .cv-sub { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .sync-targets {
+    gap: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--bg-inset);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .cv-actions .btn-sm {
+    height: 36px;
+    border-radius: 10px;
+    background: var(--bg-raised);
+    color: var(--text);
+    border: 0;
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .cv-actions .btn-danger { background: transparent; color: var(--text-dim); }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    border: 0;
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .panel-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .setting-row label { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+  .setting-input, .setting-select {
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: var(--bg-inset);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .instance-row { border-radius: 10px; min-height: 40px; }
+  .sp-more { position: relative; display: inline-flex; }
+  .sp-more > summary { list-style: none; cursor: pointer; }
+  .sp-more > summary::-webkit-details-marker { display: none; }
+  .sp-more .bw-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 160px;
+    display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 10px;
+    background: var(--bg-panel); border: 1px solid var(--line-strong); }
+  .sp-more .bw-menu button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--text-muted); font: 500 13px 'Plus Jakarta Sans'; text-align: left; cursor: pointer; }
+  .sp-more .bw-menu button:hover { background: var(--bg-raised); color: var(--text); }
+  .sp-more .bw-menu .is-danger { color: var(--red); }
+  .sp-more[open] > summary { background: var(--bg-item); }
+  .sp-body { padding: 20px 24px; gap: 16px; }
+  .sp-intro { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 1.5; max-width: 62ch; }
+  .sp-body .cv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cv-card { overflow: hidden; }
+  .sp-hide { display: none; }
+  .sp-strip { height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: var(--bg-raised); border-bottom: 1px solid var(--line-strong); font-size: 12px; color: var(--text-dim); }
+  .sp-dlg { display: flex; flex-direction: column; gap: 16px; }
+  .sp-dlg-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; }
+  .sp-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .sp-field > span { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+  .sp-dlg-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 8px; }
+  .sp-dlg-plus { height: 40px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-raised); color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sp-dlg .setting-input, .sp-dlg .setting-select { width: 100%; min-width: 0; font-family: inherit; outline: none; }
+  .sp-dlg .setting-input:focus, .sp-dlg .setting-select:focus { border-color: var(--accent); }
+  .sp-dlg-hint { font-size: 12px; color: var(--text-dim); }
+  .sp-dlg-list { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 16px; background: var(--bg-inset); border: 1px solid var(--line); }
+  .sp-dlg-item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 12px; font-weight: 500; }
+  .sp-dlg-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-dlg-x { width: 32px; height: 32px; border-radius: 10px; border: 0; background: transparent; color: var(--text-dim); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sp-dlg-x:hover { color: var(--text); }
+  .sp-dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 4px; }
+  .sp-dlg-foot .btn-sm { height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 600; font-size: 13px; }
+  .sp-dlg-foot .skin-btn-ghost { background: transparent; border: 0; color: var(--text-muted); }
+  .sp-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+  .sp-layout > .sp-body { min-width: 0; }
+  .sp-aside { margin: 20px 24px 20px 0; padding: 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px; overflow-y: auto; min-width: 0; }
+  .sp-aside-head { display: flex; align-items: flex-start; gap: 8px; }
+  .sp-aside-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .sp-aside-head strong { font-size: 14px; font-weight: 600; }
+  .sp-aside-head span { font-size: 12px; color: var(--text-dim); }
+  .sp-aside-x { width: 32px; height: 32px; border-radius: 10px; border: 0; background: transparent; color: var(--text-dim); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sp-aside .instance-hint { display: flex; flex-direction: column; gap: 8px; max-width: none; }
+  .sp-aside .instance-row { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 10px; background: var(--bg-inset); }
+  .sp-aside .profile-actions { display: flex; gap: 8px; }
+  .sp-aside .profile-actions .btn-sm { flex: 1; justify-content: center; height: 36px; border-radius: 10px; background: transparent; border: 1px solid var(--line-strong); color: var(--text); font-weight: 500; font-size: 13px; }
+  .sp-aside .profile-actions .btn-sm:disabled { color: #7d84a3; border-color: var(--line); }
+  .sp-aside .profile-actions .btn-primary { background: var(--accent); color: var(--on-accent); border: 0; font-weight: 600; }
 </style>

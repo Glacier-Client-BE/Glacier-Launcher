@@ -38,7 +38,7 @@
       aria-valuemax="100"
       aria-valuenow={pct}
     >
-      <div class="progress-bar-fill" style="width:{pct}%"></div>
+      <div class="progress-bar-fill" style="width:100%;transform:scaleX({Math.max(0, Math.min(1, progress))});transform-origin:left;transition:transform .25s linear"></div>
     </div>
     <span class="dl-pct">{pct}%</span>
   {/if}

@@ -28,6 +28,7 @@ pub fn list_running_instances(state: State<'_, AppState>) -> Vec<RunningProcess>
 /// single "last launched" PID) and removes it from the registry.
 #[tauri::command]
 pub async fn kill_instance(state: State<'_, AppState>, instance_id: String) -> Result<(), String> {
+    crate::commands::console::note_stop_requested();
     state.java_processes.kill(&instance_id)
 }
 

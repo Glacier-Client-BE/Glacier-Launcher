@@ -22,12 +22,33 @@ pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
 const LEGACY_SETTINGS_FILE: &str = "glacier-settings.json";
 const SETTINGS_FILE: &str = "settings.json";
 
-/// `%USERPROFILE%\Glacier Launcher` - matches LauncherUtilityService.LauncherRoot.
+/// `%USERPROFILE%\Glacier Launcher` - matches LauncherUtilityService.LauncherRoot,
+/// unless a completed data move left a pointer to another folder.
 pub fn launcher_root() -> PathBuf {
+    if let Some(moved) = moved_root() {
+        return moved;
+    }
     let home = std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
     home.join("Glacier Launcher")
+}
+
+/// The folder a data move switched to, read from `location.json` in the
+/// platform config dir (the file the data move writes). Ignored when that
+/// folder no longer exists, so a deleted move target falls back to the default.
+fn moved_root() -> Option<PathBuf> {
+    let config = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?)
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?
+    };
+    let text = std::fs::read_to_string(config.join("glacier-launcher-location").join("location.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let root = PathBuf::from(value.get("root")?.as_str()?);
+    root.is_dir().then_some(root)
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -240,6 +261,25 @@ pub struct LauncherSettings {
 
     pub java_skin_slim_model: bool,
 
+    /// Show the player's character above the launch button on Home.
+    #[serde(default = "default_home_skin_visible")]
+    pub home_skin_visible: bool,
+    /// A skin PNG the player picked for the Bedrock home character, used when
+    /// the equipped skin is an encrypted Marketplace skin or character-creator outfit.
+    pub home_skin_path: String,
+    /// Download a newer launcher release in the background and offer a restart.
+    #[serde(default = "default_true_setting")]
+    pub auto_update_launcher: bool,
+    /// Keep Bedrock clients (Flarial, OderSo, LeviLamina, web custom clients) current.
+    #[serde(default = "default_true_setting")]
+    pub auto_update_clients: bool,
+    /// Keep Horizon on the newest nightly (on startup, and while the launcher is open).
+    #[serde(default = "default_true_setting")]
+    pub auto_update_horizon: bool,
+    /// Update an instance's mods to their newest compatible versions before it launches.
+    #[serde(default = "default_true_setting")]
+    pub auto_update_mods: bool,
+
     pub skin_viewer_mode: String,
     pub skin_viewer_model: String,
     pub skin_viewer_cape_mode: String,
@@ -285,6 +325,13 @@ pub struct LauncherSettings {
     pub discord_username: String,
     pub discord_avatar: String,
     pub discord_token: String,
+    /// Discord refresh token (identify scope). Discord access tokens expire
+    /// after ~7 days, so this is what keeps the avatar/username current.
+    #[serde(default)]
+    pub discord_refresh_token: String,
+    /// RFC 3339 expiry of `discord_token`; empty when unknown.
+    #[serde(default)]
+    pub discord_token_expiry: String,
 
     pub profile_display_mode: String,
 
@@ -445,6 +492,12 @@ impl Default for LauncherSettings {
 
             java_skin_slim_model: false,
 
+            home_skin_visible: true,
+            home_skin_path: String::new(),
+            auto_update_launcher: true,
+            auto_update_clients: true,
+            auto_update_horizon: true,
+            auto_update_mods: true,
             skin_viewer_mode: "2d".into(),
             skin_viewer_model: "default".into(),
             skin_viewer_cape_mode: "cape".into(),
@@ -487,6 +540,8 @@ impl Default for LauncherSettings {
             discord_username: String::new(),
             discord_avatar: String::new(),
             discord_token: String::new(),
+            discord_refresh_token: String::new(),
+            discord_token_expiry: String::new(),
 
             profile_display_mode: "auto".into(),
 
@@ -582,6 +637,14 @@ pub fn save(settings: &LauncherSettings) -> gl_persistence::Result<()> {
     write_to_disk(settings)?;
     *cache = Some(settings.clone());
     Ok(())
+}
+
+fn default_true_setting() -> bool {
+    true
+}
+
+fn default_home_skin_visible() -> bool {
+    true
 }
 
 #[cfg(test)]

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Install mod</title>
+<script src="./asset-bd8b4ddc.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-04533d9e.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+strong,h2{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <img src="./asset-63718c75.jpeg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; filter: blur(14px)">
+  <div style="position: absolute; inset: 0; background: rgba(5,6,12,.6)"></div>
+  <div role="dialog" aria-modal="true" aria-labelledby="dlg-install-title" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; box-sizing: border-box; border-radius: 20px; background: #121526; border: 1px solid rgba(255,255,255,.08); padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 16px">
+    <header style="display: flex; align-items: center; gap: 12px">
+      <span style="width: 40px; height: 40px; border-radius: 10px; flex: none; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"></path></svg></span>
+      <h2 id="dlg-install-title" style="margin: 0; flex: 1; font-size: 18px">Install 'Iris Shaders'</h2>
+      <button aria-label="Close" style="width: 32px; height: 32px; border-radius: 10px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </header>
+
+    <label style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; font-weight: 500; color: #9aa1b8">Version</span>
+      <sc-raw-select aria-label="Iris Shaders version" style="height: 40px; padding: 0 12px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'">
+        <option>1.8.8 for Fabric 1.21.11 (latest)</option>
+        <option>1.8.6 for Fabric 1.21.11</option>
+        <option>1.8.4 for Fabric 1.21.9</option>
+      </sc-raw-select>
+    </label>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; font-weight: 500; color: #9aa1b8">This will install 2 files</span>
+      <div style="border-radius: 16px; background: #0c0d18; border: 1px solid rgba(255,255,255,.06); padding: 4px; display: flex; flex-direction: column">
+        <label style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px">
+          <input type="checkbox" checked="" disabled="" aria-label="Iris Shaders (requested)" style="width: 16px; height: 16px; accent-color: #7289da; margin: 0">
+          <span style="flex: 1; min-width: 0"><strong style="display: block">iris-fabric-1.8.8.jar</strong><span style="font-size: 12px; color: #9aa1b8">Requested mod · Modrinth</span></span>
+        </label>
+        <label style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px">
+          <input type="checkbox" checked="" disabled="" aria-label="Sodium (required dependency)" style="width: 16px; height: 16px; accent-color: #7289da; margin: 0">
+          <span style="flex: 1; min-width: 0"><strong style="display: block">sodium-fabric-0.6.13.jar</strong><span style="font-size: 12px; color: #9aa1b8">Required dependency · Modrinth</span></span>
+          <span style="font-size: 12px; color: #c3c8da">Required</span>
+        </label>
+      </div>
+      <label style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: #0c0d18; border: 1px solid rgba(255,255,255,.06)">
+        <input type="checkbox" aria-label="Also install Lithium (optional)" style="width: 16px; height: 16px; accent-color: #7289da; margin: 0">
+        <span style="flex: 1; min-width: 0"><strong style="display: block">Lithium</strong><span style="font-size: 12px; color: #9aa1b8">Optional, adds server-side speedups</span></span>
+      </label>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #c3c8da">
+      <span style="width: 8px; height: 8px; border-radius: 999px; background: #faa61a; flex: none"></span>
+      <span>Conflicts: none. Iris needs Sodium 0.6 or newer on this instance.</span>
+    </div>
+
+    <footer style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px">
+      <button style="height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent; color: #c3c8da; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">Cancel</button>
+      <button style="height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-9"></path></svg>Install 2 files</button>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+
+
+</body></html>

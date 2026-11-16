@@ -27,7 +27,7 @@
   <View {...props} />
 {:catch err}
   <div class="lazy-view-error" role="alert" style="padding:24px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
-    <p style="margin:0;">Could not load this panel.</p>
+    <p style="margin:0;">Could not load this panel</p>
     <small style="opacity:0.7;word-break:break-word;">{String(err)}</small>
     <button type="button" class="btn-sm" onclick={retry}>Retry</button>
   </div>

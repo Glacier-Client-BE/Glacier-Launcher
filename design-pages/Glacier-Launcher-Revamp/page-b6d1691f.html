@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Home</title>
+<script src="./asset-3fa70643.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-702dcd3c.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14;font-variant-numeric:tabular-nums}
+a{color:#c3c8da}a:hover{color:#eaecf6}
+h1,h2,strong{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06); z-index: 1">
+    <span style="width: 44px; height: 44px; border-radius: 13px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 14px"><img src="./asset-7a7568af.png" alt="Glacier" style="width: 28px; height: 28px"></span>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 14px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+
+  <div style="position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <img src="./asset-01647de5.jpeg" alt="" style="position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 420px; object-fit: cover; filter: blur(10px) saturate(1.15); opacity: .75">
+    <div style="position: absolute; left: 0; right: 0; top: 0; height: 420px; background: linear-gradient(180deg, rgba(10,11,20,.2) 0%, rgba(10,11,20,.6) 60%, #0a0b14 100%)"></div>
+
+    <header style="position: relative; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 24px">
+      <strong style="font-size: 15px">Home</strong>
+      <div style="flex: 1"></div>
+      <div role="tablist" aria-label="Edition" style="display: flex; padding: 3px; gap: 2px; border-radius: 14px; background: rgba(12,13,24,.7); border: 1px solid rgba(255,255,255,.08)">
+        <sc-for list="{{editions}}" as="e" hint-placeholder-count="3">
+          <button role="tab" style="height: 34px; padding: 0 12px 0 9px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 11px; background: {{e.bg}}; color: {{e.fg}}; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer"><img src="{{e.icon}}" alt="" style="width: 18px; height: 18px">{{e.label}}</button>
+        </sc-for>
+      </div>
+      <button aria-label="Search" style="width: 40px; height: 40px; border-radius: 10px; background: rgba(12,13,24,.7); border: 1px solid rgba(255,255,255,.08); color: #eaecf6; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></button>
+      <button aria-label="Notifications, 1 new" style="position: relative; width: 40px; height: 40px; border-radius: 10px; background: rgba(12,13,24,.7); border: 1px solid rgba(255,255,255,.08); color: #eaecf6; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"></path></svg><span style="position: absolute; top: 7px; right: 8px; width: 8px; height: 8px; border-radius: 999px; background: #f04747"></span></button>
+      <button style="height: 40px; padding: 0 12px 0 6px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(12,13,24,.7); border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer"><span style="width: 28px; height: 28px; border-radius: 8px; background: #1a1d33; color: #c3c8da; font: 600 12px 'Plus Jakarta Sans'; display: flex; align-items: center; justify-content: center">P</span>PepeOnMCBE<span style="width: 7px; height: 7px; border-radius: 999px; background: #43b581"></span></button>
+    </header>
+
+    <main style="position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 8px 24px 20px">
+      <div style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+        <h1 style="margin: 4px 0 0; font-size: 30px; font-weight: 600; letter-spacing: -0.025em">Your world is still waiting</h1>
+        <section style="display: flex; align-items: stretch; gap: 0; border-radius: 16px; background: rgba(18,21,38,.82); border: 1px solid rgba(255,255,255,.08); overflow: hidden">
+          <div role="img" aria-label="Your skin" style="position: relative; width: 170px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center">
+            <span aria-hidden="true" style="position: absolute; left: 50%; bottom: 28px; width: 136px; height: 40px; margin-left: -68px; border-radius: 50%; background: rgba(255,255,255,.04)"></span>
+            <span style="position: relative; display: flex; flex-direction: column; align-items: center"><span style="width: 40px; height: 40px; background: #8a7fa8; box-shadow: inset 0 -11px 0 #e0b9c6, inset 0 14px 0 #6d6390"></span>
+            <span style="display: flex"><span style="width: 16px; height: 48px; background: #c63a4d"></span><span style="width: 40px; height: 48px; background: linear-gradient(90deg,#c63a4d 50%,#22357a 50%)"></span><span style="width: 16px; height: 48px; background: #22357a"></span></span>
+            <span style="display: flex"><span style="width: 20px; height: 50px; background: linear-gradient(180deg,#1b2350 70%,#e9e3ea 70%)"></span><span style="width: 20px; height: 50px; background: linear-gradient(180deg,#141b40 70%,#d9d2dc 70%)"></span></span>
+            </span>
+          </div>
+          <div style="flex: 1; min-width: 0; padding: 20px 22px 20px 6px; display: flex; flex-direction: column; gap: 14px">
+            <button style="height: 56px; padding: 0 14px; display: flex; align-items: center; gap: 12px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); color: #eaecf6; text-align: left; cursor: pointer">
+              <img src="./asset-8120f22d.png" alt="" style="width: 18px; height: 18px">
+              <span style="flex: 1; display: flex; flex-direction: column"><span style="font: 600 16px 'Plus Jakarta Sans'">Default</span><span style="font: 500 12px 'Plus Jakarta Sans'; color: #9aa1b8">Fabric 1.21.11 · 24 mods · Glacier Client</span></span>
+              <svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="#9aa1b8" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+            </button>
+            <div style="display: flex; gap: 10px">
+              <button style="flex: 1; height: 56px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 16px 'Plus Jakarta Sans'; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg>Launch</button>
+              <button aria-label="Instance settings" style="width: 56px; height: 56px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); color: #eaecf6; cursor: pointer"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"></path></svg></button>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+              <sc-for list="{{quick}}" as="q" hint-placeholder-count="2">
+                <a href="{{q.href}}" style="height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); color: #c3c8da; font-size: 12px; font-weight: 600; text-decoration: none"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{q.d}}"></path></svg>{{q.label}}</a>
+              </sc-for>
+              <details style="position: relative">
+                <summary style="height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); color: #c3c8da; font-size: 12px; font-weight: 600; cursor: pointer; list-style: none">More<svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></summary>
+                <div style="position: absolute; left: 0; top: 44px; z-index: 2; width: 180px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08)">
+                  <sc-for list="{{more}}" as="q" hint-placeholder-count="3">
+                    <a href="{{q.href}}" style="height: 36px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; color: #c3c8da; font-size: 12px; font-weight: 600; text-decoration: none"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{q.d}}"></path></svg>{{q.label}}</a>
+                  </sc-for>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 6px; min-height: 0">
+          <div style="display: flex; align-items: baseline; gap: 8px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Worlds &amp; servers</h2><span style="color: #9aa1b8; font-size: 12px">Bedrock and Java together</span><a href="Worlds.dc.html" style="margin-left: auto; font-size: 12px; font-weight: 600">See all</a></div>
+          <sc-for list="{{worlds}}" as="w" hint-placeholder-count="4">
+            <a href="#" style="display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 12px; border-radius: 10px; color: #eaecf6; text-decoration: none; background: {{w.bg}}">
+              <img src="{{w.ed}}" alt="" style="width: 18px; height: 18px; flex: none">
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><strong style="font-size: 14px">{{w.name}}</strong><span style="font-size: 12px; color: #9aa1b8">{{w.meta}}</span></span>
+              <span style="width: 64px; text-align: right; font-size: 12px; color: #9aa1b8">{{w.when}}</span>
+            </a>
+          </sc-for>
+        </section>
+      </div>
+
+      <aside style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+        <section style="border-radius: 16px; background: rgba(18,21,38,.82); border: 1px solid rgba(255,255,255,.08); padding: 16px; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; align-items: center; margin-bottom: 6px"><h2 style="margin: 0; font-size: 14px; font-weight: 600">Mods · 24</h2><a href="Mods.dc.html" style="margin-left: auto; font-size: 12px; font-weight: 600">Manage</a></div>
+          <sc-for list="{{mods}}" as="m" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 10px; height: 44px">
+              <span style="width: 32px; height: 32px; border-radius: 8px; background: #1a1d33; color: #c3c8da; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{m.ini}}</span>
+              <span style="flex: 1; display: flex; flex-direction: column"><strong style="font-size: 13px">{{m.name}}</strong><span style="font-size: 11px; color: #9aa1b8">{{m.ver}}</span></span>
+              <sc-if value="{{m.up}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; font-weight: 600; color: #faa61a">Update</span></sc-if>
+            </div>
+          </sc-for>
+        </section>
+        <section style="border-radius: 16px; background: rgba(18,21,38,.82); border: 1px solid rgba(255,255,255,.08); padding: 16px; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 14px; font-weight: 600">What's new</h2><span style="margin-left: auto; color: #9aa1b8; font-size: 12px; font-weight: 600">v2.0.1</span></div>
+          <p style="margin: 0; color: #c3c8da; font-size: 13px; line-height: 1.5">Client v6.2 HUD hotfix restores compatibility with Bedrock v26.30. Dawn, NoRisk and Horizon now credited.</p>
+          <button style="height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.05); color: #eaecf6; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">Update to 2.1.0</button>
+        </section>
+        <div style="display: flex; gap: 8px">
+          <span style="flex: 1; height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(18,21,38,.82); border: 1px solid rgba(255,255,255,.08); font-weight: 600; font-size: 13px"><img src="./asset-da2e19ed.png" alt="" style="width: 18px; height: 18px">1.26.6301.0</span>
+          <span style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(18,21,38,.82); border: 1px solid rgba(255,255,255,.08); color: #c3c8da; font-size: 13px"><span style="width: 7px; height: 7px; border-radius: 999px; background: #43b581"></span>Discord</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    const ed = (label, icon, on) => ({ label, icon, bg: on ? '#7289da' : 'transparent', fg: on ? '#0a0b14' : '#c3c8da' });
+    const B = '/_blob/1c997d76ac4eecc19dabe9d18ec58e13', J = '/_blob/1f7c41bfe21ab8a1f8ad5d340a912b8c';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html', true),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      editions: [ed('Bedrock', B), ed('Java', J, true), ed('Horizon', '/_blob/04c14a8167590f157df599bd4510dc2b')],
+      quick: [
+        { label: 'Backups', href: '#', d: 'M3 7h18v4H3zM5 11v9h14v-9' },
+        { label: 'Logs', href: '#', d: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5' }
+      ],
+      more: [
+        { label: 'Tweaks', href: '#', d: 'M4 20L16 8M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1z' },
+        { label: 'Photos', href: '#', d: 'M4 6h16v13H4zM8 15l3-3 3 3 2-2 2 2' },
+        { label: 'Open folder', href: '#', d: 'M3 6h6l2 2h10v11H3z' }
+      ],
+      worlds: [
+        { name: 'Survival 2026', meta: 'Default · Fabric 1.21.11', when: '2h ago', ed: J, bg: 'rgba(255,255,255,.04)' },
+        { name: 'Lucky SkyBlock V5.16', meta: '1.26.51.01 · LeviLamina', when: 'Yesterday', ed: B, bg: 'transparent' },
+        { name: 'Hive', meta: 'geo.hivebedrock.network', when: '3 days', ed: B, bg: 'transparent' },
+        { name: 'Creative build', meta: 'Default · Fabric 1.21.11', when: '1 week', ed: J, bg: 'transparent' }
+      ],
+      mods: [
+        { ini: 'So', name: 'Sodium', ver: '0.6.13' },
+        { ini: 'Ir', name: 'Iris Shaders', ver: '1.8.12', up: true },
+        { ini: 'Li', name: 'Lithium', ver: '0.15.0' },
+        { ini: 'Ji', name: 'JEI', ver: '19.21.0', up: true }
+      ]
+    };
+  }
+}
+</script>
+
+
+</body></html>

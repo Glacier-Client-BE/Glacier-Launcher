@@ -12,10 +12,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio.workspace = true
-reqwest.workspace = true
+reqwest = { workspace = true, features = ["native-tls"] }
 zip = "9"
 tempfile = "3"
 roxmltree = "0.20"
+gl-download = { path = "../gl-download" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

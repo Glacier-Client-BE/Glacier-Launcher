@@ -553,3 +553,16 @@ pub async fn delete_bedrock_instance(
         .map_err(|_| "bedrock instance service lock poisoned".to_string())?;
     svc.delete(&id).map_err(|e| e.to_string())
 }
+
+/// Installs a one-skin pack into the live `skin_packs` folder (Bedrock has no
+/// skin API); the user then picks it in the game's Dressing Room.
+#[tauri::command]
+pub async fn apply_bedrock_skin(png_path: String, slim: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gl_bedrock::skin_pack::apply_skin(Path::new(&png_path), slim)
+            .map(|p| p.display().to_string())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

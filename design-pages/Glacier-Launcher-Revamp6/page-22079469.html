@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Search</title>
+<script src="./asset-f8cda3e0.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-fb29a1b2.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}
+.kbd{display:inline-flex;align-items:center;justify-content:center;height:20px;min-width:20px;padding:0 6px;box-sizing:border-box;border:1px solid rgba(255,255,255,.12);border-radius:4px;font:400 11px ui-monospace,Consolas,monospace;color:#c3c8da}
+.btn{height:36px;padding:0 16px;border-radius:10px;border:0;display:inline-flex;align-items:center;gap:8px;font:600 13px 'Plus Jakarta Sans','Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}
+.btn-primary{background:#7289da;color:#0a0b14}
+.btn-ghost{background:transparent;color:#c3c8da}
+.btn-danger{background:#f04747;color:#fff}
+.icon-btn{width:32px;height:32px;border-radius:10px;border:0;background:transparent;color:#9aa1b8;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.tabular{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <img src="./asset-a9e6568f.jpeg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(10px) saturate(1.15); opacity: .5">
+  <div style="position: absolute; inset: 0; display: flex">
+    <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+      <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-a5c0fb1e.png" alt="" style="width: 28px; height: 28px"></a>
+      <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+        <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+      </sc-for>
+    </nav>
+    <div style="flex: 1; min-width: 0"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(5,6,12,.6)"></div>
+
+  <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center">
+    <div role="dialog" aria-label="Search" style="width: 640px; max-height: 600px; box-sizing: border-box; display: flex; flex-direction: column; background: #121526; border: 1px solid rgba(255,255,255,.08); border-radius: 20px; box-shadow: 0 24px 60px rgba(0,0,0,.5); overflow: hidden">
+      <label style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,.06); color: #9aa1b8">
+        <svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+        <input aria-label="Search" placeholder="Search clients, versions, settings" style="flex: 1; min-width: 0; background: none; border: 0; color: #eaecf6; font: 400 15px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; outline: none">
+      </label>
+
+      <div style="flex: 1; min-height: 0; overflow: hidden; padding: 8px 8px 4px; display: flex; flex-direction: column">
+        <sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+          <div style="padding: 8px 12px 4px; font-size: 12px; font-weight: 500; color: #9aa1b8">{{g.label}}</div>
+          <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+            <button type="button" style="width: 100%; height: 40px; flex: none; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 10px; background: {{r.bg}}; color: {{r.fg}}; text-align: left; cursor: pointer; font: 400 14px 'Plus Jakarta Sans', 'Segoe UI', sans-serif"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="{{r.ic}}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><span style="font-weight: 500; white-space: nowrap">{{r.label}}</span><span style="flex: 1; min-width: 0; font-size: 12px; color: #9aa1b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.sub}}</span><sc-for list="{{r.keys}}" as="k" hint-placeholder-count="2"><kbd class="kbd">{{k}}</kbd></sc-for></button>
+          </sc-for>
+        </sc-for>
+      </div>
+
+      <div style="height: 44px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 20px; border-top: 1px solid rgba(255,255,255,.06); color: #9aa1b8; font-size: 12px">
+        <span style="display: inline-flex; align-items: center; gap: 6px"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd>Navigate</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px"><kbd class="kbd">Enter</kbd>Open</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; margin-left: auto"><kbd class="kbd">Esc</kbd>Close</span>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const SEL = 'rgba(114,137,218,.14)';
+    const row = (label, sub, d, keys, sel) => ({ label, sub, d, keys: keys || [], bg: sel ? SEL : 'transparent', fg: sel ? '#eaecf6' : '#c3c8da', ic: sel ? '#b3c0ef' : '#9aa1b8' });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html', true),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      groups: [
+        { label: 'Panels', rows: [
+          row('Downloads', 'Active and recent downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', [], true),
+          row('Statistics', 'Playtime, sessions and launch history', 'M4 20V10M10 20V4M16 20v-7M2 20h20'),
+          row('News and updates', 'Changelogs and announcements', 'M4 5h13v14H4zM17 9h3v10a2 2 0 0 1-2 2H6')
+        ] },
+        { label: 'Instances', rows: [
+          row('Instances', 'Manage game instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5'),
+          row('Worlds', 'Manage Bedrock worlds', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'),
+          row('Java backups', 'Back up and restore Java worlds', 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2')
+        ] },
+        { label: 'Mods', rows: [
+          row('Mods', 'Manage installed mods', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z'),
+          row('Browse modpacks', 'Install CurseForge and Modrinth modpacks', 'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8')
+        ] },
+        { label: 'Settings', rows: [
+          row('Open settings', 'Every launcher setting', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', ['Ctrl', ','].slice(0, 2)),
+          row('Theme Studio', 'Customize the launcher appearance', 'M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5 0-3 3-1 4-2 2-4 2-6a7 7 0 0 0-8-5z')
+        ] }
+      ]
+    };
+  }
+}
+</script>
+
+
+</body></html>

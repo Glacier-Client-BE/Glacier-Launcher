@@ -36,6 +36,7 @@ pub mod pack;
 pub mod paths;
 pub mod screenshot;
 pub mod shader;
+pub mod skin_pack;
 mod util;
 pub mod world;
 pub mod wu;

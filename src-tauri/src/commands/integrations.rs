@@ -130,6 +130,7 @@ pub async fn login_discord(state: State<'_, AppState>) -> Result<DiscordProfile,
     if access_token.is_empty() {
         return Err("Discord did not return an access token.".to_string());
     }
+    let (refresh_token, expiry) = discord_token_fields(&token_json);
 
     let user_response = state
         .http
@@ -171,12 +172,127 @@ pub async fn login_discord(state: State<'_, AppState>) -> Result<DiscordProfile,
     settings.discord_username = username.clone();
     settings.discord_avatar = avatar_url.clone();
     settings.discord_token = access_token;
+    settings.discord_refresh_token = refresh_token;
+    settings.discord_token_expiry = expiry;
     gl_settings::save(&settings).map_err(|e| e.to_string())?;
 
     Ok(DiscordProfile {
         username,
         avatar: avatar_url,
     })
+}
+
+/// Turns the token response into `(refresh_token, expiry as RFC 3339)`.
+/// The expiry is 60 s early so a token is never used right at the boundary.
+fn discord_token_fields(token_json: &serde_json::Value) -> (String, String) {
+    let refresh = token_json
+        .get("refresh_token")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let expires_in = token_json
+        .get("expires_in")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
+    let expiry = if expires_in > 0 {
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
+            + expires_in
+            - 60;
+        crate::commands::launch::unix_to_rfc3339(at)
+    } else {
+        String::new()
+    };
+    (refresh, expiry)
+}
+
+/// Refreshes the Discord access token when it's expired (or missing an expiry),
+/// then re-reads `/users/@me` so the avatar and username follow Discord changes.
+/// Ports `DiscordAuth` refresh, which the C# version never had. Called on
+/// launcher start, so the footer avatar doesn't go stale after ~7 days.
+#[tauri::command]
+pub async fn refresh_discord_profile(state: State<'_, AppState>) -> Result<Option<DiscordProfile>, String> {
+    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
+    if !settings.discord_logged_in {
+        return Ok(None);
+    }
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let expiry = crate::commands::launch::time_from_rfc3339(&settings.discord_token_expiry)
+        .map(|s| s as i64)
+        .unwrap_or(0);
+    let expired = expiry <= now;
+
+    if expired {
+        if settings.discord_refresh_token.is_empty() {
+            // Tokens saved before refresh support can't be renewed silently.
+            return Err("Discord session expired. Log in again to refresh your avatar.".to_string());
+        }
+        let resp = state
+            .http
+            .post("https://discord.com/api/oauth2/token")
+            .form(&[
+                ("client_id", DISCORD_CLIENT_ID),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", settings.discord_refresh_token.as_str()),
+            ])
+            .send()
+            .await
+            .map_err(|e| format!("Discord token refresh failed: {e}"))?;
+        let token_json: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Discord token refresh response was not valid JSON: {e}"))?;
+        let access = token_json
+            .get("access_token")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if access.is_empty() {
+            return Err("Discord session expired. Log in again to refresh your avatar.".to_string());
+        }
+        let (refresh, expiry) = discord_token_fields(&token_json);
+        settings.discord_token = access;
+        if !refresh.is_empty() {
+            settings.discord_refresh_token = refresh;
+        }
+        settings.discord_token_expiry = expiry;
+    }
+
+    let user_json: serde_json::Value = state
+        .http
+        .get("https://discord.com/api/users/@me")
+        .bearer_auth(&settings.discord_token)
+        .send()
+        .await
+        .map_err(|e| format!("Discord profile fetch failed: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("Discord profile response was not valid JSON: {e}"))?;
+
+    let user_id = user_json.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let username = user_json.get("username").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let avatar_hash = user_json.get("avatar").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let avatar_url = if avatar_hash.is_empty() {
+        String::new()
+    } else {
+        format!("https://cdn.discordapp.com/avatars/{user_id}/{avatar_hash}.png")
+    };
+
+    settings.discord_user_id = user_id;
+    settings.discord_username = username.clone();
+    settings.discord_avatar = avatar_url.clone();
+    gl_settings::save(&settings).map_err(|e| e.to_string())?;
+
+    Ok(Some(DiscordProfile {
+        username,
+        avatar: avatar_url,
+    }))
 }
 
 /// The launcher's own window background (`frontend/public/images/bg.jpg`,
@@ -582,8 +698,7 @@ pub async fn start_discord_presence(state: State<'_, AppState>) -> Result<(), St
         .discord
         .lock()
         .map_err(|_| "discord service lock poisoned".to_string())?;
-    svc.start();
-    Ok(())
+    svc.start()
 }
 
 #[tauri::command]

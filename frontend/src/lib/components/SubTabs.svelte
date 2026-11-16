@@ -17,6 +17,8 @@
     | 'versions-instances'
     | 'packs-addons'
     | 'utilities'
+    | 'horizon-play'
+    | 'horizon-content'
 
   export type SubTab = { key: string; icon: string; img?: string; label: string }
 
@@ -37,7 +39,7 @@
 </script>
 
 <script lang="ts">
-
+  import { portal } from '../portal'
 
   let {
     strip,
@@ -64,6 +66,22 @@
 
   /** Port of `WorldsServersTabs`. */
   const WORLDS_SERVERS: SubTab[] = [
+    { key: 'worlds', icon: 'fa-solid fa-globe', label: 'Worlds' },
+    { key: 'servers', icon: 'fa-solid fa-server', label: 'Servers' },
+  ]
+
+  /**
+   * Horizon's strips link related panels only, as Java's and Bedrock's do, so
+   * each stays short enough to show every tab with no paging arrows. The home
+   * buttons reach each group; Settings stands alone like the other Settings panels.
+   */
+  const HORIZON_PLAY: SubTab[] = [
+    { key: 'versions', icon: 'fa-solid fa-box-archive', label: 'Versions' },
+    { key: 'instances', icon: 'fa-solid fa-layer-group', label: 'Instances' },
+    { key: 'launch', icon: 'fa-solid fa-terminal', label: 'Launch options' },
+  ]
+  const HORIZON_CONTENT: SubTab[] = [
+    { key: 'mods', icon: 'fa-solid fa-puzzle-piece', label: 'Mods' },
     { key: 'worlds', icon: 'fa-solid fa-globe', label: 'Worlds' },
     { key: 'servers', icon: 'fa-solid fa-server', label: 'Servers' },
   ]
@@ -95,14 +113,14 @@
         ? null
         : {
             key: 'clientlib',
-            icon: 'fa-solid fa-wand-sparkles',
+            icon: 'fa-solid fa-cube',
             img: edition === 'bedrock' ? '/images/clients/levi-lamina.svg' : undefined,
             label: 'Clients',
           },
       {
         key: 'tweaks',
-        icon: 'fa-solid fa-wand-magic-sparkles',
-        img: edition === 'java' ? '/images/vanilla-tweaks.svg' : edition === 'bedrock' ? '/images/bedrock-tweaks.svg' : undefined,
+        icon: 'fa-solid fa-sliders',
+        img: edition === 'java' ? '/images/vanilla-tweaks.png' : edition === 'bedrock' ? '/images/bedrock-tweaks.png' : undefined,
         label: 'Tweaks',
       },
       edition === 'java' ? null : { key: 'packs', icon: 'fa-solid fa-boxes-stacked', label: 'Manage' },
@@ -116,7 +134,11 @@
         ? VERSIONS_INSTANCES
         : strip === 'packs-addons'
           ? PACKS_ADDONS
-          : UTILITIES,
+          : strip === 'horizon-play'
+            ? HORIZON_PLAY
+            : strip === 'horizon-content'
+              ? HORIZON_CONTENT
+              : UTILITIES,
   )
 </script>
 
@@ -129,7 +151,7 @@
   (wrapping to a second row in the rare case it doesn't fit, instead of
   hiding tabs).
 -->
-<div class="versions-client-switcher {tabs.length <= 4 ? 'switcher-wrap' : ''}">
+<div class="versions-client-switcher subtabs {tabs.length <= 4 ? 'switcher-wrap' : ''}" use:portal={'tb-center'}>
   {#each tabs as tab (tab.key)}
     <button
       class="vcs-btn {active === tab.key ? 'active' : ''}"

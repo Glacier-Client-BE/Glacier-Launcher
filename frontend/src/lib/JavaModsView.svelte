@@ -1,8 +1,10 @@
 <script lang="ts">
   import { t } from './i18nStore.svelte'
+  import { untrack } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { open, save } from '@tauri-apps/plugin-dialog'
   import PanelHeader from './components/PanelHeader.svelte'
+  import PanelTabs from './components/PanelTabs.svelte'
   import SubTabs from './components/SubTabs.svelte'
   import InlineProgress from './components/InlineProgress.svelte'
   import IconBtn from './components/IconBtn.svelte'
@@ -12,6 +14,12 @@
   import { loadViewMode, saveViewMode, type ViewMode } from './viewMode'
   import type { LauncherSettings, JavaInstance } from './settings'
   import ListSkeleton from './components/ListSkeleton.svelte'
+  import Cover from './components/Cover.svelte'
+  import LoaderPicker from './components/LoaderPicker.svelte'
+  import { describeInstance, instanceColor, instanceInitials, loaderMeta } from './javaInstances'
+  import { swr, peek, invalidate } from './ui/swr'
+  import { once } from './ui/once'
+  import { deferDelete } from './ui/undo'
 
   /**
    * 1:1 port of the Java (`IsJava`) half of the `addons` panel -
@@ -23,10 +31,8 @@
    * datapacks, tools, curseforge, modrinth (Home.razor:2392-2419).
    *
    * Backend reality check - the loaders/mods tabs are fully wired to the
-   * java_mods.rs commands. Several other controls have NO backend command in
-   * `src-tauri/src/lib.rs`; per the porting rules those are rendered visibly
-   * disabled with an explanatory tooltip rather than faked. Each is marked
-   * with a `MISSING_*` constant below naming the command it needs.
+   * java_mods.rs commands. The file-count, backup and modpack-export controls
+   * are backed by real commands; the other controls are unchanged here.
    */
   let {
     settings,
@@ -60,16 +66,6 @@
     | 'curseforge'
     | 'modrinth'
 
-  // ---------------------------------------------------------------------
-  // Missing backend commands. Each string is used as the `data-tooltip` on
-  // the control the original would have wired up.
-  // ---------------------------------------------------------------------
-  const MISSING_FILE_LIST =
-    'Unavailable: needs a list_java_instance_files command (resourcepacks/shaderpacks/schematics)'
-  const MISSING_BACKUP = 'Unavailable: needs a backup_java_saves command'
-  const MISSING_EXPORT = 'Unavailable: needs an export_java_modpack command'
-  const MISSING_FILE_LIST_SCHEMATICS =
-    'Unavailable: needs a list_java_instance_files command (schematics)'
   // search_modrinth_projects / install_modrinth_mod now exist
   // (src-tauri/src/commands/java_mods.rs); the Modrinth tab below is wired up
   // for real. CurseForge mod search/install is now wired up for real too, via
@@ -77,7 +73,7 @@
   // (Phase 3) — it needs a CurseForge API key in Settings, same as the
   // CurseForge modpack browser.
 
-  let javaModsTab = $state<JavaModsTab>('loaders')
+  let javaModsTab = $state<JavaModsTab>('modrinth')
   let javaModsViewMode = $state<ViewMode>(loadViewMode('java-mods'))
   function setJavaModsViewMode(m: ViewMode) {
     javaModsViewMode = m
@@ -85,10 +81,26 @@
   }
   let instances = $state<JavaInstance[]>([])
   let activeInstanceId = $state('')
+  /** Files in the active instance's schematics folder; null until counted. */
+  let schematicCount = $state<number | null>(null)
+  $effect(() => {
+    const inst = activeInstanceId
+    schematicCount = null
+    if (!inst) return
+    let cancelled = false
+    invoke<unknown[]>('list_java_schematics', { instanceId: inst })
+      .then((files) => {
+        if (!cancelled) schematicCount = files.length
+      })
+      .catch(() => {
+        if (!cancelled) schematicCount = null
+      })
+    return () => {
+      cancelled = true
+    }
+  })
   let report = $state<ModReport>({ mods: [], warnings: [] })
   let error = $state('')
-  let javaUtilityBusy = $state(false)
-  let installingLoader = $state<string | null>(null)
   // UI-only loading flags for skeleton states (no data-flow change).
   let modsLoading = $state(false)
   let packsLoading = $state(false)
@@ -139,9 +151,10 @@
       return
     }
     try {
-      javaDatapacks = await invoke<JavaInstanceFile[]>('list_java_datapacks', {
+      const list = await invoke<JavaInstanceFile[]>('list_java_datapacks', {
         worldName: datapacksWorldName,
       })
+      javaDatapacks = list.filter((p) => !pendingFileDeletes.has(p.path))
     } catch (e) {
       onToast?.(t('toast.failedToListDatapacks', { error: String(e) }), 'error')
     }
@@ -172,16 +185,29 @@
     }
   }
 
-  async function deleteJavaDatapack(pack: JavaInstanceFile) {
-    datapacksBusy = true
-    try {
-      await invoke('delete_java_datapack', { path: pack.path })
-      await loadJavaDatapacks()
-    } catch (e) {
-      onToast?.(t('toast.failedToDeleteDatapack', { error: String(e) }), 'error')
-    } finally {
-      datapacksBusy = false
-    }
+  /** Paths (datapacks / packs) whose delete is still inside its Undo window: reloads keep them hidden. */
+  const pendingFileDeletes = new Set<string>()
+
+  function deleteJavaDatapack(pack: JavaInstanceFile) {
+    pendingFileDeletes.add(pack.path)
+    deferDelete({
+      label: t('toast.fileDeleted', { file: pack.name }),
+      hide: () => {
+        javaDatapacks = javaDatapacks.filter((p) => p.path !== pack.path)
+      },
+      restore: () => {
+        pendingFileDeletes.delete(pack.path)
+        void loadJavaDatapacks()
+      },
+      commit: async () => {
+        try {
+          await invoke('delete_java_datapack', { path: pack.path })
+        } finally {
+          pendingFileDeletes.delete(pack.path)
+        }
+        await loadJavaDatapacks()
+      },
+    })
   }
 
   async function openJavaDatapacksFolder() {
@@ -196,15 +222,19 @@
   let duplicateBusy = $state(false)
   async function duplicateActiveInstance() {
     if (!activeInstanceId) return
-    duplicateBusy = true
-    try {
-      await invoke('duplicate_java_instance', { id: activeInstanceId })
-      onToast?.(t('toast.instanceDuplicated'), 'success')
-    } catch (e) {
-      onToast?.(t('toast.failedToDuplicateInstance', { error: String(e) }), 'error')
-    } finally {
-      duplicateBusy = false
-    }
+    const id = activeInstanceId
+    await once('jm-dup:' + id, async () => {
+      duplicateBusy = true
+      try {
+        await invoke('duplicate_java_instance', { id })
+        invalidate('java-instances')
+        onToast?.(t('toast.instanceDuplicated'), 'success')
+      } catch (e) {
+        onToast?.(t('toast.failedToDuplicateInstance', { error: String(e) }), 'error')
+      } finally {
+        duplicateBusy = false
+      }
+    })
   }
 
   // CurseForge browse state (Home.Clients.cs:839-930).
@@ -317,6 +347,10 @@
 
   async function installCurseForgeMod(mod: UnifiedMod) {
     if (!activeInstanceId || cfDownloadingId) return
+    await once('jm-cf-install:' + activeInstanceId + ':' + mod.id, () => installCurseForgeModInner(mod))
+  }
+
+  async function installCurseForgeModInner(mod: UnifiedMod) {
     cfDownloadingId = mod.id
     try {
       const versions =
@@ -368,12 +402,32 @@ await loadMods()
     mrError = ''
     mrHasSearched = true
     const offset = loadMore ? mrResults.length : 0
+    const query = mrSearchQuery
+    const projectType = mrCategory
     try {
-      const res = await invoke<MrSearchResultPayload>('search_modrinth_projects', {
-        query: mrSearchQuery,
-        projectType: mrCategory,
-        offset,
-      })
+      const fetchPage = () => invoke<MrSearchResultPayload>('search_modrinth_projects', { query, projectType, offset })
+      let res: MrSearchResultPayload
+      if (loadMore) {
+        res = await fetchPage()
+      } else {
+        // First page of a search is remote and changes slowly: 60s cache (a stale list is replaced in place).
+        const key = `mr-search:${projectType}:${query.trim().toLowerCase()}`
+        const cached = peek<MrSearchResultPayload>(key)
+        if (cached) {
+          mrResults = cached.projects
+          mrTotalCount = cached.total_count
+          mrSearching = false
+        }
+        res = await swr<MrSearchResultPayload>(key, fetchPage, {
+          ttlMs: 60_000,
+          onUpdate: (fresh) => {
+            if (mrCategory === projectType && mrSearchQuery === query) {
+              mrResults = fresh.projects
+              mrTotalCount = fresh.total_count
+            }
+          },
+        })
+      }
       mrResults = loadMore ? [...mrResults, ...res.projects] : res.projects
       mrTotalCount = res.total_count
     } catch (e) {
@@ -388,6 +442,19 @@ await loadMods()
     mrCategory = key
     void searchModrinth()
   }
+
+  // Show popular results as soon as a browse tab opens (or the instance
+  // changes), instead of an empty list until the user searches or switches category.
+  $effect(() => {
+    const tab = javaModsTab
+    const inst = activeInstanceId
+    if (!inst) return
+    untrack(() => {
+      if (tab === 'modrinth' && !mrHasSearched && !mrSearching) void searchModrinth()
+      if (tab === 'curseforge' && !cfHasSearched && !cfSearching && settings.CurseForgeApiKey?.trim())
+        void searchCurseForgeMods()
+    })
+  })
 
   // Feature 17: starred/favorited mod project ids, persisted in settings.
   const starredModIds = $derived(new Set(settings.StarredModIds ?? []))
@@ -422,31 +489,78 @@ await loadMods()
   }
   type InstallPlan = { files: PlannedFile[]; conflicts: string[] }
 
+  type ModVersion = {
+    version_id: string
+    name: string
+    file_name: string
+    game_versions: string[]
+    loaders: string[]
+  }
+
   let depModalOpen = $state(false)
   let depPlan = $state<InstallPlan | null>(null)
   let depProject = $state<MrProject | null>(null)
   let depBusy = $state(false)
   let depError = $state('')
+  let depVersions = $state<ModVersion[]>([])
+  let depVersionId = $state('')
+  /** Latest open/version-change wins: a slow earlier plan must not overwrite a newer one. */
+  let depSeq = 0
+
+  function depVersionLabel(v: ModVersion): string {
+    const tags = [...v.loaders.slice(0, 2), ...v.game_versions.slice(0, 2)].join(', ')
+    return tags ? `${v.name} (${tags})` : v.name
+  }
+
+  async function resolveDependencyPlan(seq: number, projectId: string, versionId: string | null) {
+    depPlan = null
+    depError = ''
+    try {
+      const plan = await invoke<InstallPlan>('resolve_mod_dependencies', {
+        provider: 'modrinth',
+        projectId,
+        versionId,
+      })
+      if (seq === depSeq) depPlan = plan
+    } catch (e) {
+      if (seq === depSeq) depError = String(e)
+    }
+  }
 
   async function openDependencyModal(project: MrProject) {
     if (!activeInstanceId) return
+    const seq = ++depSeq
     depProject = project
     depPlan = null
     depError = ''
+    depVersions = []
+    depVersionId = ''
     depModalOpen = true
     try {
-      depPlan = await invoke<InstallPlan>('resolve_mod_dependencies', {
+      const res = await invoke<{ versions: ModVersion[] }>('get_mod_versions', {
         provider: 'modrinth',
         projectId: project.id,
-        versionId: null,
+        curseforgeApiKey: null,
       })
-    } catch (e) {
-      depError = String(e)
+      if (seq !== depSeq) return
+      depVersions = res.versions
+      depVersionId = res.versions[0]?.version_id ?? ''
+    } catch {
+      // Version list is optional: without it the plan falls back to the newest version.
     }
+    await resolveDependencyPlan(seq, project.id, depVersionId || null)
+  }
+
+  function setDependencyVersion(versionId: string) {
+    if (!depProject || versionId === depVersionId) return
+    depVersionId = versionId
+    const seq = ++depSeq
+    void resolveDependencyPlan(seq, depProject.id, versionId)
   }
 
   async function confirmDependencyInstall() {
     if (!activeInstanceId || !depPlan || !depProject) return
+    if (depBusy) return
     depBusy = true
     try {
       await invoke('install_resolved_mods', { instanceId: activeInstanceId, plan: depPlan })
@@ -465,6 +579,10 @@ await loadMods()
 
   async function installModrinthMod(project: MrProject) {
     if (!activeInstanceId || mrDownloadingId) return
+    await once('jm-mr-install:' + activeInstanceId + ':' + project.id, () => installModrinthModInner(project))
+  }
+
+  async function installModrinthModInner(project: MrProject) {
     mrDownloadingId = project.id
     lastInstallWarnings = null
     try {
@@ -498,21 +616,44 @@ await loadMods()
   let updatingAll = $state(false)
   let changelogFor = $state<ModUpdateInfo | null>(null)
 
+  // Both read the instance's real loader / game version. They used to
+  // pattern-match the raw `version_id`, which picked the *loader* version
+  // out of ids like "fabric-loader-0.19.3-1.21.11" (so update checks asked
+  // for Minecraft "0.19.3") and found no loader at all on instances that
+  // store it in its own field.
   function loaderGuessFor(instance: JavaInstance | undefined): string[] {
-    // No dedicated loader field on JavaInstance yet; version_id conventionally
-    // embeds it (e.g. "1.20.1-fabric-0.15.7") the same way the loader-tab
-    // "Active" badges above key off `activeVersion.includes('fabric')`.
-    const v = (instance?.version_id ?? '').toLowerCase()
-    for (const loader of ['fabric', 'quilt', 'forge', 'neoforge']) {
-      if (v.includes(loader)) return [loader]
-    }
-    return []
+    if (!instance) return []
+    const loader = describeInstance(instance).loader
+    return loader === 'vanilla' ? [] : [loader]
   }
 
   function mcVersionGuessFor(instance: JavaInstance | undefined): string[] {
-    const v = instance?.version_id ?? ''
-    const match = v.match(/\d+\.\d+(\.\d+)?/)
-    return match ? [match[0]] : []
+    if (!instance) return []
+    const mc = describeInstance(instance).mc
+    return mc ? [mc] : []
+  }
+
+  /** Zips every world in the active instance (`backup_active_java_world`). */
+  async function backupSaves() {
+    if (!activeInstanceId) return
+    try {
+      const paths = await invoke<string[]>('backup_active_java_world')
+      if (paths.length === 0) onToast?.('No worlds to back up', 'info')
+      else onToast?.(`Backed up ${paths.length} world${paths.length === 1 ? '' : 's'}`, 'success')
+    } catch (e) {
+      onToast?.(t('toast.exportFailed', { error: String(e) }), 'error')
+    }
+  }
+
+  /** Bundles the active instance into a modpack zip in the launcher's exports folder. */
+  async function exportModpack() {
+    if (!activeInstanceId) return
+    try {
+      const path = await invoke<string>('export_java_modpack', { id: activeInstanceId })
+      onToast?.(`Exported to ${path}`, 'success')
+    } catch (e) {
+      onToast?.(t('toast.exportFailed', { error: String(e) }), 'error')
+    }
   }
 
   /** QOL: export the active instance's mod list as a shareable text file
@@ -557,6 +698,10 @@ await loadMods()
 
   async function applyModUpdate(update: ModUpdateInfo) {
     if (updatingFile || updatingAll) return
+    await once('jm-update:' + activeInstanceId + ':' + update.file_name, () => applyModUpdateInner(update))
+  }
+
+  async function applyModUpdateInner(update: ModUpdateInfo) {
     updatingFile = update.file_name
     try {
       await invoke('update_java_mod', {
@@ -577,6 +722,10 @@ await loadMods()
 
   async function applyAllModUpdates() {
     if (modUpdates.length === 0 || updatingAll || updatingFile) return
+    await once('jm-update-all:' + activeInstanceId, applyAllModUpdatesInner)
+  }
+
+  async function applyAllModUpdatesInner() {
     updatingAll = true
     try {
       await invoke('update_all_java_mods', {
@@ -645,7 +794,6 @@ await loadMods()
     }
   }
 
-  const activeVersion = $derived(settings.JavaActiveVersion || '')
   const activeInstance = $derived(instances.find((i) => i.id === activeInstanceId))
 
   /** Port of `FormatDownloads` (Home.razor.cs:729-734). */
@@ -653,6 +801,16 @@ await loadMods()
     if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M downloads`
     if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K downloads`
     return `${count} downloads`
+  }
+
+  /** Hues for generated search-result covers (no picture field on these results). */
+  const COVER_HUES = [12, 38, 88, 150, 190, 215, 265, 318]
+
+  /** Stable tint per project name, so a result keeps the same cover between renders. */
+  function coverTint(seed: string): string {
+    let h = 0
+    for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0
+    return `hsl(${COVER_HUES[h % COVER_HUES.length]} 55% 55%)`
   }
 
   /** Port of `FormatSize`. */
@@ -663,37 +821,74 @@ await loadMods()
     return `${bytes} B`
   }
 
+  function applyInstances(list: JavaInstance[]) {
+    instances = list
+    if (!activeInstanceId || !list.some((i) => i.id === activeInstanceId)) {
+      activeInstanceId = list.find((i) => i.id === settings.JavaActiveInstanceId)?.id ?? list[0]?.id ?? ''
+    }
+  }
+
+  /** Cached list paints first; always revalidated (other views create/delete instances). */
   async function loadInstances() {
+    const cached = peek<JavaInstance[]>('java-instances')
+    if (cached) applyInstances(cached)
     try {
-      instances = await invoke<JavaInstance[]>('list_java_instances')
-      if (!activeInstanceId || !instances.some((i) => i.id === activeInstanceId)) {
-        activeInstanceId =
-          instances.find((i) => i.id === settings.JavaActiveInstanceId)?.id ?? instances[0]?.id ?? ''
-      }
+      applyInstances(
+        await swr<JavaInstance[]>('java-instances', () => invoke<JavaInstance[]>('list_java_instances'), {
+          ttlMs: 0,
+          onUpdate: applyInstances,
+        }),
+      )
     } catch (e) {
       error = String(e)
     }
   }
 
-  async function loadMods() {
-    modsLoading = true
-    try {
-      await loadModsInner()
-    } finally {
-      modsLoading = false
-    }
+  // Shared with InstanceDetailView, so a change made in either is never shown stale in the other.
+  const modsKey = (id: string) => `java-mods:${id}`
+  /** `instanceId\0fileName` of mods whose removal is still inside its Undo window: reloads keep them hidden. */
+  const pendingModDeletes = new Set<string>()
+  const pendingKey = (id: string, file: string) => `${id}\0${file}`
+
+  function applyReport(id: string, r: ModReport) {
+    if (id !== activeInstanceId) return
+    report = { mods: r.mods.filter((m) => !pendingModDeletes.has(pendingKey(id, m.file_name))), warnings: r.warnings }
   }
 
-  async function loadModsInner() {
-    if (!activeInstanceId) {
+  /**
+   * Authoritative reload by default (every mutation calls this with no argument, so the cache is
+   * dropped and nothing stale is shown). `fresh = false` is the first paint for an instance:
+   * cached mods appear instantly and are revalidated in the background.
+   */
+  async function loadMods(fresh = true) {
+    const id = activeInstanceId
+    if (!id) {
       report = { mods: [], warnings: [] }
+      modsLoading = false
       return
+    }
+    if (fresh) invalidate(modsKey(id))
+    const cached = fresh ? undefined : peek<ModReport>(modsKey(id))
+    if (cached) {
+      applyReport(id, cached)
+      modsLoading = false
+    } else if (!fresh) {
+      report = { mods: [], warnings: [] }
+      modsLoading = true
     }
     error = ''
     try {
-      report = await invoke<ModReport>('list_java_mods', { instanceId: activeInstanceId })
+      applyReport(
+        id,
+        await swr<ModReport>(modsKey(id), () => invoke<ModReport>('list_java_mods', { instanceId: id }), {
+          ttlMs: 0,
+          onUpdate: (next) => applyReport(id, next),
+        }),
+      )
     } catch (e) {
       error = String(e)
+    } finally {
+      if (id === activeInstanceId) modsLoading = false
     }
   }
 
@@ -740,16 +935,20 @@ await loadMods()
       return
     }
     try {
-      resourcePacks = await invoke<JavaPackFile[]>('list_java_resourcepacks', {
-        instanceId: activeInstanceId,
-      })
+      resourcePacks = (
+        await invoke<JavaPackFile[]>('list_java_resourcepacks', {
+          instanceId: activeInstanceId,
+        })
+      ).filter((p) => !pendingFileDeletes.has(p.path))
     } catch {
       resourcePacks = []
     }
     try {
-      shaderPacks = await invoke<JavaPackFile[]>('list_java_shaderpacks', {
-        instanceId: activeInstanceId,
-      })
+      shaderPacks = (
+        await invoke<JavaPackFile[]>('list_java_shaderpacks', {
+          instanceId: activeInstanceId,
+        })
+      ).filter((p) => !pendingFileDeletes.has(p.path))
     } catch {
       shaderPacks = []
     }
@@ -771,41 +970,79 @@ await loadMods()
     }
   }
 
-  async function deletePack(kind: 'resourcepack' | 'shaderpack', pack: JavaPackFile) {
-    try {
-      await invoke(kind === 'resourcepack' ? 'delete_java_resourcepack' : 'delete_java_shaderpack', {
-        path: pack.path,
-      })
-      await loadPacks()
-    } catch (e) {
-      onToast?.(t('toast.failedToDeletePack', { error: String(e) }), 'error')
-    }
+  function deletePack(kind: 'resourcepack' | 'shaderpack', pack: JavaPackFile) {
+    pendingFileDeletes.add(pack.path)
+    deferDelete({
+      label: t('toast.fileDeleted', { file: pack.name }),
+      hide: () => {
+        if (kind === 'resourcepack') resourcePacks = resourcePacks.filter((p) => p.path !== pack.path)
+        else shaderPacks = shaderPacks.filter((p) => p.path !== pack.path)
+      },
+      restore: () => {
+        pendingFileDeletes.delete(pack.path)
+        void loadPacksInner()
+      },
+      commit: async () => {
+        try {
+          await invoke(kind === 'resourcepack' ? 'delete_java_resourcepack' : 'delete_java_shaderpack', {
+            path: pack.path,
+          })
+        } finally {
+          pendingFileDeletes.delete(pack.path)
+        }
+        await loadPacksInner()
+      },
+    })
   }
 
   async function toggleJavaMod(mod: ModInfo) {
-    try {
-      await invoke('set_java_mod_enabled', {
-        instanceId: activeInstanceId,
-        fileName: mod.file_name,
-        enabled: mod.disabled,
-      })
-      await loadMods()
-      onToast?.(mod.disabled ? t('toast.fileEnabled', { file: mod.file_name }) : t('toast.fileDisabled', { file: mod.file_name }), 'success')
-    } catch (e) {
-      error = String(e)
-      onToast?.(String(e), 'error')
-    }
+    const id = activeInstanceId
+    await once('jm-toggle:' + id + ':' + mod.file_name, async () => {
+      const enabled = mod.disabled
+      const setDisabled = (disabled: boolean) => {
+        report = { ...report, mods: report.mods.map((m) => (m.file_name === mod.file_name ? { ...m, disabled } : m)) }
+      }
+      // Optimistic flip; rolled back if the backend refuses. The authoritative reload replaces the row.
+      setDisabled(!enabled)
+      try {
+        await invoke('set_java_mod_enabled', { instanceId: id, fileName: mod.file_name, enabled })
+        await loadMods()
+        onToast?.(enabled ? t('toast.fileEnabled', { file: mod.file_name }) : t('toast.fileDisabled', { file: mod.file_name }), 'success')
+      } catch (e) {
+        if (id === activeInstanceId) setDisabled(mod.disabled)
+        error = String(e)
+        onToast?.(String(e), 'error')
+      }
+    })
   }
 
-  async function deleteJavaFile(mod: ModInfo) {
-    try {
-      await invoke('delete_java_mod', { instanceId: activeInstanceId, fileName: mod.file_name })
-      await loadMods()
-      onToast?.(t('toast.fileDeleted', { file: mod.file_name }), 'success')
-    } catch (e) {
-      error = String(e)
-      onToast?.(String(e), 'error')
-    }
+  function deleteJavaFile(mod: ModInfo) {
+    const id = activeInstanceId
+    const key = pendingKey(id, mod.file_name)
+    pendingModDeletes.add(key)
+    deferDelete({
+      label: t('toast.fileDeleted', { file: mod.file_name }),
+      hide: () => {
+        report = { ...report, mods: report.mods.filter((m) => m.file_name !== mod.file_name) }
+        if (selectedModFiles.has(mod.file_name)) {
+          const next = new Set(selectedModFiles)
+          next.delete(mod.file_name)
+          selectedModFiles = next
+        }
+      },
+      restore: () => {
+        pendingModDeletes.delete(key)
+        void loadMods()
+      },
+      commit: async () => {
+        try {
+          await invoke('delete_java_mod', { instanceId: id, fileName: mod.file_name })
+        } finally {
+          pendingModDeletes.delete(key)
+        }
+        await loadMods()
+      },
+    })
   }
 
   // QOL: bulk-select mods for enable/disable/delete instead of one row at a
@@ -847,30 +1084,57 @@ await loadMods()
     onToast?.(enabled ? t('toast.enabledCountMods', { count: selectedMods.length }) : t('toast.disabledCountMods', { count: selectedMods.length }), 'success')
   }
 
-  async function bulkDeleteMods() {
+  function bulkDeleteMods() {
     if (bulkBusy) return
-    bulkBusy = true
-    try {
-      await bulkDeleteModsInner()
-    } finally {
-      bulkBusy = false
-    }
-  }
-
-  async function bulkDeleteModsInner() {
+    const id = activeInstanceId
     const files = selectedMods.map((m) => m.file_name)
-    for (const fileName of files) {
-      try {
-        await invoke('delete_java_mod', { instanceId: activeInstanceId, fileName })
-      } catch {
-        // Best-effort — keep going through the rest of the selection.
-      }
-    }
+    if (files.length === 0) return
+    const keys = files.map((f) => pendingKey(id, f))
+    for (const k of keys) pendingModDeletes.add(k)
     selectedModFiles = new Set()
     modSelectMode = false
-    await loadMods()
-    onToast?.(t('toast.deletedCountMods', { count: files.length }), 'success')
+    deferDelete({
+      label: t('toast.deletedCountMods', { count: files.length }),
+      hide: () => {
+        report = { ...report, mods: report.mods.filter((m) => !files.includes(m.file_name)) }
+      },
+      restore: () => {
+        for (const k of keys) pendingModDeletes.delete(k)
+        void loadMods()
+      },
+      commit: async () => {
+        for (const fileName of files) {
+          try {
+            await invoke('delete_java_mod', { instanceId: id, fileName })
+          } catch {
+            // Best-effort — keep going through the rest of the selection.
+          }
+          pendingModDeletes.delete(pendingKey(id, fileName))
+        }
+        await loadMods()
+      },
+    })
   }
+
+  // Installed-mods tab: filter (All / On / Off, plus Updates once an update
+  // check has produced results) and sort (mods with an update first, then by
+  // name). Both are derived from state; nothing here writes state it reads.
+  type ModsFilter = 'all' | 'on' | 'off' | 'updates'
+  let modsFilter = $state<ModsFilter>('all')
+  const updateFileNames = $derived(new Set(modUpdates.map((u) => u.file_name)))
+  const visibleInstalledMods = $derived.by(() => {
+    const list = report.mods.filter((m) => {
+      if (modsFilter === 'on') return !m.disabled
+      if (modsFilter === 'off') return m.disabled
+      if (modsFilter === 'updates') return updateFileNames.has(m.file_name)
+      return true
+    })
+    list.sort((a, b) => {
+      const byUpdate = Number(!updateFileNames.has(a.file_name)) - Number(!updateFileNames.has(b.file_name))
+      return byUpdate || a.name.localeCompare(b.name)
+    })
+    return list
+  })
 
   /**
    * Port of `OpenJavaFolder(kind)` (Home.Clients.cs:572). The original had a
@@ -901,70 +1165,6 @@ await loadMods()
     }
   }
 
-  /** Live status text pushed by the backend while `install_loader` runs a
-   * Forge/NeoForge installer's processors (`loader-install-progress` event) -
-   * shown via `InlineProgress` since a real processor run can take a while
-   * (JRE download + many small jars) with no single percentage to report. */
-  let loaderInstallStatus = $state('')
-
-  async function installLoaderForActive(loader: 'fabric' | 'quilt' | 'forge' | 'neoforge') {
-    if (!activeVersion || !activeInstanceId || javaUtilityBusy) return
-    javaUtilityBusy = true
-    installingLoader = loader
-    loaderInstallStatus = loader === 'forge' || loader === 'neoforge' ? 'Starting install...' : ''
-    error = ''
-    try {
-      await invoke('install_loader', {
-        instanceId: activeInstanceId,
-        loader,
-        version: null,
-      })
-    } catch (e) {
-      error = String(e)
-    } finally {
-      javaUtilityBusy = false
-      installingLoader = null
-      loaderInstallStatus = ''
-    }
-  }
-
-  async function uninstallLoaderForActive() {
-    if (!activeInstanceId) return
-    javaUtilityBusy = true
-    error = ''
-    try {
-      await invoke('uninstall_loader', { instanceId: activeInstanceId })
-    } catch (e) {
-      error = String(e)
-    } finally {
-      javaUtilityBusy = false
-    }
-  }
-
-  $effect(() => {
-    let unlisten: (() => void) | undefined
-    let disposed = false
-    ;(async () => {
-      const { listen } = await import('@tauri-apps/api/event')
-      const fn = await listen<{ instanceId: string; message: string }>(
-        'loader-install-progress',
-        (evt) => {
-          if (evt.payload.instanceId === activeInstanceId) {
-            loaderInstallStatus = evt.payload.message
-          }
-        },
-      )
-      // Effect torn down while the listener was still registering: drop it now
-      // instead of leaking a handler that outlives this run.
-      if (disposed) fn()
-      else unlisten = fn
-    })()
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
-  })
-
   /** Port of `OnOpenDatapacksTab` (Home.Datapacks.cs:17). */
   function onOpenDatapacksTab() {
     javaModsTab = 'datapacks'
@@ -974,16 +1174,18 @@ await loadMods()
   }
 
   loadInstances().then(() => {
-    loadMods()
+    void loadMods(false)
     loadScreenshotCount()
     loadPacks()
   })
 
   $effect(() => {
     activeInstanceId
-    loadMods()
-    loadScreenshotCount()
-    loadPacks()
+    untrack(() => {
+      void loadMods(false)
+      loadScreenshotCount()
+      loadPacks()
+    })
   })
 </script>
 
@@ -999,16 +1201,50 @@ await loadMods()
   </div>
 {/snippet}
 
-<PanelHeader title={t('panel.modsAndAddons')} {onBack}>
+{#snippet coverSkeleton()}
+  <div class="cv-grid">
+    {#each [0, 1, 2, 3, 4, 5] as n (n)}
+      <div class="cv-card is-skeleton">
+        <div class="cv"></div>
+        <div class="cv-body">
+          <div class="skeleton-block skeleton-line"></div>
+          <div class="skeleton-block skeleton-line skeleton-line-sm"></div>
+        </div>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
+<PanelHeader title="Mods & content" {onBack}>
+  {#snippet lead()}
+    {#if activeInstance}
+      <span class="jm-for">for</span>
+      {#if instances.length > 1}
+        <select class="setting-select jm-for-select" bind:value={activeInstanceId} aria-label="Instance to manage">
+          {#each instances as inst (inst.id)}
+            <option value={inst.id}>{inst.name}</option>
+          {/each}
+        </select>
+      {:else}
+        <span class="jm-for-name">{activeInstance.name}</span>
+      {/if}
+    {/if}
+  {/snippet}
   {#snippet extraActions()}
-    <button
-      type="button"
-      class="btn-sm"
-      onclick={() => onNavigate('modpacks')}
-      onmousedown={(e) => e.stopPropagation()}
-    >
-      <i class="fa-solid fa-cubes"></i> Modpacks
-    </button>
+    <PanelTabs
+      header
+      tabs={[
+        { id: 'browse', label: 'Browse', icon: '' },
+        { id: 'installed', label: `Installed · ${report.mods.length}`, icon: '' },
+        { id: 'modpacks', label: 'Modpacks', icon: '' },
+      ]}
+      active={javaModsTab === 'modrinth' || javaModsTab === 'curseforge' ? 'browse' : javaModsTab === 'mods' ? 'installed' : ''}
+      onSelect={(id) => {
+        if (id === 'browse') javaModsTab = 'modrinth'
+        else if (id === 'installed') javaModsTab = 'mods'
+        else onNavigate('modpacks')
+      }}
+    />
     <ViewModeToggle mode={javaModsViewMode} onChange={setJavaModsViewMode} />
   {/snippet}
 </PanelHeader>
@@ -1025,7 +1261,8 @@ await loadMods()
   have room for a rail without squeezing the content (see
   WIDE_DASHBOARD_VIEWS in App.svelte).
 -->
-<div class="settings-layout">
+<div class={javaModsTab === 'curseforge' || javaModsTab === 'modrinth' ? 'jm-layout-browse' : 'settings-layout'}>
+  {#if javaModsTab !== 'curseforge' && javaModsTab !== 'modrinth'}
   <nav class="settings-nav-rail" aria-label={t('tt.modsAddonsSections')}>
     <button
       type="button"
@@ -1074,7 +1311,7 @@ await loadMods()
       onclick={() => (javaModsTab = 'curseforge')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-fire"></i> CurseForge
+      <img class="jm-rail-logo" src="/images/loaders/curseforge.svg" alt="" /> CurseForge
     </button>
     <button
       type="button"
@@ -1082,9 +1319,10 @@ await loadMods()
       onclick={() => (javaModsTab = 'modrinth')}
       onmousedown={(e) => e.stopPropagation()}
     >
-      <i class="fa-solid fa-leaf"></i> Modrinth
+      <img class="jm-rail-logo" src="/images/loaders/modrinth.svg" alt="" /> Modrinth
     </button>
   </nav>
+  {/if}
 
   <div class="settings-content">
 
@@ -1092,177 +1330,56 @@ await loadMods()
   <div class="panel-body jm-pt6">
     {#if error}{@render errorRow(error, () => void loadMods())}{/if}
 
-    {#if instances.length > 1}
-      <select
-        class="setting-select jm-select-full"
-        bind:value={activeInstanceId}
-      >
-        {#each instances as inst (inst.id)}
-          <option value={inst.id}>{inst.name}</option>
-        {/each}
-      </select>
+    {#if activeInstance}
+      {@const ctxInfo = describeInstance(activeInstance)}
+      <!-- Everything in this panel acts on one instance — say which, and
+           let it be switched here, instead of a bare unlabeled dropdown
+           that only appeared once there were two instances. -->
+      <div class="jm-context" style="--inst: {instanceColor(activeInstance)}">
+        <span class="lib-icon" aria-hidden="true">
+          {instanceInitials(activeInstance.name)}
+          <span class="lib-icon-badge"><img src={loaderMeta(ctxInfo.loader).img} alt="" /></span>
+        </span>
+        <span class="jm-context-text">
+          <span class="jm-context-eyebrow">Managing</span>
+          <span class="jm-context-name" title={activeInstance.name}>{activeInstance.name}</span>
+        </span>
+        <span class="lib-meta">
+          <span class="lib-loader loader-{ctxInfo.loader}">{loaderMeta(ctxInfo.loader).label}</span>
+          <span>{ctxInfo.mc || 'Default version'}</span>
+        </span>
+        {#if instances.length > 1}
+          <select class="setting-select" bind:value={activeInstanceId} aria-label="Instance to manage">
+            {#each instances as inst (inst.id)}
+              <option value={inst.id}>{inst.name}</option>
+            {/each}
+          </select>
+        {/if}
+      </div>
     {/if}
 
     {#if javaModsTab === 'loaders'}
-      {#if !activeVersion}
-        <div class="empty-state">
-          <i class="fa-solid fa-triangle-exclamation"></i>
-          <span>{t('empty.noVersionSelected')}</span>
-          <small
-            >Pick a Minecraft version from the Versions panel first, then come back to install a mod
-            loader.</small
-          >
+      {#if activeInstance}
+        <!-- The loader belongs to the instance (and its own Minecraft
+             version), not to the launcher-wide "default version" this tab
+             used to key off — which showed "No version selected" for a
+             perfectly good Fabric instance. -->
+        <div class="jm-loader-card">
+          <span class="jm-row-title">Mod loader for {activeInstance.name}</span>
+          <small class="jm-dim">
+            Mods only load when their loader matches. Switching installs the loader for this instance's
+            Minecraft version; already-downloaded mods stay in the mods folder.
+          </small>
+          <LoaderPicker instance={activeInstance} onChanged={() => void loadInstances()} {onToast} />
         </div>
       {:else}
-        <div
-          class="version-row jm-active-row"
-        >
-          <div class="version-meta">
-            <span class="jm-eyebrow"
-              >{t('x.installingFor')}</span
-            >
-            <span class="jm-row-title"
-              >{activeVersion}</span
-            >
-          </div>
-          {#if activeInstance?.loader && activeInstance.loader !== 'vanilla'}
-            <button
-              class="btn-sm"
-              disabled={javaUtilityBusy}
-              onclick={uninstallLoaderForActive}
-              onmousedown={(e) => e.stopPropagation()}
-              title="Clear the configured loader (does not delete downloaded loader files)"
-            >
-              <i class="fa-solid fa-xmark"></i> Clear loader
-            </button>
-          {/if}
-        </div>
-
-        {#if loaderInstallStatus}
-          <div class="jm-mb8">
-            <small class="jm-dim">{loaderInstallStatus}</small>
-            <InlineProgress progress={0} showSpinner={true} />
-          </div>
-        {/if}
-
-        <div class="client-card-cols">
-        <div class="client-card {activeVersion.includes('fabric') ? 'client-active' : ''}">
-          <div class="client-card-header">
-            <div
-              class="client-card-icon jm-tile jm-tile--loader-fabric"
-            >
-              <i class="fa-solid fa-feather"></i>
-            </div>
-            <div class="client-card-meta">
-              <span class="client-card-name">Fabric</span>
-              <span class="client-card-sub">
-                {#if activeVersion.includes('fabric')}
-                  <span class="tag-uptodate"><i class="fa-solid fa-circle-check"></i> Active</span>
-                {:else}
-                  <span class="jm-dim">{t('x.lightweightModLoader')}</span>
-                {/if}
-              </span>
-            </div>
-            <div class="client-card-actions">
-              <IconBtn
-                icon={installingLoader === 'fabric' ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-download'}
-                title="Install Fabric"
-                disabled={javaUtilityBusy}
-                onClick={() => installLoaderForActive('fabric')}
-              />
-            </div>
-          </div>
-          <p class="client-card-desc">
-            Fast, lightweight mod loader. One click installs the latest stable Fabric loader for your
-            active version.
-          </p>
-        </div>
-
-        <div class="client-card {activeVersion.includes('quilt') ? 'client-active' : ''}">
-          <div class="client-card-header">
-            <div
-              class="client-card-icon jm-tile jm-tile--loader-quilt"
-            >
-              <i class="fa-solid fa-layer-group"></i>
-            </div>
-            <div class="client-card-meta">
-              <span class="client-card-name">Quilt</span>
-              <span class="client-card-sub">
-                {#if activeVersion.includes('quilt')}
-                  <span class="tag-uptodate"><i class="fa-solid fa-circle-check"></i> Active</span>
-                {:else}
-                  <span class="jm-dim">Fabric-compatible fork</span>
-                {/if}
-              </span>
-            </div>
-            <div class="client-card-actions">
-              <IconBtn
-                icon={installingLoader === 'quilt' ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-download'}
-                title="Install Quilt"
-                disabled={javaUtilityBusy}
-                onClick={() => installLoaderForActive('quilt')}
-              />
-            </div>
-          </div>
-          <p class="client-card-desc">
-            Community-driven fork of Fabric with enhanced APIs. Compatible with most Fabric mods out
-            of the box.
-          </p>
-        </div>
-
-        <div class="client-card">
-          <div class="client-card-header">
-            <div
-              class="client-card-icon jm-tile jm-tile--loader-forge"
-            >
-              <i class="fa-solid fa-hammer"></i>
-            </div>
-            <div class="client-card-meta">
-              <span class="client-card-name">Forge</span>
-              <span class="client-card-sub"><span class="jm-dim">{t('x.theClassicModLoader')}</span></span>
-            </div>
-            <div class="client-card-actions">
-              <IconBtn
-                icon={installingLoader === 'forge' ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-download'}
-                title="Download Forge installer"
-                disabled={javaUtilityBusy}
-                onClick={() => installLoaderForActive('forge')}
-              />
-            </div>
-          </div>
-          <p class="client-card-desc">
-            Auto-detects the recommended Forge version for your active Minecraft version and
-            downloads the installer.
-          </p>
-        </div>
-
-        <div class="client-card">
-          <div class="client-card-header">
-            <div
-              class="client-card-icon jm-tile jm-tile--loader-neoforge"
-            >
-              <i class="fa-solid fa-fire-flame-curved"></i>
-            </div>
-            <div class="client-card-meta">
-              <span class="client-card-name">NeoForge</span>
-              <span class="client-card-sub"
-                ><span class="jm-dim">Modern Forge fork (1.20.2+)</span></span
-              >
-            </div>
-            <div class="client-card-actions">
-              <IconBtn
-                icon={installingLoader === 'neoforge' ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-download'}
-                title="Download NeoForge installer"
-                disabled={javaUtilityBusy}
-                onClick={() => installLoaderForActive('neoforge')}
-              />
-            </div>
-          </div>
-          <p class="client-card-desc">
-            Auto-detects the latest NeoForge version for your active Minecraft version and downloads
-            the installer.
-          </p>
-        </div>
+        <div class="empty-state">
+          <i class="fa-solid fa-layer-group"></i>
+          <span>No instance yet</span>
+          <small>Create an instance first, then pick its mod loader here.</small>
+          <button type="button" class="btn-sm btn-primary" onclick={() => onNavigate?.('instance-wizard')}>
+            <i class="fa-solid fa-plus"></i> New instance
+          </button>
         </div>
       {/if}
     {:else if javaModsTab === 'mods'}
@@ -1391,7 +1508,7 @@ await loadMods()
                 onclick={applyAllModUpdates}
                 onmousedown={(e) => e.stopPropagation()}
               >
-                {#if updatingAll}<span class="spinner"></span>{:else}Update all{/if}
+                {#if updatingAll}<span class="spinner"></span>{:else}Update all ({modUpdates.length}){/if}
               </button>
             </div>
             {#each modUpdates as u (u.file_name)}
@@ -1472,46 +1589,110 @@ await loadMods()
           </button>
         </div>
       {:else}
-        <div class="version-list {javaModsViewMode === 'grid' ? 'grid-view' : ''}">
-        {#each report.mods as mod (mod.file_name)}
-          <div class="version-row">
+        <div class="jm-filter-row">
+          <div class="inst-seg" role="group" aria-label="Filter installed mods">
+            <button
+              type="button"
+              class:active={modsFilter === 'all'}
+              aria-pressed={modsFilter === 'all'}
+              onclick={() => (modsFilter = 'all')}
+            >All</button>
+            <button
+              type="button"
+              class:active={modsFilter === 'on'}
+              aria-pressed={modsFilter === 'on'}
+              onclick={() => (modsFilter = 'on')}
+            >On</button>
+            <button
+              type="button"
+              class:active={modsFilter === 'off'}
+              aria-pressed={modsFilter === 'off'}
+              onclick={() => (modsFilter = 'off')}
+            >Off</button>
+            {#if modUpdates.length > 0}
+              <button
+                type="button"
+                class:active={modsFilter === 'updates'}
+                aria-pressed={modsFilter === 'updates'}
+                onclick={() => (modsFilter = 'updates')}
+              >Updates</button>
+            {/if}
+          </div>
+          <span class="jm-inst-head">Mods · {report.mods.filter((m) => !m.disabled).length} of {report.mods.length} enabled</span>
+        </div>
+        {#if visibleInstalledMods.length === 0}
+          <div class="empty-state">
+            <i class="fa-solid fa-filter"></i>
+            <span>
+              {modsFilter === 'on'
+                ? 'No mods are turned on'
+                : modsFilter === 'off'
+                  ? 'No mods are turned off'
+                  : modsFilter === 'updates'
+                    ? 'No updates are available'
+                    : 'No mods to show'}
+            </span>
+            <button type="button" class="btn-sm" onclick={() => (modsFilter = 'all')}>Show all mods</button>
+          </div>
+        {:else}
+        <div class="version-list jm-inst-list">
+        {#each visibleInstalledMods as mod (mod.file_name)}
+          <div
+            class="version-row jm-mod-row"
+            class:jm-selected={modSelectMode && selectedModFiles.has(mod.file_name)}
+          >
             {#if modSelectMode}
               <button
                 type="button"
-                class="btn-sm"
+                class="jm-icon-btn"
                 onclick={() => toggleModSelected(mod.file_name)}
                 onmousedown={(e) => e.stopPropagation()}
                 aria-label={selectedModFiles.has(mod.file_name) ? `Deselect ${mod.name}` : `Select ${mod.name}`}
               >
-                <i class="fa-solid {selectedModFiles.has(mod.file_name) ? 'fa-square-check' : 'fa-square'}"></i>
+                {#if selectedModFiles.has(mod.file_name)}
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/></svg>
+                {:else}
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/></svg>
+                {/if}
               </button>
             {/if}
+            <span class="jm-mod-tile" aria-hidden="true">{mod.name.slice(0, 2)}</span>
             <div class="version-meta">
               <span class="version-name" class:jm-disabled={mod.disabled}>{mod.name}</span>
-              <span class="version-sub"
-                >{mod.disabled ? 'Disabled' : 'Enabled'}
-                {mod.required_deps.length === 0 ? '' : `· Requires ${mod.required_deps.join(', ')}`}</span
+              <span class="version-sub" title={mod.file_name}
+                >{mod.file_name}{mod.required_deps.length === 0 ? '' : ` · Requires ${mod.required_deps.join(', ')}`}</span
               >
             </div>
             <button
-              class="btn-sm"
+              type="button"
+              class="jm-switch {mod.disabled ? '' : 'on'}"
               onclick={() => toggleJavaMod(mod)}
               onmousedown={(e) => e.stopPropagation()}
               aria-label={mod.disabled ? `Enable ${mod.name}` : `Disable ${mod.name}`}
+              aria-pressed={!mod.disabled}
             >
-              <i class="fa-solid {mod.disabled ? 'fa-toggle-off' : 'fa-toggle-on'}"></i>
+              <span></span>
             </button>
-            <button
-              class="btn-sm"
-              onclick={() => deleteJavaFile(mod)}
-              onmousedown={(e) => e.stopPropagation()}
-              aria-label={`Delete ${mod.name}`}
-            >
-              <i class="fa-solid fa-trash"></i>
-            </button>
+            <details class="jm-more">
+              <summary class="jm-icon-btn" aria-label="More actions" onmousedown={(e) => e.stopPropagation()}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+              </summary>
+              <div class="jm-more-menu">
+                <button
+                  type="button"
+                  class="jm-menu-item jm-danger"
+                  onclick={() => deleteJavaFile(mod)}
+                  aria-label={`Delete ${mod.name}`}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+                  Delete
+                </button>
+              </div>
+            </details>
           </div>
         {/each}
         </div>
+        {/if}
         <div class="jm-center-pad-sm">
           <button
             class="btn-sm"
@@ -1581,7 +1762,7 @@ await loadMods()
           <div
             class="client-card-icon jm-tile jm-tile--orange"
           >
-            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <i class="fa-solid fa-sun"></i>
           </div>
           <div class="client-card-meta">
             <span class="client-card-name">{t('x.shaderPacks')}</span>
@@ -1608,7 +1789,7 @@ await loadMods()
           <ListSkeleton rows={2} />
         {:else if shaderPacks.length === 0}
           <div class="empty-state">
-            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <i class="fa-solid fa-sun"></i>
             <span>No shader packs yet</span>
           </div>
         {/if}
@@ -1681,9 +1862,10 @@ await loadMods()
           </div>
           <div class="client-card-meta">
             <span class="client-card-name">{t('x.schematics')}</span>
-            <span
-              class="client-card-sub jm-dim"
-              data-tooltip={MISSING_FILE_LIST_SCHEMATICS}>— file(s)</span
+            <span class="client-card-sub jm-dim"
+              >{schematicCount === null
+                ? '—'
+                : `${schematicCount} file${schematicCount === 1 ? '' : 's'}`}</span
             >
           </div>
           <div class="client-card-actions">
@@ -1772,7 +1954,7 @@ await loadMods()
             >
           </div>
           <div class="client-card-actions">
-            <IconBtn disabled icon="fa-solid fa-download" title={MISSING_BACKUP} />
+            <IconBtn icon="fa-solid fa-download" title="Back up worlds" onClick={backupSaves} />
           </div>
         </div>
       </div>
@@ -1790,7 +1972,7 @@ await loadMods()
             >
           </div>
           <div class="client-card-actions">
-            <IconBtn disabled icon="fa-solid fa-file-export" title={MISSING_EXPORT} />
+            <IconBtn icon="fa-solid fa-file-export" title="Export modpack" onClick={exportModpack} />
           </div>
         </div>
       </div>
@@ -1822,32 +2004,8 @@ await loadMods()
 {/if}
 
 {#if javaModsTab === 'curseforge'}
-  <div class="panel-body">
-    <div class="versions-client-switcher switcher-wrap">
-      {#each CF_CATEGORIES as cat (cat.key)}
-        <button
-          class="vcs-btn {cfCategory === cat.key ? 'active' : ''}"
-          onclick={() => (cfCategory = cat.key)}
-          onmousedown={(e) => e.stopPropagation()}
-        >
-          <i class={cat.icon}></i> {cat.label}
-        </button>
-      {/each}
-    </div>
-
-    <div class="panel-search-wrap">
-      <i class="fa-solid fa-magnifying-glass"></i>
-      <input
-        class="panel-search-input"
-        placeholder={t('ph.searchCurseforgeJava')}
-        bind:value={cfSearchQuery}
-        onkeydown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter') void searchCurseForgeMods()
-        }}
-      />
-    </div>
-
+  <div class="panel-body jm-browse">
+    <div class="jm-browse-main">
     {#if cfCategory !== 'all' && cfCategory !== 'mods'}
       <div class="empty-state">
         <i class="fa-solid fa-cube"></i>
@@ -1855,7 +2013,7 @@ await loadMods()
         <small>{t('empty.curseforgeSearchIsWiredUpMods')}</small>
       </div>
     {:else if cfSearching}
-      <ListSkeleton rows={5} />
+      {@render coverSkeleton()}
     {:else if cfError}
       {@render errorRow(cfError, () => void searchCurseForgeMods())}
     {:else if cfResults.length === 0 && cfHasSearched}
@@ -1871,52 +2029,25 @@ await loadMods()
         <small>{t('empty.searchJavaModsAboveRequiresCurseforge')}</small>
       </div>
     {:else}
-      <div class="version-list {javaModsViewMode === 'grid' ? 'grid-view' : ''}">
+      <div class="jm-rows">
       {#each cfResults as a (a.id)}
-        <div class="client-card jm-card-gap">
-          <div class="client-card-header">
-            <div class="client-card-icon jm-cover">
-              {#if a.icon_url}
-                <img
-                  src={a.icon_url}
-                  loading="lazy"
-                  decoding="async"
-                  class="jm-cover-img"
-                  alt=""
-                />
-              {:else}
-                <i class="fa-solid fa-cube jm-cover-icon"></i>
-              {/if}
-            </div>
-            <div class="client-card-meta jm-minw0">
-              <span
-                class="client-card-name jm-ellipsis">{a.name}</span
-              >
-              <span class="client-card-sub jm-sub-row">
-                <span class="jm-author">{a.author}</span>
-                <span class="jm-dim">{formatDownloads(a.downloads)}</span>
-              </span>
-            </div>
-            <div class="client-card-actions">
-              {#if cfDownloadingId === a.id}
-                <InlineProgress progress={cfDownloadProgress} />
-              {:else}
-                <IconBtn
-                  icon="fa-solid fa-download"
-                  title={activeInstanceId ? 'Install into active instance' : 'Select an instance first'}
-                  disabled={!activeInstanceId}
-                  onClick={() => installCurseForgeMod(a)}
-                  onMouseDown={(e) => e.stopPropagation()}
-                />
-              {/if}
-            </div>
+        <article class="jm-res">
+          <span class="jm-res-icon">
+            {#if a.icon_url}<img src={a.icon_url} loading="lazy" decoding="async" alt="" />{:else}{a.name.slice(0, 2)}{/if}
+          </span>
+          <div class="jm-res-body">
+            <div class="jm-res-top"><strong title={a.name}>{a.name}</strong><span class="jm-res-type">Mod</span><img src="/images/loaders/curseforge.svg" alt="" width="16" height="16" /><span class="jm-dim">by {a.author}</span></div>
+            <p class="jm-res-desc">{a.summary}</p>
           </div>
-          <p
-            class="client-card-desc jm-clamp2"
-          >
-            {a.summary}
-          </p>
-        </div>
+          <div class="jm-res-side">
+            <span class="jm-dim">{formatDownloads(a.downloads)}</span>
+            {#if cfDownloadingId === a.id}
+              <InlineProgress progress={cfDownloadProgress} />
+            {:else}
+              <button type="button" class="jm-res-btn" disabled={!activeInstanceId} title={activeInstanceId ? 'Install into active instance' : 'Select an instance first'} onclick={() => installCurseForgeMod(a)} onmousedown={(e) => e.stopPropagation()}>Install</button>
+            {/if}
+          </div>
+        </article>
       {/each}
       </div>
 
@@ -1926,38 +2057,60 @@ await loadMods()
         </button>
       </div>
     {/if}
+    </div>
+    <aside class="jm-browse-aside">
+      <label class="jm-aside-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input
+          aria-label="Search mods"
+          placeholder={t('ph.searchCurseforgeJava')}
+          bind:value={cfSearchQuery}
+          onkeydown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') void searchCurseForgeMods()
+          }}
+        />
+      </label>
+      <div class="jm-aside-card">
+        <div class="jm-aside-group">
+          <span class="jm-aside-label">Type</span>
+          <div class="jm-aside-chips">
+            {#each CF_CATEGORIES as cat (cat.key)}
+              <button type="button" class="jm-aside-chip" class:on={cfCategory === cat.key} aria-pressed={cfCategory === cat.key} onclick={() => (cfCategory = cat.key)} onmousedown={(e) => e.stopPropagation()}>{cat.label}</button>
+            {/each}
+          </div>
+        </div>
+      </div>
+      <label class="jm-aside-sections">
+        <span class="jm-aside-label">Sections</span>
+        <select
+          class="setting-select"
+          aria-label="Section"
+          value={javaModsTab}
+          onchange={(e) => {
+            const v = e.currentTarget.value
+            if (v === 'datapacks') onOpenDatapacksTab()
+            else javaModsTab = v as typeof javaModsTab
+          }}
+        >
+          <option value="loaders">Loaders</option>
+          <option value="mods">Mods</option>
+          <option value="assets">Assets</option>
+          <option value="datapacks">Datapacks</option>
+          <option value="tools">Tools</option>
+          <option value="curseforge">CurseForge</option>
+          <option value="modrinth">Modrinth</option>
+        </select>
+      </label>
+    </aside>
   </div>
 {/if}
 
 {#if javaModsTab === 'modrinth'}
-  <div class="panel-body">
-    <div class="versions-client-switcher switcher-wrap">
-      {#each MR_CATEGORIES as cat (cat.key)}
-        <button
-          class="vcs-btn {mrCategory === cat.key ? 'active' : ''}"
-          onclick={() => selectMrCategory(cat.key)}
-          onmousedown={(e) => e.stopPropagation()}
-        >
-          <i class={cat.icon}></i> {cat.label}
-        </button>
-      {/each}
-    </div>
-
-    <div class="panel-search-wrap">
-      <i class="fa-solid fa-magnifying-glass"></i>
-      <input
-        class="panel-search-input"
-        placeholder={t('ph.searchModrinth')}
-        bind:value={mrSearchQuery}
-        onkeydown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter') void searchModrinth()
-        }}
-      />
-    </div>
-
+  <div class="panel-body jm-browse">
+    <div class="jm-browse-main">
     {#if mrSearching}
-      <ListSkeleton rows={5} />
+      {@render coverSkeleton()}
     {:else if mrError}
       {@render errorRow(mrError, () => void searchModrinth())}
     {:else if mrResults.length === 0 && mrHasSearched}
@@ -1968,68 +2121,34 @@ await loadMods()
       </div>
     {:else if mrResults.length === 0}
       <div class="empty-state">
-        <i class="fa-solid fa-leaf"></i>
+        <img class="jm-empty-logo" src="/images/loaders/modrinth.svg" alt="" />
         <span>{t('empty.browseModrinth')}</span>
         <small>{t('empty.searchModsModpacksResourcePacksOr')}</small>
       </div>
     {:else}
-      <div class="version-list {javaModsViewMode === 'grid' ? 'grid-view' : ''}">
+      <div class="jm-rows">
       {#each mrResults as p (p.id)}
-        <div class="client-card jm-card-gap">
-          <div class="client-card-header">
-            <div class="client-card-icon jm-cover">
-              {#if p.icon_url}
-                <img
-                  src={p.icon_url}
-                  loading="lazy"
-                  decoding="async"
-                  class="jm-cover-img"
-                  alt=""
-                />
-              {:else}
-                <i class="fa-solid fa-leaf jm-cover-icon jm-modrinth"></i>
-              {/if}
-            </div>
-            <div class="client-card-meta jm-minw0">
-              <span
-                class="client-card-name jm-ellipsis">{p.title}</span
-              >
-              <span class="client-card-sub jm-sub-row">
-                <span class="jm-author">{p.author}</span>
-                <span class="jm-dim">{formatDownloads(p.downloads)}</span>
-                {#if p.category_name}
-                  <span class="tag-uptodate jm-tag-sm"
-                    >{p.category_name}</span
-                  >
-                {/if}
-              </span>
-            </div>
-            <div class="client-card-actions jm-actions-tight">
-              <IconBtn
-                icon={isStarred(p.id) ? 'fa-solid fa-star' : 'fa-regular fa-star'}
-                title={isStarred(p.id) ? 'Unstar' : 'Star'}
-                onClick={() => toggleStar(p)}
-                onMouseDown={(e) => e.stopPropagation()}
-              />
+        <article class="jm-res">
+          <span class="jm-res-icon">
+            {#if p.icon_url}<img src={p.icon_url} loading="lazy" decoding="async" alt="" />{:else}{p.title.slice(0, 2)}{/if}
+          </span>
+          <div class="jm-res-body">
+            <div class="jm-res-top"><strong title={p.title}>{p.title}</strong><span class="jm-res-type">{p.project_type === 'mod' ? 'Mod' : p.project_type}</span><img src="/images/loaders/modrinth.svg" alt="" width="16" height="16" /><span class="jm-dim">by {p.author}</span></div>
+            <p class="jm-res-desc">{p.description}</p>
+            {#if p.category_name}<div class="jm-res-tags"><span>{p.category_name}</span></div>{/if}
+          </div>
+          <div class="jm-res-side">
+            <span class="jm-dim">{formatDownloads(p.downloads)}</span>
+            <div class="jm-res-actions">
+              <button type="button" class="jm-res-star" aria-label={isStarred(p.id) ? 'Unstar' : 'Star'} title={isStarred(p.id) ? 'Unstar' : 'Star'} onclick={() => toggleStar(p)} onmousedown={(e) => e.stopPropagation()}><i class={isStarred(p.id) ? 'fa-solid fa-star' : 'fa-regular fa-star'}></i></button>
               {#if mrDownloadingId === p.id}
                 <InlineProgress progress={mrDownloadProgress} />
               {:else}
-                <IconBtn
-                  icon="fa-solid fa-download"
-                  title={p.project_type === 'mod' ? 'Install into active instance' : `Installing ${p.project_type}s isn't wired up yet`}
-                  disabled={p.project_type !== 'mod' || !activeInstanceId}
-                  onClick={() => openDependencyModal(p)}
-                  onMouseDown={(e) => e.stopPropagation()}
-                />
+                <button type="button" class="jm-res-btn" disabled={p.project_type !== 'mod' || !activeInstanceId} title={p.project_type === 'mod' ? 'Install into active instance' : `Installing ${p.project_type}s isn't wired up yet`} onclick={() => openDependencyModal(p)} onmousedown={(e) => e.stopPropagation()}>Install</button>
               {/if}
             </div>
           </div>
-          <p
-            class="client-card-desc jm-clamp2"
-          >
-            {p.description}
-          </p>
-        </div>
+        </article>
       {/each}
       </div>
 
@@ -2041,6 +2160,60 @@ await loadMods()
         </div>
       {/if}
     {/if}
+    </div>
+    <aside class="jm-browse-aside">
+      <label class="jm-aside-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input
+          aria-label="Search mods"
+          placeholder={t('ph.searchModrinth')}
+          bind:value={mrSearchQuery}
+          onkeydown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') void searchModrinth()
+          }}
+        />
+      </label>
+      <div class="jm-aside-card">
+        <div class="jm-aside-group">
+          <span class="jm-aside-label">Source</span>
+          <div class="jm-aside-chips">
+            <button type="button" class="jm-aside-chip on" aria-pressed="true" onmousedown={(e) => e.stopPropagation()}>Modrinth</button>
+            <button type="button" class="jm-aside-chip" aria-pressed="false" onclick={() => (javaModsTab = 'curseforge')} onmousedown={(e) => e.stopPropagation()}>CurseForge</button>
+          </div>
+        </div>
+        <div class="jm-aside-group">
+          <span class="jm-aside-label">Type</span>
+          <div class="jm-aside-chips">
+            {#each MR_CATEGORIES as cat (cat.key)}
+              <button type="button" class="jm-aside-chip" class:on={mrCategory === cat.key} aria-pressed={mrCategory === cat.key} onclick={() => selectMrCategory(cat.key)} onmousedown={(e) => e.stopPropagation()}>{cat.label}</button>
+            {/each}
+          </div>
+        </div>
+        <button type="button" class="jm-aside-reset" onclick={() => { mrSearchQuery = ''; mrCategory = 'mod'; void searchModrinth() }} onmousedown={(e) => e.stopPropagation()}>Reset filters</button>
+      </div>
+      <label class="jm-aside-sections">
+        <span class="jm-aside-label">Sections</span>
+        <select
+          class="setting-select"
+          aria-label="Section"
+          value={javaModsTab}
+          onchange={(e) => {
+            const v = e.currentTarget.value
+            if (v === 'datapacks') onOpenDatapacksTab()
+            else javaModsTab = v as typeof javaModsTab
+          }}
+        >
+          <option value="loaders">Loaders</option>
+          <option value="mods">Mods</option>
+          <option value="assets">Assets</option>
+          <option value="datapacks">Datapacks</option>
+          <option value="tools">Tools</option>
+          <option value="curseforge">CurseForge</option>
+          <option value="modrinth">Modrinth</option>
+        </select>
+      </label>
+    </aside>
   </div>
 {/if}
 
@@ -2053,36 +2226,61 @@ await loadMods()
   icon="fa-solid fa-download"
   onClose={() => (depModalOpen = false)}
 >
+  {#if depVersions.length > 0}
+    <label class="jm-dep-group">
+      <span class="jm-dep-label">Version</span>
+      <select
+        class="setting-select jm-select-full"
+        aria-label="Version"
+        value={depVersionId}
+        onchange={(e) => setDependencyVersion(e.currentTarget.value)}
+      >
+        {#each depVersions as v, i (v.version_id)}
+          <option value={v.version_id}>{depVersionLabel(v)}{i === 0 ? ' (latest)' : ''}</option>
+        {/each}
+      </select>
+    </label>
+  {/if}
   {#if depError}
     <p class="error-text">{depError}</p>
   {:else if !depPlan}
     <ListSkeleton rows={3} />
   {:else}
     {#if depPlan.conflicts.length > 0}
-      <div class="empty-state jm-left">
-        <span><i class="fa-solid fa-triangle-exclamation"></i> Conflicts</span>
-        {#each depPlan.conflicts as c}
-          <small class="jm-block">{c}</small>
-        {/each}
-      </div>
-    {/if}
-    <p class="modal-input-label">
-      This will install {depPlan.files.length} file{depPlan.files.length === 1 ? '' : 's'}:
-    </p>
-    {#each depPlan.files as f (f.filename)}
-      <div class="version-row">
-        <div class="version-meta">
-          <span class="version-name">{f.filename}</span>
-          <span class="version-sub">{f.is_root ? 'requested mod' : 'dependency'} · {f.provider}</span>
+      <div class="jm-conflicts" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>
+        <div>
+          <span>Conflicts</span>
+          {#each depPlan.conflicts as c}
+            <span class="jm-block">{c}</span>
+          {/each}
         </div>
       </div>
-    {/each}
-    <div class="jm-right-pad">
-      <button class="btn-sm btn-primary" disabled={depBusy} onclick={confirmDependencyInstall}>
+    {:else}
+      <p class="jm-dim jm-no-conflicts" role="status">No version conflicts in this plan.</p>
+    {/if}
+    <div class="jm-dep-group">
+      <span class="jm-dep-label">This will install {depPlan.files.length} file{depPlan.files.length === 1 ? '' : 's'}</span>
+      <div class="jm-dep-list">
+        {#each depPlan.files as f (f.filename)}
+          <label class="jm-dep-row">
+            <input type="checkbox" checked disabled aria-label={f.filename} />
+            <span class="jm-dep-text">
+              <strong>{f.filename}</strong>
+              <span class="jm-dim">{f.is_root ? 'Requested mod' : 'Required dependency'} · {f.provider}</span>
+            </span>
+          </label>
+        {/each}
+      </div>
+    </div>
+    <div class="jm-dialog-foot">
+      <button type="button" class="jm-btn-ghost" onclick={() => (depModalOpen = false)}>Cancel</button>
+      <button type="button" class="jm-btn-primary" disabled={depBusy} onclick={confirmDependencyInstall}>
         {#if depBusy}
           <Spinner size={14} borderWidth={2} />
         {:else}
-          <i class="fa-solid fa-check"></i> Install {depPlan.files.length} file{depPlan.files.length === 1 ? '' : 's'}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-9"/></svg>
+          Install {depPlan.files.length} file{depPlan.files.length === 1 ? '' : 's'}
         {/if}
       </button>
     </div>
@@ -2090,18 +2288,89 @@ await loadMods()
 </Modal>
 
 <style>
+  .jm-rail-logo {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  /* Board language: one flat var(--bg-panel) surface with a hairline ring. The
+     instance colour stays on the avatar only, never on the card chrome. */
+  .jm-context {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg-panel);
+    flex-shrink: 0;
+    min-width: 0;
+  }
+  .jm-context :global(.lib-icon) {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .jm-context-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+  .jm-context-eyebrow {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+  }
+  .jm-context-name {
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .jm-context .setting-select {
+    max-width: 150px;
+    flex-shrink: 0;
+  }
+  .jm-loader-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--r-md);
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+  }
   /* Spacing / layout helpers (replace former inline styles). */
-  .jm-pt6 { padding-top: 6px; }
+  .jm-pt6 { padding-top: 8px; }
   .jm-mb8 { margin-bottom: 8px; }
-  .jm-mt6 { margin-top: 6px; }
-  .jm-mt10 { margin-top: 10px; }
+  .jm-mt6 { margin-top: 8px; }
+  .jm-mt10 { margin-top: 12px; }
   .jm-select-full { width: 100%; margin-bottom: 8px; }
   .jm-grow { flex: 1; min-width: 0; }
   .jm-split { display: flex; justify-content: space-between; align-items: center; }
   .jm-row-flex { display: flex; align-items: center; gap: 8px; }
-  .jm-toolbar { margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
-  .jm-bulkbar { gap: 8px; padding: 4px 0 8px; flex-wrap: wrap; }
-  .jm-diff-row { display: flex; gap: 6px; padding: 6px 0; }
+  /* The action bar is chrome, not a card: flat row of 36px controls. */
+  .jm-toolbar {
+    margin-bottom: 12px;
+    padding: 0;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .jm-aside-sections { padding: 0 4px; display: flex; flex-direction: column; gap: 6px; }
+  .jm-aside-sections .setting-select { height: 36px; border-radius: 10px; }
+  .jm-filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+  .jm-filter-row > .jm-dim { margin-left: auto; }
+  .jm-bulkbar { gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
+  .jm-diff-row { display: flex; gap: 8px; padding: 6px 0; }
   .jm-changelog { white-space: pre-wrap; max-height: 180px; overflow: auto; }
   .jm-danger { color: var(--red); }
   .jm-disabled { opacity: 0.55; }
@@ -2111,60 +2380,73 @@ await loadMods()
   .jm-left { text-align: left; align-items: flex-start; }
   .jm-block { display: block; }
   .jm-indent { padding-left: 8px; }
-  .jm-active-row { border-left: 2px solid var(--accent); margin-bottom: 4px; }
-  .jm-card-gap { margin-bottom: 6px; }
-  .jm-minw0 { min-width: 0; }
-  .jm-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .jm-sub-row { display: flex; gap: 8px; align-items: center; }
-  .jm-clamp2 {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .jm-actions-tight { display: flex; gap: 4px; }
-  .jm-tag-sm { font-size: 9px; padding: 1px 5px; }
+  /* Search results: list view keeps the cover cards in one column. */
+  .cv-grid.jm-cv-list { grid-template-columns: 1fr; }
+  .jm-pills { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; min-width: 0; }
 
   /* Typography: eyebrow / row title / caption. */
-  .jm-eyebrow {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--text-dim);
+  .jm-row-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.3; text-wrap: balance; }
+  .jm-dim { font-size: 12px; color: var(--text-dim); line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .jm-context-eyebrow { line-height: 1.3; letter-spacing: 0.01em; }
+  .jm-context-name { line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .settings-nav-btn-count { font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; }
+  .jm-changelog { line-height: 1.5; font-variant-numeric: tabular-nums; scrollbar-gutter: stable; }
+  .jm-error-row { line-height: 1.4; text-wrap: pretty; }
+  .jm-empty-logo { aspect-ratio: 1; }
+
+  /* Affordance: 32px hit height, press .97 on transform, visible keyboard ring. */
+  .jm-rail-logo { aspect-ratio: 1; }
+  .settings-nav-btn,
+  .vcs-btn,
+  .btn-sm,
+  .panel-icon-btn {
+    min-height: 32px;
+    transition-property: background-color, border-color, color, opacity, transform;
   }
-  .jm-row-title { font-size: 13px; font-weight: 600; color: var(--text); }
-  .jm-dim { font-size: 11px; color: var(--text-dim); }
-  .jm-author { font-size: 11px; color: var(--text-dim); }
+  .settings-nav-btn:active:not(:disabled),
+  .vcs-btn:active:not(:disabled),
+  .btn-sm:active:not(:disabled),
+  .panel-icon-btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .settings-nav-btn:focus-visible,
+  .vcs-btn:focus-visible,
+  .btn-sm:focus-visible,
+  .panel-icon-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Error rows enter ease-out, opacity + 4px lift only. */
+  .jm-error-row { animation: jm-row-in var(--dur-base, 180ms) var(--ease-out, ease-out) both; }
+  @keyframes jm-row-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .jm-error-row { animation: none; }
+    .settings-nav-btn:active:not(:disabled),
+    .vcs-btn:active:not(:disabled),
+    .btn-sm:active:not(:disabled),
+    .panel-icon-btn:active:not(:disabled) { transform: none; }
+  }
 
   /* Icon tiles (loader cards + asset cards). */
   .jm-tile { padding: 8px; }
-  .jm-tile--loader-fabric { background: var(--loader-fabric-bg); color: var(--loader-fabric); }
-  .jm-tile--loader-quilt { background: var(--loader-quilt-bg); color: var(--loader-quilt); }
-  .jm-tile--loader-forge { background: var(--loader-forge-bg); color: var(--loader-forge); }
-  .jm-tile--loader-neoforge { background: var(--loader-neoforge-bg); color: var(--loader-neoforge); }
   .jm-tile--green { background: var(--green-bg); color: var(--green); }
   .jm-tile--orange { background: var(--orange-bg); color: var(--orange); }
   .jm-tile--accent { background: var(--accent-bg); color: var(--accent); }
   .jm-tile--red { background: var(--red-bg); color: var(--red); }
 
-  /* Search-result cover art. */
-  .jm-cover { padding: 3px; border-radius: 6px; overflow: hidden; }
-  .jm-cover-img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 4px;
-  }
+  /* Search-result identity icon fallback (cover cards). */
   .jm-cover-icon { font-size: 18px; color: var(--accent); }
-  .jm-cover-icon.jm-modrinth { color: var(--loader-modrinth); }
+  .jm-empty-logo { width: 34px; height: 34px; object-fit: contain; opacity: 0.85; }
 
   /* Error row: one consistent treatment, with Retry where a retry exists. */
   .jm-error-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     margin-bottom: 8px;
     border-radius: var(--r-sm);
     background: var(--red-bg);
@@ -2173,4 +2455,363 @@ await loadMods()
   }
   .jm-error-row .jm-error-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .jm-error-row .btn-sm { color: var(--text); }
+
+  /* Installed mod rows: 64px, 16px-radius surface, tile + name + switch. */
+  .jm-mod-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 64px;
+    min-height: 64px;
+    box-sizing: border-box;
+    padding: 0 12px 0 16px;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    transition: background-color var(--t), border-color var(--t);
+  }
+  .jm-mod-row:hover {
+    background: var(--bg-item-hover);
+    border-color: var(--line-strong);
+  }
+  .jm-mod-row.jm-selected {
+    background: var(--bg-item-hover);
+    border-color: var(--accent);
+  }
+  .jm-mod-row .version-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .jm-mod-row .version-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .jm-mod-row .version-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .jm-mod-tile {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .jm-icon-btn {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    list-style: none;
+  }
+  .jm-icon-btn::-webkit-details-marker { display: none; }
+  .jm-icon-btn:hover { background: var(--line); color: var(--text); }
+  /* Same 44x26 pill as the shared .toggle, but the row keeps its own markup. */
+  .jm-switch {
+    position: relative;
+    width: 44px;
+    height: 26px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--bg-item-hover);
+    cursor: pointer;
+    transition: background-color var(--t);
+  }
+  .jm-switch span {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--text);
+    /* transform, not left: keeps the knob animation off layout (N5100 rule). */
+    transition: transform var(--t);
+  }
+  .jm-switch.on { background: var(--accent); }
+  .jm-switch.on span { transform: translateX(18px); }
+  .jm-more { position: relative; flex: none; }
+  .jm-more-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 5;
+    min-width: 148px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    display: flex;
+    flex-direction: column;
+  }
+  .jm-menu-item {
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .jm-menu-item:hover { background: var(--line); }
+  .jm-menu-item.jm-danger { color: var(--red); }
+
+  /* Install-mod dialog: file list with checkboxes, one accent action. */
+  .jm-no-conflicts { margin: 0; }
+  .jm-conflicts {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .jm-conflicts svg { flex: none; margin-top: 2px; color: var(--orange); }
+  .jm-dep-group { display: flex; flex-direction: column; gap: 8px; }
+  .jm-dep-label { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+  .jm-dep-list {
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border-radius: 16px;
+    background: var(--bg-inset);
+    border: 1px solid var(--line);
+  }
+  .jm-dep-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+  .jm-dep-row input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
+  .jm-dep-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .jm-dep-text strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .jm-dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .jm-btn-ghost,
+  .jm-btn-primary {
+    height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .jm-btn-ghost { background: transparent; color: var(--text-dim); }
+  .jm-btn-ghost:hover { color: var(--text); }
+  .jm-btn-primary { background: var(--accent); color: var(--on-accent); }
+  .jm-btn-primary:disabled { opacity: 0.6; cursor: default; }
+
+  /* ── Board language ──────────────────────────────────────────────────────
+     Filter tabs, search fields, result cards and asset tiles follow the
+     "Glacier Mods & content" board: var(--bg-inset) segmented tracks, 44px fields,
+     16px card radii and neutral icon squares. */
+
+  /* Segmented filter tabs (CurseForge / Modrinth categories): rule 7. */
+  .versions-client-switcher {
+    gap: 4px;
+    margin: 0;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--bg-rail);
+    border: 0;
+    overflow: visible;
+  }
+  .versions-client-switcher.switcher-wrap { row-gap: 4px; }
+  .versions-client-switcher .vcs-btn {
+    flex: 0 0 auto;
+    min-width: fit-content;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    gap: 6px;
+  }
+  .versions-client-switcher .vcs-btn:hover {
+    background: var(--line);
+    color: var(--text);
+  }
+  .versions-client-switcher .vcs-btn.active {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: none;
+  }
+  .versions-client-switcher .vcs-btn i { font-size: 12px; }
+
+  /* 44px search field on var(--bg-panel) with the board's .08 ring. */
+  .panel-search-wrap { margin: 0; }
+  .panel-search-wrap > i { left: 14px; font-size: 14px; }
+  .panel-search-wrap .panel-search-input { padding-left: 42px; }
+
+  /* Search-result cards: flat var(--bg-panel) surfaces, hover to var(--bg-raised). */
+  .cv-grid { gap: 12px; }
+  .cv-card {
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    transition: background-color var(--t), border-color var(--t);
+  }
+  .cv-card:hover {
+    transform: none;
+    background: var(--bg-item-hover);
+    border-color: var(--line-strong);
+  }
+  .cv-card .cv-body { padding: 12px 16px 16px; gap: 6px; }
+  .cv-card .cv-title { font-size: 14px; font-weight: 600; }
+  .cv-card .cv-sub { font-size: 12px; color: var(--text-dim); }
+  .cv-card .cv-desc { font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+  .cv-card .cv-icon {
+    width: 38px;
+    height: 38px;
+    margin: -19px 0 0 14px;
+    border-radius: 10px;
+    border: 0;
+    background: var(--bg-raised);
+  }
+  .cv-card .cv-actions { gap: 8px; margin-top: 8px; }
+  .cv-actions :global(.icon-btn),
+  .client-card-actions :global(.icon-btn) {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--line-strong);
+    color: var(--text);
+  }
+  .cv-actions :global(.icon-btn:not(:disabled):hover),
+  .client-card-actions :global(.icon-btn:not(:disabled):hover) {
+    background: var(--bg-item-hover);
+  }
+  .cv-actions :global(.icon-btn i),
+  .client-card-actions :global(.icon-btn i) { font-size: 15px; }
+
+  /* Installed-mods grid mode keeps 16px cards with left-aligned content. */
+  .version-list.grid-view .jm-mod-row {
+    height: auto;
+    min-height: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 8px;
+    padding: 16px;
+  }
+  .version-list.grid-view .jm-mod-row .version-meta { flex: 1; width: 100%; }
+
+  /* Asset / tool cards: 16px padding, neutral icon squares on var(--bg-raised). */
+  .client-card-cols { gap: 12px; }
+  .client-card { padding: 16px; gap: 12px; border-color: var(--line); }
+  .client-card .client-card-name { font-size: 14px; font-weight: 600; }
+  .client-card .client-card-sub { font-size: 12px; }
+  .jm-tile { width: 38px; height: 38px; padding: 0; border-radius: 10px; }
+  .jm-tile--green,
+  .jm-tile--orange,
+  .jm-tile--accent,
+  .jm-tile--red { background: var(--bg-raised); color: var(--text-muted); }
+  /* Design pass: flat 16px rows, neutral tiles. */
+  .client-card, .cv-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); box-shadow: none; }
+  .jm-tile { background: var(--bg-raised); color: var(--text-muted); }
+  .jm-mod-row { border-radius: 12px; min-height: 56px; background: var(--bg-panel); border: 1px solid var(--line); }
+  /* Dialog design pass: 20px surface, 40px fields on inset, 40px footer buttons. */
+  :global(.modal-content), :global(.modal) { border-radius: 20px; background: var(--bg-panel); border: 1px solid var(--line-strong); }
+  :global(.lib-dialog) { display: flex; flex-direction: column; gap: 16px; }
+  :global(.lib-dialog-text) { font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+  :global(.lib-dialog .setting-input), :global(.lib-dialog input[type='text']) { height: 40px; border-radius: 10px; background: var(--bg-inset); border: 1px solid var(--line-strong); }
+  :global(.lib-dialog .setting-input:focus) { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+  :global(.lib-dialog .lib-field > span), :global(.lib-dialog label > span:first-child) { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+  :global(.lib-dialog-actions) { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+  :global(.lib-dialog-actions .btn-sm) { height: 40px; padding: 0 16px; border-radius: 10px; font-weight: 600; }
+  :global(.lib-dialog-actions .btn-sm:not(.btn-primary):not(.lib-btn-danger)) { background: transparent; border: 0; color: var(--text-muted); }
+  :global(.lib-dialog-actions .btn-primary) { background: var(--accent); color: var(--on-accent); border: 0; }
+  :global(.lib-dialog-actions .lib-btn-danger) { background: var(--red); color: #fff; border: 0; }
+  .jm-browse { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; }
+  .jm-browse-main { min-width: 0; }
+  .jm-rows { display: flex; flex-direction: column; gap: 12px; }
+  .jm-res { display: flex; gap: 14px; min-height: 104px; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); }
+  .jm-res-icon { width: 56px; height: 56px; flex: none; border-radius: 10px; background: var(--bg-raised); color: var(--text-muted); font: 600 20px var(--font-body); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .jm-res-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .jm-res-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .jm-res-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+  .jm-res-top strong { font-size: 16px; font-weight: 600; }
+  .jm-res-type { font-weight: 600; color: var(--text-muted); text-transform: capitalize; }
+  .jm-res-desc { margin: 0; color: var(--text-muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .jm-res-tags { display: flex; gap: 6px; }
+  .jm-res-tags span { padding: 2px 8px; border-radius: 7px; background: var(--bg-item); color: var(--text-dim); font-size: 11px; }
+  .jm-res-side { width: 130px; flex: none; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .jm-res-actions { display: flex; align-items: center; gap: 6px; }
+  .jm-res-btn { height: 32px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--line-strong); color: var(--text); font: 600 12px var(--font-body); cursor: pointer; }
+  .jm-res-btn:hover:not(:disabled) { background: var(--bg-item-hover); }
+  .jm-res-btn:disabled { opacity: .5; cursor: default; }
+  .jm-res-star { width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--text-dim); cursor: pointer; }
+  .jm-browse-aside { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 0; }
+  .jm-aside-search { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--line-strong); color: var(--text-dim); }
+  .jm-aside-search input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); font: inherit; outline: none; }
+  .jm-aside-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .jm-aside-group { display: flex; flex-direction: column; gap: 8px; }
+  .jm-aside-label { font-size: 12px; font-weight: 600; color: var(--text-dim); }
+  .jm-aside-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .jm-aside-chip { height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-muted); font: 600 12px var(--font-body); cursor: pointer; }
+  .jm-aside-reset { height: 36px; border-radius: 10px; border: 0; background: transparent; color: var(--text-dim); font: 600 12px var(--font-body); cursor: pointer; }
+  .jm-aside-chip.on { background: var(--line-strong); border-color: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
+  @media (max-width: 1000px) { .jm-browse { grid-template-columns: 1fr; } .jm-browse-aside { position: static; order: -1; } }
+  .jm-filter-row { display: flex; align-items: center; gap: 12px; padding: 0 4px; min-height: 40px; }
+  .jm-inst-head { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+  .jm-inst-list { display: flex !important; flex-direction: column; gap: 4px; }
+  .jm-inst-list .jm-mod-row { height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; width: 100%; }
+  .jm-inst-list .jm-mod-row.jm-selected { background: color-mix(in srgb, var(--accent) 8%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .jm-inst-list .version-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .jm-inst-list .version-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jm-inst-list .version-name.jm-disabled { color: #7d84a3; }
+  .jm-inst-list .version-sub { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jm-inst-list .jm-mod-tile { width: 32px; height: 32px; flex: none; border-radius: 10px; background: var(--bg-raised); color: var(--text-muted); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+  .jm-for { color: var(--text-dim); font-size: 14px; }
+  .jm-for-select { height: 34px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--line-strong); font-weight: 600; font-size: 13px; }
+  .jm-for-name { font-weight: 600; font-size: 13px; }
 </style>

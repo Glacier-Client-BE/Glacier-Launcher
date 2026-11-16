@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Set up</title>
+<script src="./asset-357e0e28.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-f5565182.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}
+.btn{height:36px;padding:0 16px;border-radius:10px;border:0;display:inline-flex;align-items:center;gap:8px;font:600 13px 'Plus Jakarta Sans','Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}
+.btn-primary{background:#7289da;color:#0a0b14}
+.btn-ghost{background:transparent;color:#c3c8da}
+.tabular{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <img src="./asset-58d114bc.jpeg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(10px) saturate(1.15); opacity: .5">
+  <div style="position: absolute; inset: 0; display: flex">
+    <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+      <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-9c8af7a5.png" alt="" style="width: 28px; height: 28px"></a>
+      <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+        <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+      </sc-for>
+    </nav>
+    <div style="flex: 1; min-width: 0"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(5,6,12,.6)"></div>
+
+  <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center">
+    <div role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="width: 460px; max-width: calc(100% - 48px); box-sizing: border-box; padding: 24px; border-radius: 20px; background: #121526; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 24px 60px rgba(0,0,0,.5); display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+      <img src="./asset-9c8af7a5.png" alt="" style="width: 56px; height: 56px; border-radius: 14px">
+      <h2 id="onboarding-title" style="margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25">Set up Glacier</h2>
+
+      <div aria-label="Step 1 of 4" style="display: flex; align-items: center; gap: 6px">
+        <span style="width: 16px; height: 6px; border-radius: 3px; background: #7289da"></span>
+        <span style="width: 6px; height: 6px; border-radius: 3px; background: #2a2e48"></span>
+        <span style="width: 6px; height: 6px; border-radius: 3px; background: #2a2e48"></span>
+        <span style="width: 6px; height: 6px; border-radius: 3px; background: #2a2e48"></span>
+      </div>
+
+      <p style="margin: 0; max-width: 360px; font-size: 13px; line-height: 1.5; color: #9aa1b8">Pick your edition and the launcher will fit how you play</p>
+
+      <div role="radiogroup" aria-label="Edition" style="width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{tiles}}" as="t" hint-placeholder-count="3">
+          <button type="button" role="radio" aria-checked="{{t.on}}" sc-camel-on-click="{{t.pick}}" style="position: relative; padding: 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; border-radius: 16px; background: {{t.bg}}; border: 1px solid {{t.bd}}; color: #eaecf6; font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer">
+            <span style="height: 28px; display: flex; align-items: center; justify-content: center; gap: 4px">
+              <sc-for list="{{t.imgs}}" as="i" hint-placeholder-count="1"><img src="{{i.src}}" alt="" style="width: 28px; height: 28px; border-radius: 8px"></sc-for>
+            </span>
+            <span>{{t.label}}</span>
+            <sc-if value="{{t.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; border-radius: 999px; background: #7289da; color: #0a0b14; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if>
+          </button>
+        </sc-for>
+      </div>
+
+      <small style="font-size: 12px; line-height: 1.5; color: #9aa1b8">You can switch editions anytime from the home screen</small>
+
+      <footer style="width: 100%; display: flex; justify-content: space-between; align-items: center; margin-top: 8px">
+        <button type="button" class="btn btn-ghost">Skip</button>
+        <button type="button" class="btn btn-primary">Continue</button>
+      </footer>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { edition: 'bedrock' }; }
+  renderVals() {
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const BED = '/_blob/1c997d76ac4eecc19dabe9d18ec58e13', JAV = '/_blob/1f7c41bfe21ab8a1f8ad5d340a912b8c';
+    const s = this.state.edition;
+    const tile = (key, label, imgs) => ({ label, imgs, on: s === key, bg: s === key ? 'rgba(114,137,218,.12)' : '#0c0d18', bd: s === key ? '#7289da' : 'rgba(255,255,255,.08)', pick: () => this.setState({ edition: key }) });
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      tiles: [
+        tile('bedrock', 'Bedrock', [{ src: BED }]),
+        tile('java', 'Java', [{ src: JAV }]),
+        tile('both', 'Both', [{ src: BED }, { src: JAV }])
+      ]
+    };
+  }
+}
+</script>
+
+
+</body></html>

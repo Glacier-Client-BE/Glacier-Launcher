@@ -2,7 +2,7 @@
   "Cargo.toml": {
     "mtime": 1789204455.973409,
     "seen": 1793443886.5406637,
-    "ast_hash": "830ee53ed3bbe54267eee0e3576e844e",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "crates/gl-auth/Cargo.toml": {
@@ -18,21 +18,21 @@
     "semantic_hash": ""
   },
   "crates/gl-bedrock/Cargo.toml": {
-    "mtime": 1786786181.8027592,
-    "seen": 1788762479.8671873,
-    "ast_hash": "0694649334db21bae99adc15b2de44cd",
-    "semantic_hash": "0694649334db21bae99adc15b2de44cd"
+    "mtime": 1794815569.2266316,
+    "seen": 1794816231.8668406,
+    "ast_hash": "60abd145e096eff4f2c408a4124bcc91",
+    "semantic_hash": ""
   },
   "crates/gl-bedrock/src/backup.rs": {
-    "mtime": 1792589854.0922801,
-    "seen": 1792592894.857666,
-    "ast_hash": "7d7c815228d28e8353322e7c96e5179b",
+    "mtime": 1794815990.7281475,
+    "seen": 1794816231.8668406,
+    "ast_hash": "5f29cfe542c3daf33b03067408ace7c0",
     "semantic_hash": ""
   },
   "crates/gl-bedrock/src/community_db.rs": {
-    "mtime": 1793440219.5677776,
-    "seen": 1793443824.8960087,
-    "ast_hash": "f2a429afd85b9af19dd45896cba34115",
+    "mtime": 1794815565.7167,
+    "seen": 1794816231.8668406,
+    "ast_hash": "2c11c6236aa624e6953c0672d30967b0",
     "semantic_hash": ""
   },
   "crates/gl-bedrock/src/error.rs": {
@@ -42,9 +42,9 @@
     "semantic_hash": "4685759923217e46a3c8001daffb4e68"
   },
   "crates/gl-bedrock/src/gdk.rs": {
-    "mtime": 1793445257.083296,
-    "seen": 1793445439.4819734,
-    "ast_hash": "461744a3eab794f5f7fc90daf236da45",
+    "mtime": 1794771642.0464418,
+    "seen": 1794777105.0224273,
+    "ast_hash": "f7a133026cb1a02ead3be06c2a0a372b",
     "semantic_hash": ""
   },
   "crates/gl-bedrock/src/import.rs": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "crates/gl-bedrock/src/lib.rs": {
-    "mtime": 1789330348.0055375,
-    "seen": 1792592894.8596663,
-    "ast_hash": "81d693d4253df428524dc04d861f020b",
+    "mtime": 1794777587.214004,
+    "seen": 1794778372.3224452,
+    "ast_hash": "4b6f8a509c2c541f6d806caa6258cf57",
     "semantic_hash": ""
   },
   "crates/gl-bedrock/src/model.rs": {
@@ -96,15 +96,15 @@
     "semantic_hash": "babba15d24ee07b0e27c958472065b0d"
   },
   "crates/gl-bedrock/src/shader.rs": {
-    "mtime": 1786723868.858737,
-    "seen": 1788762479.8671873,
-    "ast_hash": "8247d2f7c7fceec52d42a9e55e8d83f5",
-    "semantic_hash": "8247d2f7c7fceec52d42a9e55e8d83f5"
+    "mtime": 1793448553.970253,
+    "seen": 1793449107.843839,
+    "ast_hash": "e0eb30828b92c668b8b063cdca72160f",
+    "semantic_hash": ""
   },
   "crates/gl-bedrock/src/util.rs": {
-    "mtime": 1792589763.3573961,
-    "seen": 1792592894.8616674,
-    "ast_hash": "b6fe22cef40ffa8fda5cbf85b4e7376a",
+    "mtime": 1794815970.6853893,
+    "seen": 1794816231.8765683,
+    "ast_hash": "7150ce5221063dfdaade9655052d0df7",
     "semantic_hash": ""
   },
   "crates/gl-bedrock/src/world.rs": {
@@ -114,15 +114,15 @@
     "semantic_hash": "2f259cc1b44e6879f6157a0b903eac74"
   },
   "crates/gl-bedrock/src/wu.rs": {
-    "mtime": 1793440219.7546012,
-    "seen": 1793443824.8960087,
-    "ast_hash": "f7317f68c589436a823074d30b1277dc",
+    "mtime": 1794738808.436661,
+    "seen": 1794740868.1021705,
+    "ast_hash": "9cdb80ea37ce5118c62c0ce9b4aaa4bf",
     "semantic_hash": ""
   },
   "crates/gl-clients/Cargo.toml": {
-    "mtime": 1793375953.5436296,
-    "seen": 1793376529.2541025,
-    "ast_hash": "a8af561e4d6e8919e4859a21d525de3a",
+    "mtime": 1794647256.5372088,
+    "seen": 1794647468.71276,
+    "ast_hash": "a8dcd0b15d1681d8829b82399a69259b",
     "semantic_hash": ""
   },
   "crates/gl-clients/src/client_library.rs": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "crates/gl-clients/src/lib.rs": {
-    "mtime": 1793375953.5275705,
-    "seen": 1793376529.2574666,
-    "ast_hash": "a2b605af17d0d9e643fc06237bd68134",
+    "mtime": 1794647257.0487068,
+    "seen": 1794647468.7273548,
+    "ast_hash": "08a7e5585132679b651c9ea45b098765",
     "semantic_hash": ""
   },
   "crates/gl-clients/src/lunar_badlion.rs": {
@@ -234,9 +234,9 @@
     "semantic_hash": "369f6041fb5b01e9eb22774851625941"
   },
   "crates/gl-download/src/lib.rs": {
-    "mtime": 1789332169.4484854,
-    "seen": 1792592894.8686914,
-    "ast_hash": "56bb349d9bf4f5de5de61bb057dc7cda",
+    "mtime": 1794815547.072576,
+    "seen": 1794816231.8977356,
+    "ast_hash": "3f131972e569c735c80f77cd31a6f037",
     "semantic_hash": ""
   },
   "crates/gl-download/src/progress.rs": {
@@ -252,15 +252,15 @@
     "semantic_hash": ""
   },
   "crates/gl-injection/Cargo.toml": {
-    "mtime": 1788630015.8317754,
-    "seen": 1788762479.8671873,
-    "ast_hash": "f87bcdb77964a6c99336896a8654a23a",
-    "semantic_hash": "f87bcdb77964a6c99336896a8654a23a"
+    "mtime": 1793446823.3121715,
+    "seen": 1793449107.843839,
+    "ast_hash": "9b74e80798f9c9af7ff79eb4bc3d4127",
+    "semantic_hash": ""
   },
   "crates/gl-injection/src/lib.rs": {
-    "mtime": 1793440221.3343058,
-    "seen": 1793443824.9249272,
-    "ast_hash": "ab70945736417fabe7e61ae3bef87f9e",
+    "mtime": 1794815042.270348,
+    "seen": 1794815313.9701617,
+    "ast_hash": "246d99fe51aa474f2116c9d27f0040d6",
     "semantic_hash": ""
   },
   "crates/gl-injection/tests/throwaway_host.rs": {
@@ -282,10 +282,10 @@
     "semantic_hash": "0cf324c3844d9e38fa84cb62f6c93f7c"
   },
   "crates/gl-integrations/src/discord.rs": {
-    "mtime": 1786720932.9402518,
-    "seen": 1788762479.8671873,
-    "ast_hash": "ef65ba9c0b20f7460f836daa67da8e11",
-    "semantic_hash": "ef65ba9c0b20f7460f836daa67da8e11"
+    "mtime": 1794604154.6585994,
+    "seen": 1794604472.3854802,
+    "ast_hash": "886f13ddd69c31bfb4cbf08405ae90a9",
+    "semantic_hash": ""
   },
   "crates/gl-integrations/src/error.rs": {
     "mtime": 1786720769.3293867,
@@ -336,9 +336,9 @@
     "semantic_hash": ""
   },
   "crates/gl-java/Cargo.toml": {
-    "mtime": 1793388082.4525924,
-    "seen": 1793388319.2928536,
-    "ast_hash": "f5260d44d51611b24fef625ec933b190",
+    "mtime": 1793448468.4249282,
+    "seen": 1793449107.843839,
+    "ast_hash": "114535679fa4cca64aca642066cfde94",
     "semantic_hash": ""
   },
   "crates/gl-java/src/download.rs": {
@@ -354,15 +354,15 @@
     "semantic_hash": "f727abbeb5548be0544fbc9c41719e0c"
   },
   "crates/gl-java/src/install_service.rs": {
-    "mtime": 1793440225.1823423,
-    "seen": 1793443824.9393814,
-    "ast_hash": "f7142c3a1922613ec8b05c6d93e02198",
+    "mtime": 1793448553.970253,
+    "seen": 1793449107.843839,
+    "ast_hash": "6ae41451a5982a536407da80a79e6bb4",
     "semantic_hash": ""
   },
   "crates/gl-java/src/instance_service.rs": {
-    "mtime": 1793440225.2202103,
-    "seen": 1793443824.9393814,
-    "ast_hash": "ed41f76ad3c3a32b3caa737a0659d2a0",
+    "mtime": 1794777585.9716897,
+    "seen": 1794778372.3941448,
+    "ast_hash": "71f846e9690c08ad4c6e0210a67ed3b3",
     "semantic_hash": ""
   },
   "crates/gl-java/src/launcher.rs": {
@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "crates/gl-java/src/lib.rs": {
-    "mtime": 1793440225.2970023,
-    "seen": 1793443824.9393814,
-    "ast_hash": "951126056fdba4908f24990ac4ae5bf1",
+    "mtime": 1794421480.804762,
+    "seen": 1794439641.9867232,
+    "ast_hash": "527ddf84cd5fbb9a65f68b355bb4fe48",
     "semantic_hash": ""
   },
   "crates/gl-java/src/mod_analyzer.rs": {
@@ -390,15 +390,15 @@
     "semantic_hash": ""
   },
   "crates/gl-java/src/models.rs": {
-    "mtime": 1789338826.9960315,
-    "seen": 1792592894.883771,
-    "ast_hash": "35941067f3d39b14cba97455de01f984",
+    "mtime": 1794777501.476928,
+    "seen": 1794778372.417213,
+    "ast_hash": "a87d84573b6fbda4b4ef261cda8b53a6",
     "semantic_hash": ""
   },
   "crates/gl-java/src/modpack_transfer.rs": {
-    "mtime": 1793440225.437184,
-    "seen": 1793443824.9435165,
-    "ast_hash": "21f4180acb7549a7bd01cf6036af253c",
+    "mtime": 1793448553.970253,
+    "seen": 1793449107.843839,
+    "ast_hash": "0ba0a8d05a1c71f71edffb7d42b1c926",
     "semantic_hash": ""
   },
   "crates/gl-java/src/runtime_download.rs": {
@@ -444,9 +444,9 @@
     "semantic_hash": "538f9e643ee833d490751bae088432bd"
   },
   "crates/gl-launch/src/java.rs": {
-    "mtime": 1789330930.3521602,
-    "seen": 1792592894.8867776,
-    "ast_hash": "f24c4975c0e7e1163a0e2dc57be25783",
+    "mtime": 1794420977.224103,
+    "seen": 1794439642.0164573,
+    "ast_hash": "5fe7aa2df0385115c80db1f4d8da7f02",
     "semantic_hash": ""
   },
   "crates/gl-launch/src/lib.rs": {
@@ -456,16 +456,16 @@
     "semantic_hash": ""
   },
   "crates/gl-modpack/Cargo.toml": {
-    "mtime": 1789204288.9973328,
-    "seen": 1789204582.7860372,
-    "ast_hash": "b2a7e016e22a9fac0cc5c0d270d785be",
+    "mtime": 1794687693.5385568,
+    "seen": 1794689325.719132,
+    "ast_hash": "01255c6d83345b8902e92d1596dbe4c0",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/curseforge.rs": {
-    "mtime": 1786722832.5518095,
-    "seen": 1788762479.8671873,
-    "ast_hash": "e44b6219c864f870f09ed5cce2395485",
-    "semantic_hash": "e44b6219c864f870f09ed5cce2395485"
+    "mtime": 1794656589.7808077,
+    "seen": 1794658145.0971196,
+    "ast_hash": "cd9f48dfde0d325372b0ef82c3271dd0",
+    "semantic_hash": ""
   },
   "crates/gl-modpack/src/error.rs": {
     "mtime": 1786710115.3663652,
@@ -480,9 +480,9 @@
     "semantic_hash": "7b2cbe05659c2002db2dc42cc84e1846"
   },
   "crates/gl-modpack/src/lib.rs": {
-    "mtime": 1793386474.5464416,
-    "seen": 1793386725.3572943,
-    "ast_hash": "b05652af8d924b44fcf9e007744a032b",
+    "mtime": 1794731426.7137187,
+    "seen": 1794731856.0309737,
+    "ast_hash": "9c8f285491b52c802724e52afbb76506",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/loaders.rs": {
@@ -492,21 +492,21 @@
     "semantic_hash": "b7f8865304bef2f0bce264ba2cb391f0"
   },
   "crates/gl-modpack/src/manifest.rs": {
-    "mtime": 1786722832.6563523,
-    "seen": 1788762479.8671873,
-    "ast_hash": "376aea2dbac32cc4f02eb20c12b79a2c",
-    "semantic_hash": "376aea2dbac32cc4f02eb20c12b79a2c"
+    "mtime": 1794646917.240684,
+    "seen": 1794647107.3765993,
+    "ast_hash": "da58ae8c38bc8266bea6116af383d6dc",
+    "semantic_hash": ""
   },
   "crates/gl-modpack/src/models.rs": {
-    "mtime": 1789057417.3836644,
-    "seen": 1789058089.2229636,
-    "ast_hash": "6dce08375cde35667b81705d33c74be3",
+    "mtime": 1794777309.5369575,
+    "seen": 1794778372.4412313,
+    "ast_hash": "beee6733e89aed021bd5b510303feee0",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/modrinth.rs": {
-    "mtime": 1793443430.2356212,
-    "seen": 1793443824.955894,
-    "ast_hash": "865c4ca1aebdb6c2c6d2c5d89ac45c34",
+    "mtime": 1794777312.2247667,
+    "seen": 1794778372.4412313,
+    "ast_hash": "4b18f8924b8191e4866a410a3e15a9f7",
     "semantic_hash": ""
   },
   "crates/gl-nbt/Cargo.toml": {
@@ -540,15 +540,15 @@
     "semantic_hash": "78f634816c1504c5bbbb4feb3eb13010"
   },
   "crates/gl-settings/src/lib.rs": {
-    "mtime": 1793440227.534925,
-    "seen": 1793443824.9600284,
-    "ast_hash": "1e32c0cbf6bc65a6e6a894284434e6ae",
+    "mtime": 1794684859.2472944,
+    "seen": 1794685934.4014301,
+    "ast_hash": "fc89b58a0de9abfc53dc40770526ebf0",
     "semantic_hash": ""
   },
   "crates/gl-settings/src/notifications.rs": {
-    "mtime": 1793390385.7971284,
-    "seen": 1793390650.3688986,
-    "ast_hash": "5afeb4ef12697f208972e2e6659b16f2",
+    "mtime": 1794479171.4004407,
+    "seen": 1794480160.2804267,
+    "ast_hash": "28404bfea1d87a3c5d6b9083a424b8bc",
     "semantic_hash": ""
   },
   "crates/gl-settings/src/themes.rs": {
@@ -606,16 +606,16 @@
     "semantic_hash": "9de68e1ac4bac31824ee9eab17bd079e"
   },
   "crates/gl-win32chrome/Cargo.toml": {
-    "mtime": 1786725407.2507703,
-    "seen": 1788762479.8671873,
-    "ast_hash": "5ffc0fd9b2bf2a09994508031785f888",
-    "semantic_hash": "5ffc0fd9b2bf2a09994508031785f888"
+    "mtime": 1793446823.3280287,
+    "seen": 1793449107.843839,
+    "ast_hash": "61711ef5de2c18caba529edc3ee80de4",
+    "semantic_hash": ""
   },
   "crates/gl-win32chrome/src/lib.rs": {
-    "mtime": 1786726356.4535604,
-    "seen": 1788762479.8671873,
-    "ast_hash": "0fddd59f771da82cff3781f6348202a0",
-    "semantic_hash": "0fddd59f771da82cff3781f6348202a0"
+    "mtime": 1793446906.8743095,
+    "seen": 1793449107.843839,
+    "ast_hash": "7fe8802ffef577cea5a5e0d1bb96df3d",
+    "semantic_hash": ""
   },
   "frontend/.vscode/extensions.json": {
     "mtime": 1786707252.1108167,
@@ -624,231 +624,231 @@
     "semantic_hash": "200d2e103f19aa20cbc8eb59dd6079b1"
   },
   "frontend/package.json": {
-    "mtime": 1789328990.3233469,
-    "seen": 1792592894.9067106,
-    "ast_hash": "81d75470f86cc17772a9482f09213658",
+    "mtime": 1794463015.455456,
+    "seen": 1794480160.2995434,
+    "ast_hash": "a4a8abf06f531c5aa3f4368a4757df66",
     "semantic_hash": ""
   },
   "frontend/src/App.svelte": {
-    "mtime": 1793440595.5457206,
-    "seen": 1793443824.9781106,
-    "ast_hash": "12080eaab616865cd8936c86fadd1c26",
+    "mtime": 1794815424.699551,
+    "seen": 1794816231.9854076,
+    "ast_hash": "9bcf6a17a79e7bbf3f14bebfa7dd04e9",
     "semantic_hash": ""
   },
   "frontend/src/GameConsoleApp.svelte": {
-    "mtime": 1793397004.1810613,
-    "seen": 1793397027.5359244,
-    "ast_hash": "28e5280ce5ec09708e8b0a108221e85c",
+    "mtime": 1794813498.1252322,
+    "seen": 1794813932.0245657,
+    "ast_hash": "7117f5984092be94ff629a81324c4244",
     "semantic_hash": ""
   },
   "frontend/src/console-main.ts": {
-    "mtime": 1788598917.4484966,
-    "seen": 1788762479.8671873,
-    "ast_hash": "ce69523f1eca628f6624ebe867f9ddea",
-    "semantic_hash": "ce69523f1eca628f6624ebe867f9ddea"
+    "mtime": 1794813324.0718057,
+    "seen": 1794813932.0245657,
+    "ast_hash": "02ca2ed82913c13a3dff696ec597dcf2",
+    "semantic_hash": ""
   },
   "frontend/src/interop.d.ts": {
-    "mtime": 1789057746.8232937,
-    "seen": 1789058089.2299712,
-    "ast_hash": "0e8c97155a3549666ff90355d36741eb",
+    "mtime": 1794422487.7020786,
+    "seen": 1794439642.126111,
+    "ast_hash": "015f9406d40ec14986578c057add961c",
     "semantic_hash": ""
   },
   "frontend/src/interop.js": {
-    "mtime": 1793397283.5652554,
-    "seen": 1793397499.2288032,
-    "ast_hash": "6a651ad8cbddb3bb427cd730dae5c15e",
+    "mtime": 1794813963.119156,
+    "seen": 1794814059.0956686,
+    "ast_hash": "774ea76a1c00c8e696b8509035289b38",
     "semantic_hash": ""
   },
   "frontend/src/lib/BedrockBackupsView.svelte": {
-    "mtime": 1793388144.8687456,
-    "seen": 1793388319.3781242,
-    "ast_hash": "6a392b936c48ec16f9b8ad386e88decc",
+    "mtime": 1794812961.7024374,
+    "seen": 1794813234.692683,
+    "ast_hash": "01bb2f758be0156882c27548220a8225",
     "semantic_hash": ""
   },
   "frontend/src/lib/BedrockPacksView.svelte": {
-    "mtime": 1793386573.5366554,
-    "seen": 1793386725.4239643,
-    "ast_hash": "72df447868c4f35e0024af178c53e071",
+    "mtime": 1794812961.7024374,
+    "seen": 1794813234.692683,
+    "ast_hash": "4195a07827858951c21b8ba3025a42f5",
     "semantic_hash": ""
   },
   "frontend/src/lib/BedrockScreenshotsView.svelte": {
-    "mtime": 1793387711.7959735,
-    "seen": 1793387894.4732988,
-    "ast_hash": "9e3ccec2274e6115c02337252de1953e",
+    "mtime": 1794813688.515388,
+    "seen": 1794813932.0320988,
+    "ast_hash": "5b6c6634cc979940ca26622a495cf107",
     "semantic_hash": ""
   },
   "frontend/src/lib/BedrockVanillaVersionsView.svelte": {
-    "mtime": 1793440595.633506,
-    "seen": 1793443824.9781106,
-    "ast_hash": "69fcd185c27a5af94914f4af949ed12e",
+    "mtime": 1794812961.72955,
+    "seen": 1794813234.692683,
+    "ast_hash": "63f035873fb63bcc533209464d17fc2b",
     "semantic_hash": ""
   },
   "frontend/src/lib/BedrockWorldsView.svelte": {
-    "mtime": 1793388144.8729029,
-    "seen": 1793388319.3802645,
-    "ast_hash": "3f18f6eb45241e6288f8b84a7292ed4a",
+    "mtime": 1794813498.13132,
+    "seen": 1794813932.0320988,
+    "ast_hash": "c7082be7a7a9df73e15ddd604084c90b",
     "semantic_hash": ""
   },
   "frontend/src/lib/BrowseAddonsView.svelte": {
-    "mtime": 1793389959.467416,
-    "seen": 1793390074.1425402,
-    "ast_hash": "a9e5419c3db30284c08c32b07c1e75c2",
+    "mtime": 1794812974.8296444,
+    "seen": 1794813234.692683,
+    "ast_hash": "5d29b77e52a8082c9ca3f1e80778e6bf",
     "semantic_hash": ""
   },
   "frontend/src/lib/ClientLibraryView.svelte": {
-    "mtime": 1793390121.2675219,
-    "seen": 1793390209.4123948,
-    "ast_hash": "b231466806ea92cea270caefa868bcc0",
+    "mtime": 1794813498.1333528,
+    "seen": 1794813932.0320988,
+    "ast_hash": "cfdfd2a195241cdd84522b189ed8d080",
     "semantic_hash": ""
   },
   "frontend/src/lib/ClientsView.svelte": {
-    "mtime": 1793440595.704588,
-    "seen": 1793443824.9781106,
-    "ast_hash": "feb93d1e0a176d59e79178662b1b69d1",
+    "mtime": 1794813498.1351504,
+    "seen": 1794813932.0320988,
+    "ast_hash": "470c879be0e2e7d0b25ae1176968db70",
     "semantic_hash": ""
   },
   "frontend/src/lib/CreditsView.svelte": {
-    "mtime": 1793440595.8494415,
-    "seen": 1793443824.9781106,
-    "ast_hash": "18c7691e5e6c39c6351f9694c56d83ee",
+    "mtime": 1794812961.7725735,
+    "seen": 1794813234.692683,
+    "ast_hash": "8470ee2fa5e71e4dd06a5771ab347565",
     "semantic_hash": ""
   },
   "frontend/src/lib/DownloadsView.svelte": {
-    "mtime": 1793389961.5471652,
-    "seen": 1793390074.1425402,
-    "ast_hash": "b96beb7d2f8f5933c88ddf9c2deccb43",
+    "mtime": 1794814996.868636,
+    "seen": 1794815314.0623815,
+    "ast_hash": "2e01386b3effe29377b1a3d2e6efbd22",
     "semantic_hash": ""
   },
   "frontend/src/lib/Footer.svelte": {
-    "mtime": 1793440595.9330423,
-    "seen": 1793443824.9781106,
-    "ast_hash": "d1a86018b31d044e1c68c9f11204df66",
+    "mtime": 1794813963.122405,
+    "seen": 1794814059.0997198,
+    "ast_hash": "e18d3705502ba09ff7611376df142525",
     "semantic_hash": ""
   },
   "frontend/src/lib/InstancesView.svelte": {
-    "mtime": 1793390047.2986631,
-    "seen": 1793390074.1425402,
-    "ast_hash": "bc0655f034d97eed6649aaf81e02303e",
+    "mtime": 1794813498.148292,
+    "seen": 1794813932.037344,
+    "ast_hash": "9184b22220c792f81c3cd0b68a904f4a",
     "semantic_hash": ""
   },
   "frontend/src/lib/JavaBackupsView.svelte": {
-    "mtime": 1793396959.5552185,
-    "seen": 1793397027.550243,
-    "ast_hash": "3b9e497545c75f54d2c716f49ef3f6a2",
+    "mtime": 1794813498.151062,
+    "seen": 1794813932.037344,
+    "ast_hash": "9b3d65c55c0fb345f7c73723e6ae6272",
     "semantic_hash": ""
   },
   "frontend/src/lib/JavaModsView.svelte": {
-    "mtime": 1793396945.453387,
-    "seen": 1793397027.550243,
-    "ast_hash": "1c282fde6cf6f9cffb68407f84779e90",
+    "mtime": 1794813498.158166,
+    "seen": 1794813932.037344,
+    "ast_hash": "286887f9ea331d17024b0fd3e6522648",
     "semantic_hash": ""
   },
   "frontend/src/lib/JavaScreenshotsView.svelte": {
-    "mtime": 1793388207.5692103,
-    "seen": 1793388319.3824055,
-    "ast_hash": "6f6c80fbe49d6c5cb082d45320084081",
+    "mtime": 1794812961.879002,
+    "seen": 1794813234.692683,
+    "ast_hash": "c33d29ce3357afc95699fc9b482efc4c",
     "semantic_hash": ""
   },
   "frontend/src/lib/LauncherClientsView.svelte": {
-    "mtime": 1793440596.028025,
-    "seen": 1793443824.9781106,
-    "ast_hash": "ebadc29fd72bf4f37c79479142c0f33d",
+    "mtime": 1794813498.1598172,
+    "seen": 1794813932.037344,
+    "ast_hash": "272398dfb7df253c130cb8acfdbfbd79",
     "semantic_hash": ""
   },
   "frontend/src/lib/LevelDatEditorView.svelte": {
-    "mtime": 1793387810.2072766,
-    "seen": 1793387894.4732988,
-    "ast_hash": "acf68f259d1f709cdc570f4d54a4ee9f",
+    "mtime": 1794813498.1598172,
+    "seen": 1794813932.037344,
+    "ast_hash": "38a227b861cbb7c1de4635ebab01cf27",
     "semantic_hash": ""
   },
   "frontend/src/lib/LeviLaminaModsView.svelte": {
-    "mtime": 1793387817.83947,
-    "seen": 1793387894.4732988,
-    "ast_hash": "da312764cd9d855fa8b36303fdb9453e",
+    "mtime": 1794813498.1598172,
+    "seen": 1794813932.037344,
+    "ast_hash": "b9ddfae49539ca3fcce8250951557b6d",
     "semantic_hash": ""
   },
   "frontend/src/lib/LogsPanel.svelte": {
-    "mtime": 1793389975.8972044,
-    "seen": 1793390074.1425402,
-    "ast_hash": "c3d2d365b77a952bc515906b3dcb7039",
+    "mtime": 1794812961.9082124,
+    "seen": 1794813234.692683,
+    "ast_hash": "b2028d8cd2f12043ea2b16b9d33e3da6",
     "semantic_hash": ""
   },
   "frontend/src/lib/MCVersionsView.svelte": {
-    "mtime": 1793440596.1171677,
-    "seen": 1793443824.9941406,
-    "ast_hash": "35039554f1f5872651a35d53e05257f3",
+    "mtime": 1794813498.1598172,
+    "seen": 1794813932.03834,
+    "ast_hash": "faf8b2a55927e19dbe60b32ada60c58c",
     "semantic_hash": ""
   },
   "frontend/src/lib/ModpacksView.svelte": {
-    "mtime": 1793387840.757309,
-    "seen": 1793387894.4732988,
-    "ast_hash": "176cf7ba1d508193d5739af29c862d68",
+    "mtime": 1794813498.1669073,
+    "seen": 1794813932.03834,
+    "ast_hash": "628fe133f66ed049e02f66363cbecabf",
     "semantic_hash": ""
   },
   "frontend/src/lib/NewsView.svelte": {
-    "mtime": 1793387799.6227388,
-    "seen": 1793387894.4732988,
-    "ast_hash": "ceebdbf64ef5b8360dada79790e512c9",
+    "mtime": 1794814088.7498705,
+    "seen": 1794814627.329354,
+    "ast_hash": "1a7b5feffff10ed721c90b15388a1b16",
     "semantic_hash": ""
   },
   "frontend/src/lib/OnboardingModal.svelte": {
-    "mtime": 1793440596.1961112,
-    "seen": 1793443824.9941406,
-    "ast_hash": "01afd3a32b237291759a77d3dfdf3a61",
+    "mtime": 1794812961.9490893,
+    "seen": 1794813234.692683,
+    "ast_hash": "d2e257c480766eefc4411d77bf74cd5b",
     "semantic_hash": ""
   },
   "frontend/src/lib/ProfileView.svelte": {
-    "mtime": 1793387844.8991036,
-    "seen": 1793387894.4732988,
-    "ast_hash": "d9a4b27f266eb37994edd7ed2ee9d63c",
+    "mtime": 1794813498.1689394,
+    "seen": 1794813932.03834,
+    "ast_hash": "d8c95358f81bf45ea6ae8c279b72f69c",
     "semantic_hash": ""
   },
   "frontend/src/lib/ServersView.svelte": {
-    "mtime": 1793440596.3233826,
-    "seen": 1793443824.9941406,
-    "ast_hash": "bc88b87ba846403b822c1fb8bbdbda39",
+    "mtime": 1794813498.1781194,
+    "seen": 1794813932.03834,
+    "ast_hash": "849bebc84fd0862608a62874f3c362fa",
     "semantic_hash": ""
   },
   "frontend/src/lib/SettingsView.svelte": {
-    "mtime": 1793440596.4252007,
-    "seen": 1793443824.9941406,
-    "ast_hash": "2a425f996d127ce29ce350d74fe48b89",
+    "mtime": 1794813498.1823058,
+    "seen": 1794813932.03834,
+    "ast_hash": "38bd067d659aa1bc645f1dae08526700",
     "semantic_hash": ""
   },
   "frontend/src/lib/SkinLibraryView.svelte": {
-    "mtime": 1793387865.602011,
-    "seen": 1793387894.4732988,
-    "ast_hash": "f102853748e003741490b61aa4d856cc",
+    "mtime": 1794813498.1843739,
+    "seen": 1794813932.03834,
+    "ast_hash": "e792f66790fa1aad2a770cf43ea07809",
     "semantic_hash": ""
   },
   "frontend/src/lib/StatsPanel.svelte": {
-    "mtime": 1793387865.5999315,
-    "seen": 1793387894.4732988,
-    "ast_hash": "5e68e5b418931695fbdcd6b0287b5b3d",
+    "mtime": 1794813498.1864474,
+    "seen": 1794813932.03834,
+    "ast_hash": "5731beae68b31b32307a9fdf67f06ce1",
     "semantic_hash": ""
   },
   "frontend/src/lib/ThemeStudioView.svelte": {
-    "mtime": 1793440475.0535367,
-    "seen": 1793443824.9941406,
-    "ast_hash": "bce7d1468d8248a2f83d3de30e2f586f",
+    "mtime": 1794813498.1895883,
+    "seen": 1794813932.03834,
+    "ast_hash": "7431deb86e1ea718c6b60ed83c0a590a",
     "semantic_hash": ""
   },
   "frontend/src/lib/TweaksView.svelte": {
-    "mtime": 1793388221.5591218,
-    "seen": 1793388319.403314,
-    "ast_hash": "1a0459f7e3895d2fe29dbd44c8817544",
+    "mtime": 1794813498.1916606,
+    "seen": 1794813932.03834,
+    "ast_hash": "6c61732eff9ad53ce2584a81d9ba92c4",
     "semantic_hash": ""
   },
   "frontend/src/lib/UtilitiesView.svelte": {
-    "mtime": 1793388305.690516,
-    "seen": 1793388319.403314,
-    "ast_hash": "d588be01a8c6f9570ef7a710d42cd0e9",
+    "mtime": 1794813498.1916606,
+    "seen": 1794813932.03834,
+    "ast_hash": "df7a69e6c967c7922059cd52f04dc1fd",
     "semantic_hash": ""
   },
   "frontend/src/lib/VersionsView.svelte": {
-    "mtime": 1793388318.74876,
-    "seen": 1793388319.403314,
-    "ast_hash": "6cc7f55f80d50d8dcb163e9892959172",
+    "mtime": 1794815401.8299017,
+    "seen": 1794816232.0236146,
+    "ast_hash": "472d945aa4b562a272b5681198e3f3d4",
     "semantic_hash": ""
   },
   "frontend/src/lib/components/Card.svelte": {
@@ -864,10 +864,10 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/components/EditionTabs.svelte": {
-    "mtime": 1788721946.91678,
-    "seen": 1788762479.8671873,
-    "ast_hash": "996c3f7543cf7e0ba1d26a552d1aad0f",
-    "semantic_hash": "996c3f7543cf7e0ba1d26a552d1aad0f"
+    "mtime": 1794647266.0317729,
+    "seen": 1794647468.9084005,
+    "ast_hash": "05c47f7bc75df23f08a0cbd5a4e16dc6",
+    "semantic_hash": ""
   },
   "frontend/src/lib/components/IconBtn.svelte": {
     "mtime": 1788757989.7655973,
@@ -882,10 +882,10 @@
     "semantic_hash": "a964488f4222ce32a93e46687b6f853a"
   },
   "frontend/src/lib/components/InlineProgress.svelte": {
-    "mtime": 1788757998.922362,
-    "seen": 1788762479.8671873,
-    "ast_hash": "7d0997133e5a514ff6042e8f5a0ae8fa",
-    "semantic_hash": "7d0997133e5a514ff6042e8f5a0ae8fa"
+    "mtime": 1794647606.5090017,
+    "seen": 1794647789.324824,
+    "ast_hash": "8b9aa10beb0d03e0761a6c7f7d5d4b96",
+    "semantic_hash": ""
   },
   "frontend/src/lib/components/ListSkeleton.svelte": {
     "mtime": 1788615814.80976,
@@ -894,22 +894,22 @@
     "semantic_hash": "d050a3614cda92f152c72d13f24d6be8"
   },
   "frontend/src/lib/components/Modal.svelte": {
-    "mtime": 1793397185.8163142,
-    "seen": 1793397499.271807,
-    "ast_hash": "7785ab1b36a40bd61c5c959e423dc0fc",
+    "mtime": 1794761236.1873157,
+    "seen": 1794777105.1246603,
+    "ast_hash": "afc3162b4950fa2b3067335edcbb632d",
     "semantic_hash": ""
   },
   "frontend/src/lib/components/PanelHeader.svelte": {
-    "mtime": 1789365859.9841511,
-    "seen": 1792592894.910936,
-    "ast_hash": "f7ebcea04df56f4adc26334727ffc51b",
+    "mtime": 1794789759.8359003,
+    "seen": 1794790093.8389373,
+    "ast_hash": "e6a44f4c0f62c238dd8833b1680936f6",
     "semantic_hash": ""
   },
   "frontend/src/lib/components/PanelTabs.svelte": {
-    "mtime": 1788413743.1585343,
-    "seen": 1788762479.8671873,
-    "ast_hash": "01c14a326f11cc3b08721c663b9d20d2",
-    "semantic_hash": "01c14a326f11cc3b08721c663b9d20d2"
+    "mtime": 1794789759.8359003,
+    "seen": 1794790093.8389373,
+    "ast_hash": "2f2827dc95aefa572b46c22d762f31e1",
+    "semantic_hash": ""
   },
   "frontend/src/lib/components/SettingRow.svelte": {
     "mtime": 1786778949.8660486,
@@ -930,9 +930,9 @@
     "semantic_hash": "e5a5aff5173b94ce7d237f8762d63507"
   },
   "frontend/src/lib/components/SubTabs.svelte": {
-    "mtime": 1793440595.7724047,
-    "seen": 1793443825.0187607,
-    "ast_hash": "f79205f553ee751287a1534c245ba6bc",
+    "mtime": 1794789759.8359003,
+    "seen": 1794790093.8450844,
+    "ast_hash": "9a35f1c6a18abd4a3066ba3168f42190",
     "semantic_hash": ""
   },
   "frontend/src/lib/components/Toggle.svelte": {
@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/i18n.ts": {
-    "mtime": 1793388097.3693507,
-    "seen": 1793388319.418854,
-    "ast_hash": "cf3b97d37d690a05894869c7bb464900",
+    "mtime": 1794677535.7171707,
+    "seen": 1794677744.3120973,
+    "ast_hash": "02e4d3d3ae87b06b7b654735bf967376",
     "semantic_hash": ""
   },
   "frontend/src/lib/invokeCache.ts": {
@@ -966,9 +966,9 @@
     "semantic_hash": "aa4479de53284eb120715ef2d0a3ce4b"
   },
   "frontend/src/lib/settings.ts": {
-    "mtime": 1789364021.3099437,
-    "seen": 1792592894.9118,
-    "ast_hash": "193507bfd87e8bf18116fc054fd946d0",
+    "mtime": 1794777738.657591,
+    "seen": 1794778372.5514054,
+    "ast_hash": "66e38bc235b812c82e24f687b342443f",
     "semantic_hash": ""
   },
   "frontend/src/lib/viewMode.ts": {
@@ -978,16 +978,16 @@
     "semantic_hash": "fb7a15c458110c9513bfafef60477d48"
   },
   "frontend/src/main.ts": {
-    "mtime": 1786740399.911366,
-    "seen": 1788762479.8671873,
-    "ast_hash": "31f5a46e4dd0ad0e4598d97320fdb04d",
-    "semantic_hash": "31f5a46e4dd0ad0e4598d97320fdb04d"
+    "mtime": 1794813324.0718057,
+    "seen": 1794813932.0567267,
+    "ast_hash": "145f1c9e0e2e69aeea08185b6aded1ac",
+    "semantic_hash": ""
   },
   "frontend/svelte.config.js": {
-    "mtime": 1788717801.089496,
-    "seen": 1788762479.8671873,
-    "ast_hash": "9379d8fe1c7c4fc6a35ee9545ae1a5d2",
-    "semantic_hash": "9379d8fe1c7c4fc6a35ee9545ae1a5d2"
+    "mtime": 1794789352.6458137,
+    "seen": 1794790093.8450844,
+    "ast_hash": "1c2902348f140b657d2cb7933e331892",
+    "semantic_hash": ""
   },
   "frontend/tsconfig.app.json": {
     "mtime": 1788456853.00106,
@@ -1008,9 +1008,9 @@
     "semantic_hash": "f9cb81ddcea69ffdab672fc8c48dca66"
   },
   "frontend/vite.config.ts": {
-    "mtime": 1793386686.8892076,
-    "seen": 1793386725.5008307,
-    "ast_hash": "452d6583a9de1936a0d4f2e46f4ee885",
+    "mtime": 1794808461.9273553,
+    "seen": 1794808945.7109747,
+    "ast_hash": "9ed9281811a353f9c6637619cae6eb15",
     "semantic_hash": ""
   },
   "package.json": {
@@ -1026,9 +1026,9 @@
     "semantic_hash": "6853538a3c3b510e37b88b2e20c5573b"
   },
   "src-tauri/Cargo.toml": {
-    "mtime": 1789331290.8510027,
-    "seen": 1792592894.9157898,
-    "ast_hash": "a0689323df22e1b72cae07927461ca13",
+    "mtime": 1794656638.6671262,
+    "seen": 1794658145.496746,
+    "ast_hash": "3e252abcb86fe70bcfdeca34512ec06c",
     "semantic_hash": ""
   },
   "src-tauri/build.rs": {
@@ -1050,9 +1050,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/bedrock.rs": {
-    "mtime": 1793440231.1428494,
-    "seen": 1793443825.0381203,
-    "ast_hash": "d91229b4700046eaab9d91f3a3e5e09e",
+    "mtime": 1794777587.2161708,
+    "seen": 1794778372.57437,
+    "ast_hash": "a6fdf12c126502759596b66b7c934457",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/bedrock_addons.rs": {
@@ -1074,9 +1074,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/downloads.rs": {
-    "mtime": 1793386562.3031256,
-    "seen": 1793386725.506744,
-    "ast_hash": "8ebb31830e326d839299e20bede0385c",
+    "mtime": 1794463531.0434875,
+    "seen": 1794480160.3404408,
+    "ast_hash": "84478aaea51b612b28d0469e45209320",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/glacier_client.rs": {
@@ -1092,27 +1092,27 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/integrations.rs": {
-    "mtime": 1793388004.391283,
-    "seen": 1793388319.4397757,
-    "ast_hash": "3406658d66842a7f8688618122c5acfa",
+    "mtime": 1794604180.3739824,
+    "seen": 1794604472.5687282,
+    "ast_hash": "84bf87671f7cb10c093d8d6c69f069fb",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java.rs": {
-    "mtime": 1793440231.274727,
-    "seen": 1793443825.0381203,
-    "ast_hash": "4d4c63c4e6b9afbe8978ff6e4fdfe345",
+    "mtime": 1794777501.48507,
+    "seen": 1794778372.5917418,
+    "ast_hash": "0f9dcc80bcc992bb978d0a7534e67457",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_mods.rs": {
-    "mtime": 1793443380.0102057,
-    "seen": 1793443825.0381203,
-    "ast_hash": "c17c4a6c093afcfbc818781ce2d591e1",
+    "mtime": 1794673437.7306638,
+    "seen": 1794673694.132928,
+    "ast_hash": "f8420ec32233141e713b14dca80b84c8",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_screenshots.rs": {
-    "mtime": 1793440231.4037387,
-    "seen": 1793443825.0381203,
-    "ast_hash": "21ef68802e813acf5e2b615d7c904809",
+    "mtime": 1794481232.724928,
+    "seen": 1794481541.6163425,
+    "ast_hash": "785dde31c8e322e72eb5dcd5daf4b676",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_worlds.rs": {
@@ -1122,15 +1122,15 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launch.rs": {
-    "mtime": 1793443576.7269392,
-    "seen": 1793443825.0381203,
-    "ast_hash": "17ef55647b619dad72cf8c9cdf853017",
+    "mtime": 1794815042.6609814,
+    "seen": 1794815314.1579466,
+    "ast_hash": "f934c477ce74a7169065f4c7049fe4e7",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launchers.rs": {
-    "mtime": 1793440231.5556948,
-    "seen": 1793443825.0381203,
-    "ast_hash": "e193aa8c50cacc6f62364e0313342935",
+    "mtime": 1794684859.2432413,
+    "seen": 1794685934.5628767,
+    "ast_hash": "13b892bb1e03d3b4774db7403a1b6351",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/leveldat.rs": {
@@ -1146,21 +1146,21 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/logs.rs": {
-    "mtime": 1793443380.0102057,
-    "seen": 1793443825.0501196,
-    "ast_hash": "a171cc0159598bad8fe3a39c0191fdea",
+    "mtime": 1794463433.5849967,
+    "seen": 1794480160.34968,
+    "ast_hash": "2ca0b6d40a32d2c528b12e941956ea8e",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/mod.rs": {
-    "mtime": 1793440231.6276479,
-    "seen": 1793443825.0501196,
-    "ast_hash": "58932ece95c56d14a532384a4831d31d",
+    "mtime": 1794687879.1849723,
+    "seen": 1794689325.8983314,
+    "ast_hash": "32a0096218319c28905913e1037d41f7",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/modpack.rs": {
-    "mtime": 1793440231.6746817,
-    "seen": 1793443825.0501196,
-    "ast_hash": "7eecbf64435b64e1a6f0fa889a578505",
+    "mtime": 1794421433.3549826,
+    "seen": 1794439642.3182995,
+    "ast_hash": "6413273112d40e5fb990afe98a0099bf",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/notifications.rs": {
@@ -1176,9 +1176,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/settings.rs": {
-    "mtime": 1793386585.1104987,
-    "seen": 1793386725.5088964,
-    "ast_hash": "9b405cf8c75dc965704d041da357adff",
+    "mtime": 1793453160.946129,
+    "seen": 1793453211.6015954,
+    "ast_hash": "8a1b36b3a8a361172a7a0f03c23b3e14",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/shaders.rs": {
@@ -1188,9 +1188,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/skins.rs": {
-    "mtime": 1793386584.0494707,
-    "seen": 1793386725.5088964,
-    "ast_hash": "c42958859b011110b4b7445cf99b0580",
+    "mtime": 1794645846.3467648,
+    "seen": 1794646041.2385142,
+    "ast_hash": "ab51e1933e0688701af04ee9e2f94ad7",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/system.rs": {
@@ -1212,27 +1212,27 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/update.rs": {
-    "mtime": 1793440231.7665653,
-    "seen": 1793443825.053132,
-    "ast_hash": "9b1b2cd3077792bd4f510fbfe8571b29",
+    "mtime": 1794814479.2968695,
+    "seen": 1794814627.3790214,
+    "ast_hash": "f971c3601862581ca1604d2fac53ad18",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/utilities.rs": {
-    "mtime": 1793440231.8065846,
-    "seen": 1793443825.053132,
-    "ast_hash": "7f31124cfe02c7f6bd93dce51b8b3623",
+    "mtime": 1794483208.142799,
+    "seen": 1794497008.3123505,
+    "ast_hash": "3deee1aeb802096a2eb07be2125e5f99",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/versions.rs": {
-    "mtime": 1793440231.8239164,
-    "seen": 1793443825.053132,
-    "ast_hash": "971ddc77adc1ae5f8a573f488e6b8b3e",
+    "mtime": 1794815569.8072824,
+    "seen": 1794816232.1009116,
+    "ast_hash": "b68bd589f0c217e743cba8adba44dedd",
     "semantic_hash": ""
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1793440231.8655546,
-    "seen": 1793443825.053132,
-    "ast_hash": "5ceca11cd3949e3f01265182e8369312",
+    "mtime": 1794777501.4888465,
+    "seen": 1794778372.616089,
+    "ast_hash": "5533fcfcbc91ad10e6f1cfd8d0981b73",
     "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
@@ -1248,21 +1248,21 @@
     "semantic_hash": ""
   },
   "src-tauri/tauri.conf.json": {
-    "mtime": 1793443135.9141057,
-    "seen": 1793443825.0551326,
-    "ast_hash": "a58f3617d0069bd8bfd169ea8affc575",
+    "mtime": 1794503962.8099594,
+    "seen": 1794504010.2659698,
+    "ast_hash": "132b6329669d02b8ab5ab7c5531baccf",
     "semantic_hash": ""
   },
   ".github/workflows/build.yml": {
-    "mtime": 1793445409.6404738,
-    "seen": 1793445439.4829738,
-    "ast_hash": "1045b26e79423a822fcd7d6457e71c6f",
+    "mtime": 1793453164.6988993,
+    "seen": 1793453211.6015954,
+    "ast_hash": "55d3b8f31bd25c2ecaf5f601cc7a6d76",
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
-    "mtime": 1793445409.6596084,
-    "seen": 1793445439.4829738,
-    "ast_hash": "ef2120bb5226568352a505ae643bc847",
+    "mtime": 1793452501.1379094,
+    "seen": 1793453211.6015954,
+    "ast_hash": "f25cae22790629e81e51937167c69eb9",
     "semantic_hash": ""
   },
   "PARITY.md": {
@@ -1272,10 +1272,10 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1788456876.5820198,
-    "seen": 1788762479.8671873,
-    "ast_hash": "ee42280923234cdfbd7d44c79be13f32",
-    "semantic_hash": "ee42280923234cdfbd7d44c79be13f32"
+    "mtime": 1793445504.5583563,
+    "seen": 1793449107.843839,
+    "ast_hash": "47436a72b0b1a0b411f3c89677e6f8eb",
+    "semantic_hash": ""
   },
   "REWRITE-PLAN.md": {
     "mtime": 1788382512.0528464,
@@ -1314,9 +1314,9 @@
     "semantic_hash": "7b5a65e1826e12aee0a262f776687d81"
   },
   "frontend/index.html": {
-    "mtime": 1793386686.6532302,
-    "seen": 1793386725.525562,
-    "ast_hash": "3cd798d71c3a589616846c5558bb634d",
+    "mtime": 1794463025.6417367,
+    "seen": 1794480160.3822398,
+    "ast_hash": "ef3c7a5dcbfb11ccc7673cf1b4f8d848",
     "semantic_hash": ""
   },
   "scratch.txt": {
@@ -1494,9 +1494,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/OnboardingChecklist.svelte": {
-    "mtime": 1793397198.865852,
-    "seen": 1793397499.252971,
-    "ast_hash": "4ad09347e54eeb78a2ae25843f58fc64",
+    "mtime": 1794813498.1689394,
+    "seen": 1794813932.03834,
+    "ast_hash": "737ffbdca751f73e53b0b4256b09fdcc",
     "semantic_hash": ""
   },
   "crates/gl-java/src/effective.rs": {
@@ -1614,9 +1614,9 @@
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/dependencies.rs": {
-    "mtime": 1793440226.8901727,
-    "seen": 1793443824.9517605,
-    "ast_hash": "cc68827d542085f8803999b400177fa9",
+    "mtime": 1794777315.820444,
+    "seen": 1794778372.4333682,
+    "ast_hash": "55654a80e56e68b4247803704379b1a9",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/export/curseforge.rs": {
@@ -1638,15 +1638,15 @@
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/pack_preview.rs": {
-    "mtime": 1793440227.005467,
-    "seen": 1793443824.955894,
-    "ast_hash": "9061a264136b89b5e677021a135e85da",
+    "mtime": 1793448553.970253,
+    "seen": 1793449107.843839,
+    "ast_hash": "458739f838594670f8dec8bb7fd5cbb8",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/unified.rs": {
-    "mtime": 1793443449.510019,
-    "seen": 1793443824.955894,
-    "ast_hash": "5fdd69ad599d8446cb3d171da617893a",
+    "mtime": 1794777314.6797822,
+    "seen": 1794778372.4442422,
+    "ast_hash": "03b027156652282a85c92cb8298ab8b1",
     "semantic_hash": ""
   },
   "crates/gl-modpack/tests/export_roundtrip.rs": {
@@ -1728,9 +1728,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_packs.rs": {
-    "mtime": 1793386562.3322663,
-    "seen": 1793386725.506744,
-    "ast_hash": "4629b1fa41ae49502cbd59060f9e23e2",
+    "mtime": 1794646701.5807738,
+    "seen": 1794647107.43981,
+    "ast_hash": "5cb3f5c051a1d95e429eac4a6902b488",
     "semantic_hash": ""
   },
   "crates/gl-java/src/import/pipeline.rs": {
@@ -1758,39 +1758,39 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/ImportLauncherView.svelte": {
-    "mtime": 1793390087.6431441,
-    "seen": 1793390116.9946506,
-    "ast_hash": "5a6e441d9e57dfd2ee24a456a4cb7142",
+    "mtime": 1794812961.8134732,
+    "seen": 1794813234.692683,
+    "ast_hash": "3d06bc1ccfba20b05fe435ebf6d054c6",
     "semantic_hash": ""
   },
   "frontend/src/lib/InstanceDetailView.svelte": {
-    "mtime": 1793388098.3558054,
-    "seen": 1793388319.3824055,
-    "ast_hash": "a329b02eba673ef4dfc23c8525e703fd",
+    "mtime": 1794813498.148292,
+    "seen": 1794813932.037344,
+    "ast_hash": "bc46dd46865b138fb9f38a9991081709",
     "semantic_hash": ""
   },
   "frontend/src/lib/InstanceWizard.svelte": {
-    "mtime": 1793397220.252123,
-    "seen": 1793397499.2411485,
-    "ast_hash": "b71037b748a58e48976410a231780cb5",
+    "mtime": 1794812961.8486102,
+    "seen": 1794813234.692683,
+    "ast_hash": "e7401ed3bed1b6aa715c30fd5743c57b",
     "semantic_hash": ""
   },
   "frontend/src/lib/ModrinthBrowseV2.svelte": {
-    "mtime": 1793397386.459247,
-    "seen": 1793397499.2518926,
-    "ast_hash": "cf2d2a312199e5619baa058a9d8f7403",
+    "mtime": 1794813498.1689394,
+    "seen": 1794813932.03834,
+    "ast_hash": "b8df667b22e9513d255267d66716b80e",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_loaders.rs": {
-    "mtime": 1793440231.301295,
-    "seen": 1793443825.0381203,
-    "ast_hash": "cdbbec9327dd5da686483353f8a747a9",
+    "mtime": 1794673437.727413,
+    "seen": 1794673694.132928,
+    "ast_hash": "a202b2811db0be6d67a441b8bcab358b",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_process.rs": {
-    "mtime": 1793440231.393444,
-    "seen": 1793443825.0381203,
-    "ast_hash": "0224b13bdeef4d729b09dd867414d189",
+    "mtime": 1794479480.005746,
+    "seen": 1794480160.3458183,
+    "ast_hash": "c8f36e95616988236023260061b48473",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launcher_import.rs": {
@@ -1806,21 +1806,21 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/SyncPacksView.svelte": {
-    "mtime": 1793387797.0502603,
-    "seen": 1793387894.4732988,
-    "ast_hash": "74ae2f236bc1a445f5b75e89b58b76c0",
+    "mtime": 1794813498.1875181,
+    "seen": 1794813932.03834,
+    "ast_hash": "c7b2d97d0941472e6ab802fde1aac880",
     "semantic_hash": ""
   },
   "frontend/src/lib/JavaInstancesView.svelte": {
-    "mtime": 1793396989.770313,
-    "seen": 1793397027.550243,
-    "ast_hash": "6efc772972fdafc8a1a224a26d77f03f",
+    "mtime": 1794813498.151062,
+    "seen": 1794813932.037344,
+    "ast_hash": "0723c0485b78faee3a419dee8345c03d",
     "semantic_hash": ""
   },
   "frontend/src/lib/components/UpdateAvailableModal.svelte": {
-    "mtime": 1789402294.1084719,
-    "seen": 1792592894.9118,
-    "ast_hash": "985e7b95bae3221ad806affe442b0992",
+    "mtime": 1794812962.1878855,
+    "seen": 1794813234.7040756,
+    "ast_hash": "63c8b92636f93e4c5450f3b18c174cbe",
     "semantic_hash": ""
   },
   "frontend/src/lib/filterMemory.ts": {
@@ -1848,9 +1848,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/security-audit.yml": {
-    "mtime": 1793445409.6744032,
-    "seen": 1793445439.4829738,
-    "ast_hash": "980080b8a0d1c5354761102a0a89a7ac",
+    "mtime": 1793450172.50782,
+    "seen": 1793453211.6015954,
+    "ast_hash": "1e01fd03553edd163f2c3c70b16ba265",
     "semantic_hash": ""
   },
   "NEXT_PANELS_OVERHAUL_PROMPT.md": {
@@ -1860,15 +1860,15 @@
     "semantic_hash": ""
   },
   "crates/gl-clients/src/horizon.rs": {
-    "mtime": 1793440220.6661544,
-    "seen": 1793443824.916661,
-    "ast_hash": "bf64e5e1aa960cc995ce9b379a657a54",
+    "mtime": 1794679361.0311115,
+    "seen": 1794680780.616183,
+    "ast_hash": "8207e355eb3d5cf5bf659a58f8600119",
     "semantic_hash": ""
   },
   "frontend/src/lib/components/LazyView.svelte": {
-    "mtime": 1793389772.6837919,
-    "seen": 1793390074.1609638,
-    "ast_hash": "cfb23e7d3c12c08595271a5629b4ff11",
+    "mtime": 1794647266.549153,
+    "seen": 1794647468.9132695,
+    "ast_hash": "c08899c9bfce41b2afbc9275a1ff735e",
     "semantic_hash": ""
   },
   "crates/gl-java/src/reuse.rs": {
@@ -2171,28 +2171,10 @@
     "ast_hash": "6efac41476d534b759607ad3a75ce741",
     "semantic_hash": ""
   },
-  "frontend/public/images/bedrock-tweaks.svg": {
-    "mtime": 1793441518.1622968,
-    "seen": 1793443825.0777774,
-    "ast_hash": "8ae8542cc230c72bac5a191004e80ff9",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/clients/dawn.svg": {
-    "mtime": 1793441528.5574193,
-    "seen": 1793443825.0789618,
-    "ast_hash": "fba1d0dd34ec37ba6bf87618b0b98f7c",
-    "semantic_hash": ""
-  },
   "frontend/public/images/clients/essential.svg": {
     "mtime": 1793441513.6222575,
     "seen": 1793443825.0789618,
     "ast_hash": "f0f9b91ac12bc2dc52b0c23004d010bd",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/clients/latite.svg": {
-    "mtime": 1793441513.6222575,
-    "seen": 1793443825.0789618,
-    "ast_hash": "a1d9d3fabfdb0b417aea8c21f5bdc461",
     "semantic_hash": ""
   },
   "frontend/public/images/clients/levi-lamina.svg": {
@@ -2201,22 +2183,10 @@
     "ast_hash": "97e2d16e2f9aeb914f672535ea564a25",
     "semantic_hash": ""
   },
-  "frontend/public/images/clients/lunar.svg": {
-    "mtime": 1793441513.6780505,
-    "seen": 1793443825.0789618,
-    "ast_hash": "5c2804beba85b8f8b58944cd22f3fc40",
-    "semantic_hash": ""
-  },
   "frontend/public/images/clients/norisk.svg": {
     "mtime": 1793441513.6791306,
     "seen": 1793443825.0789618,
     "ast_hash": "649900caec224be11b7775ef3b13a40b",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/clients/oderso.svg": {
-    "mtime": 1793441554.7082486,
-    "seen": 1793443825.0789618,
-    "ast_hash": "d43d6c2f03e92a4a083dbc6e5f6a74b5",
     "semantic_hash": ""
   },
   "frontend/public/images/icon.svg": {
@@ -2225,76 +2195,2224 @@
     "ast_hash": "38a153a68429c3e33c2796d9aa7c67fa",
     "semantic_hash": ""
   },
-  "frontend/public/images/mc-java-logo.svg": {
-    "mtime": 1793441513.6211777,
-    "seen": 1793443825.0797772,
-    "ast_hash": "cb71f0acf77b23a5272937d8e62f51fb",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/mc-logo.svg": {
-    "mtime": 1793441513.6222575,
-    "seen": 1793443825.0797772,
-    "ast_hash": "3d84e345f770a3def8fa63c50586fdac",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/cubecraft.svg": {
-    "mtime": 1793441559.689314,
-    "seen": 1793443825.0797772,
-    "ast_hash": "c04edf6e2675661fc317af703b6e0872",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/ectary.svg": {
-    "mtime": 1793441522.8748748,
-    "seen": 1793443825.0797772,
-    "ast_hash": "7e814e4b3b998eb5d21488156b5bec19",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/galaxite.svg": {
-    "mtime": 1793441554.676074,
-    "seen": 1793443825.0797772,
-    "ast_hash": "3289f9bb1c77cf19e2ca6f57d651a4eb",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/hive.svg": {
-    "mtime": 1793441526.084409,
-    "seen": 1793443825.0797772,
-    "ast_hash": "69aed78d9613910c77982a084f2860ad",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/lifeboat.svg": {
-    "mtime": 1793441568.6984537,
-    "seen": 1793443825.0797772,
-    "ast_hash": "917e8648a0c401b3cf94d079d1d0f5b0",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/mineplex.svg": {
-    "mtime": 1793441554.6836867,
-    "seen": 1793443825.0797772,
-    "ast_hash": "be648252278431854a83f4955c075b54",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/nethergames.svg": {
-    "mtime": 1793441518.1622968,
-    "seen": 1793443825.0810266,
-    "ast_hash": "d91ab1243dc2cd1bd7ad3dc09b98834b",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/servers/zeqa.svg": {
-    "mtime": 1793441568.6168523,
-    "seen": 1793443825.0823886,
-    "ast_hash": "fea12b313dcd61c8e5b207aefcb29754",
-    "semantic_hash": ""
-  },
-  "frontend/public/images/vanilla-tweaks.svg": {
-    "mtime": 1793441528.5558057,
-    "seen": 1793443825.0823886,
-    "ast_hash": "f2786734e0b3b98b895ba42b5006af19",
-    "semantic_hash": ""
-  },
   "src-tauri/icons/icon.svg": {
     "mtime": 1793440922.3891358,
     "seen": 1793443825.0823886,
     "ast_hash": "38a153a68429c3e33c2796d9aa7c67fa",
+    "semantic_hash": ""
+  },
+  "docs/assets/banner.svg": {
+    "mtime": 1793445478.229118,
+    "seen": 1793449107.843839,
+    "ast_hash": "f0eb4f941afa1a8114075ab80f8d7934",
+    "semantic_hash": ""
+  },
+  "docs/assets/bedrock-clients.png": {
+    "mtime": 1793445477.9167295,
+    "seen": 1793449107.843839,
+    "ast_hash": "f468e64d6561f956671314f7997d03d5",
+    "semantic_hash": ""
+  },
+  "docs/assets/bedrock-home.png": {
+    "mtime": 1793445477.7770803,
+    "seen": 1793449107.843839,
+    "ast_hash": "e3dc47d0ab7a014a360b02b765b81f1f",
+    "semantic_hash": ""
+  },
+  "docs/assets/java-clients.png": {
+    "mtime": 1793445477.845255,
+    "seen": 1793449107.843839,
+    "ast_hash": "cb6f48a9e85ce9e78df9e0562e53a861",
+    "semantic_hash": ""
+  },
+  "docs/assets/mods.png": {
+    "mtime": 1793445477.9765522,
+    "seen": 1793449107.843839,
+    "ast_hash": "130a8e482286e20289f9ab061e3e3200",
+    "semantic_hash": ""
+  },
+  "docs/assets/settings.png": {
+    "mtime": 1793445478.085189,
+    "seen": 1793449107.843839,
+    "ast_hash": "ab69e59b1bc1df3f8097f6995cb429db",
+    "semantic_hash": ""
+  },
+  "docs/assets/versions.png": {
+    "mtime": 1793445478.0380132,
+    "seen": 1793449107.843839,
+    "ast_hash": "8e0dd8ad809d6749d7e0706ca12f057a",
+    "semantic_hash": ""
+  },
+  "docs/brand/x-banner.png": {
+    "mtime": 1793445637.9250557,
+    "seen": 1793449107.843839,
+    "ast_hash": "16ece4d870d7acb79180392e08cd7b0a",
+    "semantic_hash": ""
+  },
+  "docs/brand/x-banner.svg": {
+    "mtime": 1793445637.4271772,
+    "seen": 1793449107.843839,
+    "ast_hash": "05c1cc5b49f2927188d14ec5698528c6",
+    "semantic_hash": ""
+  },
+  "docs/brand/youtube-banner.png": {
+    "mtime": 1793445637.4244998,
+    "seen": 1793449107.843839,
+    "ast_hash": "620c788605a842250bbcb13c96294eaf",
+    "semantic_hash": ""
+  },
+  "docs/brand/youtube-banner.svg": {
+    "mtime": 1793445635.56828,
+    "seen": 1793449107.843839,
+    "ast_hash": "a8bea96e4be595d63bc2288a069245bf",
+    "semantic_hash": ""
+  },
+  "docs/brand/youtube-logo.png": {
+    "mtime": 1793445651.8691075,
+    "seen": 1793449107.843839,
+    "ast_hash": "a826cfa97c081ccd0205ff7d6e952890",
+    "semantic_hash": ""
+  },
+  "docs/brand/youtube-logo.svg": {
+    "mtime": 1793445651.5432963,
+    "seen": 1793449107.843839,
+    "ast_hash": "5636c115da8711267b1f634d68c6f7cd",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/LoaderPicker.svelte": {
+    "mtime": 1794439389.138026,
+    "seen": 1794439642.199007,
+    "ast_hash": "ca807e86cb101afa09a845c38dc2c8fe",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/javaInstances.ts": {
+    "mtime": 1794777738.6619253,
+    "seen": 1794778372.5514054,
+    "ast_hash": "a6c4d96bb1b1c920fc543488ba8fbb98",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/loaders/curseforge.svg": {
+    "mtime": 1794439352.9090617,
+    "seen": 1794439642.4678798,
+    "ast_hash": "f500d2461e4576aa893cc57f4973357c",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/loaders/fabric.png": {
+    "mtime": 1794439352.724852,
+    "seen": 1794439642.4678798,
+    "ast_hash": "4459f7cc8eda42268bea7ee42b07df87",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/loaders/forge.svg": {
+    "mtime": 1794439352.8054616,
+    "seen": 1794439642.4678798,
+    "ast_hash": "8421c9247baebc0ebe0c7fa1e80bc346",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/loaders/modrinth.svg": {
+    "mtime": 1794439352.856709,
+    "seen": 1794439642.4678798,
+    "ast_hash": "d572d0143bfa28a5363ef45c076367d6",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/loaders/neoforge.png": {
+    "mtime": 1794439352.7324576,
+    "seen": 1794439642.4678798,
+    "ast_hash": "1a84ae6d8cd2106c695d806406d661f7",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/loaders/quilt.svg": {
+    "mtime": 1794439352.7494557,
+    "seen": 1794439642.4678798,
+    "ast_hash": "d4fda94ace4a6b75fc683b648f2edc48",
+    "semantic_hash": ""
+  },
+  "frontend/src/icons.ts": {
+    "mtime": 1794463025.6427402,
+    "seen": 1794480160.2995434,
+    "ast_hash": "dbee3d358a3fabc0523d2c0310751279",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/HomeSkin.svelte": {
+    "mtime": 1794813498.1984055,
+    "seen": 1794813932.0404243,
+    "ast_hash": "ad03dca120101ca2a5a6e9bebc37f8f5",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/NotificationsFlyout.svelte": {
+    "mtime": 1794813498.1984055,
+    "seen": 1794813932.043421,
+    "ast_hash": "391069014438b95a0c73054e64551265",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/console.rs": {
+    "mtime": 1794479480.003105,
+    "seen": 1794480160.3404408,
+    "ast_hash": "6f6968ad342d2804866f04bedb31963e",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/bedrock-tweaks.png": {
+    "mtime": 1794479798.7766032,
+    "seen": 1794480160.3934271,
+    "ast_hash": "711a167ca117b70c451e7b4c0d0f1ec2",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/clients/dawn.png": {
+    "mtime": 1794479799.0350516,
+    "seen": 1794480160.3934271,
+    "ast_hash": "f1e2e4901be045381942beaa613279ca",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/clients/latite.png": {
+    "mtime": 1794479799.0907283,
+    "seen": 1794480160.395524,
+    "ast_hash": "d2147eac87beef407722191bdde6f299",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/clients/lunar.png": {
+    "mtime": 1794479799.1449125,
+    "seen": 1794480160.3966131,
+    "ast_hash": "8d1d36dabbdc383892cafb8be09bdea7",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/clients/oderso.png": {
+    "mtime": 1794479799.2287972,
+    "seen": 1794480160.3975227,
+    "ast_hash": "bca41f3b595b5867b03c7103c221db51",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/mc-java-logo.png": {
+    "mtime": 1794479798.6360264,
+    "seen": 1794480160.4028041,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/mc-logo.png": {
+    "mtime": 1794479798.6951997,
+    "seen": 1794480160.4028041,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/cubecraft.png": {
+    "mtime": 1794479799.4547098,
+    "seen": 1794480160.4028041,
+    "ast_hash": "398b4bd4ad0b528ea07a903ab3f5943c",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/ectary.png": {
+    "mtime": 1794479799.556425,
+    "seen": 1794480160.4028041,
+    "ast_hash": "892c0e2d23cae343ff4476f7abe6b3c3",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/galaxite.png": {
+    "mtime": 1794479800.1916327,
+    "seen": 1794480160.4028041,
+    "ast_hash": "2079ebd55f81100f0e5fcbfc7e624ff3",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/hive.png": {
+    "mtime": 1794479800.2942686,
+    "seen": 1794480160.4028041,
+    "ast_hash": "01026c9c72736d185c3105ba03da868a",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/lifeboat.png": {
+    "mtime": 1794479800.6225019,
+    "seen": 1794480160.4028041,
+    "ast_hash": "5c4c462c64a4fc967cc88888decc3bbd",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/mineplex.png": {
+    "mtime": 1794479801.240406,
+    "seen": 1794480160.4040842,
+    "ast_hash": "a75d3c8b9a6faa3cf2c0bf0966a5cca4",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/nethergames.png": {
+    "mtime": 1794479801.295355,
+    "seen": 1794480160.4040842,
+    "ast_hash": "fd75f31d6d9bb229c9c7fea6dacec598",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/servers/zeqa.png": {
+    "mtime": 1794479801.5071428,
+    "seen": 1794480160.4051578,
+    "ast_hash": "5c6e36d5e171e4f7f9c721485128f2eb",
+    "semantic_hash": ""
+  },
+  "frontend/public/images/vanilla-tweaks.png": {
+    "mtime": 1794479798.908541,
+    "seen": 1794480160.4051578,
+    "ast_hash": "57cb04e96c60921c4e8bb2b8534556f1",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/Cover.svelte": {
+    "mtime": 1794481977.0235586,
+    "seen": 1794482659.234195,
+    "ast_hash": "cf0b30be941e35ffdb4761ea83373599",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/auto_update.rs": {
+    "mtime": 1794483208.1340044,
+    "seen": 1794497008.299793,
+    "ast_hash": "3b32e19646ca3298b8e8601015f4705e",
+    "semantic_hash": ""
+  },
+  "src-tauri/installer/make_art.py": {
+    "mtime": 1794502811.8015728,
+    "seen": 1794504010.2455204,
+    "ast_hash": "90c8a77f8e99695c5668627db5d2d4d6",
+    "semantic_hash": ""
+  },
+  "build-and-launch.ps1": {
+    "mtime": 1794602593.1930585,
+    "seen": 1794604472.3371062,
+    "ast_hash": "63f4322da41c33ab5b4678da291afe2e",
+    "semantic_hash": ""
+  },
+  "crates/gl-clients/src/horizon_content.rs": {
+    "mtime": 1794683202.8564825,
+    "seen": 1794683528.0976543,
+    "ast_hash": "c4e1ad5304ac0ed107753df84f5f7cfd",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_content.rs": {
+    "mtime": 1794683185.7022002,
+    "seen": 1794683528.2808928,
+    "ast_hash": "7469de7c8a5dc3198e399387e34a36ca",
+    "semantic_hash": ""
+  },
+  "frontend/UNSLOP_PLAN.md": {
+    "mtime": 1794647210.7070308,
+    "seen": 1794647469.0330765,
+    "ast_hash": "99dbbaa95496d17ee9a15f4fbd169d8f",
+    "semantic_hash": ""
+  },
+  "frontend/UNSLOP_PLAN2.md": {
+    "mtime": 1794647496.6254506,
+    "seen": 1794647789.4150531,
+    "ast_hash": "60b915b8176dab722d3fc69e15341390",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/ui/once.ts": {
+    "mtime": 1794648320.1826072,
+    "seen": 1794648977.9709034,
+    "ast_hash": "439bc4ac9b81157e57f9237594e0670d",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/ui/prewarm.ts": {
+    "mtime": 1794732284.9925816,
+    "seen": 1794732480.887823,
+    "ast_hash": "75e17778aacb7e00c94584b5137701a3",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/ui/safeTriangle.ts": {
+    "mtime": 1794648337.9455183,
+    "seen": 1794648977.9709034,
+    "ast_hash": "8a5dbc55279f5c6694c9bf10dcf7f8b3",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/ui/swr.ts": {
+    "mtime": 1794648317.1879716,
+    "seen": 1794648977.9709034,
+    "ast_hash": "a317535fce9e3aec525d0a8778a02af1",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/ui/toastBus.ts": {
+    "mtime": 1794648324.672271,
+    "seen": 1794648977.9709034,
+    "ast_hash": "0902619ed33d43692306fe6a12df199e",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/ui/undo.ts": {
+    "mtime": 1794648329.7790282,
+    "seen": 1794648977.9709034,
+    "ast_hash": "b0a639146944c364122de12925e16971",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/DataFolderSection.svelte": {
+    "mtime": 1794671535.5893009,
+    "seen": 1794672680.6760404,
+    "ast_hash": "19d8e66b4e85df46ade4f30bf0ea0f82",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/HorizonAppearance.svelte": {
+    "mtime": 1794813498.2142413,
+    "seen": 1794813932.0484257,
+    "ast_hash": "77ca793f6146e1500b1353b63c827268",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/HorizonDataPacks.svelte": {
+    "mtime": 1794812962.1966379,
+    "seen": 1794813234.7040756,
+    "ast_hash": "69163321c26d854e076bec4c6710b897",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/HorizonInstances.svelte": {
+    "mtime": 1794813498.2177289,
+    "seen": 1794813932.0484257,
+    "ast_hash": "9d741de27244a974b93903fb3c4702cd",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/HorizonModsBrowser.svelte": {
+    "mtime": 1794812962.2136226,
+    "seen": 1794813234.7040756,
+    "ast_hash": "7d87aa508ae4e9c08ddd7b79197e55b9",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/HorizonServers.svelte": {
+    "mtime": 1794812962.219826,
+    "seen": 1794813234.7040756,
+    "ast_hash": "2b4e9672ca57f3ead94444f63481aecb",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/data_move.rs": {
+    "mtime": 1794649357.201057,
+    "seen": 1794650179.5272024,
+    "ast_hash": "9146ac96e7861f2c2c7e23bbce616c65",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_appearance.rs": {
+    "mtime": 1794649715.8097403,
+    "seen": 1794650179.5281808,
+    "ast_hash": "c5d499f92d01804e41b0068f73aaef60",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_datapacks.rs": {
+    "mtime": 1794649442.5183208,
+    "seen": 1794650179.5291858,
+    "ast_hash": "fdee1f229463b73bd7a11f81de50ffea",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_instances.rs": {
+    "mtime": 1794684026.637079,
+    "seen": 1794684438.9453304,
+    "ast_hash": "adda35de2c73b401c7878bbb515a230b",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_registry.rs": {
+    "mtime": 1794680579.1521797,
+    "seen": 1794680780.7947085,
+    "ast_hash": "3b83c08dd74d9dd38192f19d7d672fb0",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_servers.rs": {
+    "mtime": 1794661770.680455,
+    "seen": 1794662570.7094946,
+    "ast_hash": "c3216ff87292ebb05eb82e0c84863aa6",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/dropRoute.ts": {
+    "mtime": 1794655243.5759413,
+    "seen": 1794658145.4415572,
+    "ast_hash": "2710269726c77f4a770f269b4f79452b",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_modpacks.rs": {
+    "mtime": 1794656521.9761267,
+    "seen": 1794658145.544053,
+    "ast_hash": "b043fa2899c3456011dfe093af28d0fe",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/HorizonInstancesView.svelte": {
+    "mtime": 1794778138.1657193,
+    "seen": 1794778372.4965308,
+    "ast_hash": "15e13b9e51930a4fd5722dcc876d8997",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/HorizonLaunchView.svelte": {
+    "mtime": 1794812961.7911737,
+    "seen": 1794813234.692683,
+    "ast_hash": "28732d0961b862f646b481ef005c3ff1",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/HorizonModsView.svelte": {
+    "mtime": 1794813498.14423,
+    "seen": 1794813932.03508,
+    "ast_hash": "052cfa7a7b6e97365016dcfdde584976",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/HorizonServersView.svelte": {
+    "mtime": 1794778138.176551,
+    "seen": 1794778372.4965308,
+    "ast_hash": "42348eab0bb7aca0a39a00d70f48c6b4",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/HorizonVersionsView.svelte": {
+    "mtime": 1794812961.8037333,
+    "seen": 1794813234.692683,
+    "ast_hash": "bdf04a831f8c6ae608ff3f8a270c7a26",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/HorizonWorldsView.svelte": {
+    "mtime": 1794812961.8072836,
+    "seen": 1794813234.692683,
+    "ast_hash": "99fdd669ae9a2cd7dc504fdba19260aa",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/runState.svelte.ts": {
+    "mtime": 1794660016.316724,
+    "seen": 1794660446.150245,
+    "ast_hash": "9a8836ab2612b0cacf84166bf40dfc3a",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/selection.svelte.ts": {
+    "mtime": 1794660883.015586,
+    "seen": 1794661194.094938,
+    "ast_hash": "a97aaeeaba8e71df67f213dd3ddb8c2b",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/horizon/HorizonSettingsSection.svelte": {
+    "mtime": 1794812962.2243729,
+    "seen": 1794813234.7040756,
+    "ast_hash": "ee4f8c1112c40301e03114cb147bd491",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/horizon_native.rs": {
+    "mtime": 1794677501.7509758,
+    "seen": 1794677744.3460958,
+    "ast_hash": "16c7c1357708297d71553d82bbc4c282",
+    "semantic_hash": ""
+  },
+  "crates/gl-modpack/src/pack_tools.rs": {
+    "mtime": 1794731426.689559,
+    "seen": 1794731856.0369747,
+    "ast_hash": "ccae2353e92cacf1e1c15cfce307477a",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/PackToolsView.svelte": {
+    "mtime": 1794813498.1689394,
+    "seen": 1794813932.03834,
+    "ast_hash": "4405475fd7a61e8c68544da318fa8329",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/pack_tools.rs": {
+    "mtime": 1794731533.470262,
+    "seen": 1794731856.203404,
+    "ast_hash": "50fea0306d11e9cfce7e78d85be13657",
+    "semantic_hash": ""
+  },
+  "crates/gl-modpack/src/pack_convert.rs": {
+    "mtime": 1794731426.6847148,
+    "seen": 1794731856.0349767,
+    "ast_hash": "bf4bcde4167d4d7b0e6c9979ba67e56b",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/HomeInstanceCard.svelte": {
+    "mtime": 1794813498.1984055,
+    "seen": 1794813932.0404243,
+    "ast_hash": "b240e01b92db674c48f1b69e8e4a2354",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/ChangelogPreview.svelte": {
+    "mtime": 1794812962.1591616,
+    "seen": 1794813234.69681,
+    "ast_hash": "5a7aacee75e9815cccb64fcfb6130c8f",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/ChangelogHistory.svelte": {
+    "mtime": 1794813498.1916606,
+    "seen": 1794813932.0393395,
+    "ast_hash": "08c0621fa143ed9eee059669d00a1124",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/LatestChangesCard.svelte": {
+    "mtime": 1794813498.1984055,
+    "seen": 1794813932.042419,
+    "ast_hash": "5da7858459be45cfec5b2aa7ebf8f87f",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/components/ReleasePulse.svelte": {
+    "mtime": 1794813498.1984055,
+    "seen": 1794813932.044422,
+    "ast_hash": "74fe87d4f5224de56b6ecac15ac14011",
+    "semantic_hash": ""
+  },
+  "docs/IMPROVEMENT_PLAN.md": {
+    "mtime": 1794753748.5428028,
+    "seen": 1794757462.883687,
+    "ast_hash": "8a06db0cada0a20bcb36675782b3be48",
+    "semantic_hash": ""
+  },
+  "bisect.cjs": {
+    "mtime": 1794760823.303397,
+    "seen": 1794777105.0224273,
+    "ast_hash": "8069adaa6fe99cc54f9b39876253e739",
+    "semantic_hash": ""
+  },
+  "bisect2.cjs": {
+    "mtime": 1794760840.0302427,
+    "seen": 1794777105.0224273,
+    "ast_hash": "875f1e772e5f38a177bac579c5289f12",
+    "semantic_hash": ""
+  },
+  "check-nesting.cjs": {
+    "mtime": 1794760776.04326,
+    "seen": 1794777105.0224273,
+    "ast_hash": "8a2f2c7e595c2b819d5c8b89867549a7",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/manifest.json": {
+    "mtime": 1794760079.2077556,
+    "seen": 1794777105.1112237,
+    "ast_hash": "ac73340ed86f3de34563cc04a3ec1efe",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/manifest.json": {
+    "mtime": 1794760079.2596543,
+    "seen": 1794777105.1112237,
+    "ast_hash": "f6148ee6d3a2d7a38b9ab4335f3b4aee",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/manifest.json": {
+    "mtime": 1794760079.3189108,
+    "seen": 1794777105.1112237,
+    "ast_hash": "043aeb4201d54c5f39b0b2e03401052e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/manifest.json": {
+    "mtime": 1794760079.3782947,
+    "seen": 1794777105.1112237,
+    "ast_hash": "a8c58a42f7ad3d8ba1284fd4ba0b6733",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/manifest.json": {
+    "mtime": 1794760079.5675976,
+    "seen": 1794777105.1112237,
+    "ast_hash": "33f9987b97ced08b5114a9e2ca8f70c5",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/manifest.json": {
+    "mtime": 1794760079.1002114,
+    "seen": 1794777105.1112237,
+    "ast_hash": "497dbe02fb207d0664429e6919fc8a8d",
+    "semantic_hash": ""
+  },
+  "extract-designs.mjs": {
+    "mtime": 1794760074.191542,
+    "seen": 1794777105.1112237,
+    "ast_hash": "2adec15f47d614332bab6c9604f65ecc",
+    "semantic_hash": ""
+  },
+  "extract2.mjs": {
+    "mtime": 1794760158.0881004,
+    "seen": 1794777105.1112237,
+    "ast_hash": "df09b1ea6d09159d120c4b2552a4ac90",
+    "semantic_hash": ""
+  },
+  "mini.cjs": {
+    "mtime": 1794760860.9673133,
+    "seen": 1794777105.132408,
+    "ast_hash": "7bf70d4ac31555c20271388fee8aed88",
+    "semantic_hash": ""
+  },
+  "scripts/check-svelte.cjs": {
+    "mtime": 1794760980.1583989,
+    "seen": 1794777105.1457357,
+    "ast_hash": "61fba6e058cdccbfe5e7c706e15354de",
+    "semantic_hash": ""
+  },
+  "split-designs.mjs": {
+    "mtime": 1794760137.6232462,
+    "seen": 1794777105.1457357,
+    "ast_hash": "4c2380e9cccdd7e89f5f80c3b86dd4fa",
+    "semantic_hash": ""
+  },
+  "try-compile.cjs": {
+    "mtime": 1794760807.175305,
+    "seen": 1794777105.1727738,
+    "ast_hash": "9fe2368e882087d9fc50a33067ea4d8b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-01b91af0.body.html": {
+    "mtime": 1794760143.241735,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9b7c4cf70064b6b83e40afef3cf772a7",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-01b91af0.html": {
+    "mtime": 1794760079.1718397,
+    "seen": 1794777105.1852648,
+    "ast_hash": "451075c18c035a2229c79c98975f20a4",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-04ddca73.body.html": {
+    "mtime": 1794760143.2504964,
+    "seen": 1794777105.1852648,
+    "ast_hash": "86e7c7177dba7083ba4b1141611236f0",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-04ddca73.html": {
+    "mtime": 1794760079.1552186,
+    "seen": 1794777105.1852648,
+    "ast_hash": "31ad87e93373a8bd8cd5b492f626bbf1",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-2e0c14b1.body.html": {
+    "mtime": 1794760143.2634263,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9384f33c7da06fdba995856381c6648e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-2e0c14b1.html": {
+    "mtime": 1794760079.167525,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b2dd6c13265b8abd4680df50c4fff672",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-56c623ea.body.html": {
+    "mtime": 1794760143.2720654,
+    "seen": 1794777105.1852648,
+    "ast_hash": "956e9cb6eccd1b3a3108ff6989d7876f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-56c623ea.html": {
+    "mtime": 1794760079.2055933,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8d548b00d5c011da9e719fbdc8993480",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-921807b8.body.html": {
+    "mtime": 1794760143.280601,
+    "seen": 1794777105.1852648,
+    "ast_hash": "0f5816f45fa8eec21c35415fedab09f2",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-921807b8.html": {
+    "mtime": 1794760079.182621,
+    "seen": 1794777105.1852648,
+    "ast_hash": "833fde8db515dec9b0c104efc772d847",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-97eb5dac.body.html": {
+    "mtime": 1794760143.2897646,
+    "seen": 1794777105.1852648,
+    "ast_hash": "4c126881c4772ab315028d0ee6501cf8",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-97eb5dac.html": {
+    "mtime": 1794760079.2007487,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b29d450f467a1242d9d046036f1f18c6",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-a46aa18f.body.html": {
+    "mtime": 1794760143.298916,
+    "seen": 1794777105.1852648,
+    "ast_hash": "2a065b68ec2e0a6f22caa93c4ddd7735",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-a46aa18f.html": {
+    "mtime": 1794760079.1916833,
+    "seen": 1794777105.1852648,
+    "ast_hash": "1e6b5703e4b6319419a04c9c5dba1f6a",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-e8d3d0e3.body.html": {
+    "mtime": 1794760143.309178,
+    "seen": 1794777105.1852648,
+    "ast_hash": "086ec6a49d30ce3aae80d0796bd6d297",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-e8d3d0e3.html": {
+    "mtime": 1794760079.1965196,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f73d8cab46410b0f48cee086a610b18e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-f1e43af7.body.html": {
+    "mtime": 1794760143.3172567,
+    "seen": 1794777105.1852648,
+    "ast_hash": "65d7b89a4043e0b338db41f08c24dd8d",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-f1e43af7.html": {
+    "mtime": 1794760079.1873715,
+    "seen": 1794777105.1852648,
+    "ast_hash": "dd558d44c282477d1d7836a206cbe32f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-f5a783d2.body.html": {
+    "mtime": 1794760143.3267589,
+    "seen": 1794777105.1852648,
+    "ast_hash": "0eedf729b0462927cecbd0a1473b68c6",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-f5a783d2.html": {
+    "mtime": 1794760079.1772344,
+    "seen": 1794777105.1852648,
+    "ast_hash": "eff7a4320072b52f136c6015680c62df",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-feb8b14a.body.html": {
+    "mtime": 1794760143.338751,
+    "seen": 1794777105.1852648,
+    "ast_hash": "d6c241bd583424c03b71e5bd2b9666de",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/page-feb8b14a.html": {
+    "mtime": 1794760079.1626873,
+    "seen": 1794777105.1852648,
+    "ast_hash": "669a5d99fd0da98888a8cd45cf05e69c",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp2/template.html": {
+    "mtime": 1794760079.1503644,
+    "seen": 1794777105.1852648,
+    "ast_hash": "227b1733ee1fa5a71e7bd6e933de0cb3",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-05e95def.body.html": {
+    "mtime": 1794760143.3492272,
+    "seen": 1794777105.1852648,
+    "ast_hash": "76734f5284278bac3ecf7170f6a12d77",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-05e95def.html": {
+    "mtime": 1794760079.2486627,
+    "seen": 1794777105.1852648,
+    "ast_hash": "19eca46a4943a43acdecb00e59d45c7f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-bce41192.body.html": {
+    "mtime": 1794760143.3601584,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b88148a2f4988bd86d21e0a5798dabf6",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-bce41192.html": {
+    "mtime": 1794760079.2576685,
+    "seen": 1794777105.1852648,
+    "ast_hash": "c678c8491f2739c05093056576ff365f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-bf5a372f.body.html": {
+    "mtime": 1794760143.3700435,
+    "seen": 1794777105.1852648,
+    "ast_hash": "e217b058a171ac0ab69e0b3e16179b0b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-bf5a372f.html": {
+    "mtime": 1794760079.2376535,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b749b39e95b4937265a7e22460b74c41",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-c5aa8b65.body.html": {
+    "mtime": 1794760143.378529,
+    "seen": 1794777105.1852648,
+    "ast_hash": "61fa8fe9034fcce8e2b7262d8c56155e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-c5aa8b65.html": {
+    "mtime": 1794760079.253655,
+    "seen": 1794777105.1852648,
+    "ast_hash": "31ecba7f866ef1afa4be782768274e5f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-dbd2ec0e.body.html": {
+    "mtime": 1794760143.3876958,
+    "seen": 1794777105.1852648,
+    "ast_hash": "53562b5d438358fed0d86f6babe72cea",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/page-dbd2ec0e.html": {
+    "mtime": 1794760079.2436597,
+    "seen": 1794777105.1852648,
+    "ast_hash": "5b1409b9dc6e6f774598f63fc8e7e05d",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp3/template.html": {
+    "mtime": 1794760079.2326517,
+    "seen": 1794777105.1852648,
+    "ast_hash": "d81409980b5324b0a9c8f2b1f6840725",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-1209147a.body.html": {
+    "mtime": 1794760143.402207,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f43f7a67084d15b33de972354ea097d1",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-1209147a.html": {
+    "mtime": 1794760079.2920668,
+    "seen": 1794777105.1852648,
+    "ast_hash": "76268e16b850836fecef2915448e22cb",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-6c040be7.body.html": {
+    "mtime": 1794760143.4162598,
+    "seen": 1794777105.1852648,
+    "ast_hash": "024bd587a1895f161a6bfa7068e61fb6",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-6c040be7.html": {
+    "mtime": 1794760079.297787,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f4a13cb93b2da52b9528faf7f902c892",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-73f28e9f.body.html": {
+    "mtime": 1794760143.4243684,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b6b6e0999238b0975cd6f162efbaf906",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-73f28e9f.html": {
+    "mtime": 1794760079.3076875,
+    "seen": 1794777105.1852648,
+    "ast_hash": "c43493f839ae67b722b0b19eadbdcfcb",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-8eb2cc4f.body.html": {
+    "mtime": 1794760143.4367907,
+    "seen": 1794777105.1852648,
+    "ast_hash": "d6c9edb8e25a820646f9d4e66b1a28a6",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-8eb2cc4f.html": {
+    "mtime": 1794760079.3168957,
+    "seen": 1794777105.1852648,
+    "ast_hash": "fed691f4e217820000ccc9d08077f892",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-dab6c8ac.body.html": {
+    "mtime": 1794760143.4470477,
+    "seen": 1794777105.1852648,
+    "ast_hash": "234032080e213105dc6a2670e7e949cf",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-dab6c8ac.html": {
+    "mtime": 1794760079.3128982,
+    "seen": 1794777105.1852648,
+    "ast_hash": "fa059385948ccbb6134e708a86b560cf",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-fb9ab3b3.body.html": {
+    "mtime": 1794760143.4573102,
+    "seen": 1794777105.1852648,
+    "ast_hash": "86ed30f611a912cb0ad6c2bc9a13cd3f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/page-fb9ab3b3.html": {
+    "mtime": 1794760079.3026452,
+    "seen": 1794777105.1852648,
+    "ast_hash": "47b5339e96cfc88675ddffe50cbe3d28",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp4/template.html": {
+    "mtime": 1794760079.287325,
+    "seen": 1794777105.1852648,
+    "ast_hash": "05f11d56a2592d058591671a87537950",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-33ab10fd.body.html": {
+    "mtime": 1794760143.4686637,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f8ca8f2fe5f8d33fe19fadaad75638ae",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-33ab10fd.html": {
+    "mtime": 1794760079.3565476,
+    "seen": 1794777105.1852648,
+    "ast_hash": "3d2d2919dc9f70fe8ac170cf474c3661",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-349802e0.body.html": {
+    "mtime": 1794760143.4800165,
+    "seen": 1794777105.1852648,
+    "ast_hash": "1c10682b851b9739cdb495ec0cdbf4d3",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-349802e0.html": {
+    "mtime": 1794760079.3470411,
+    "seen": 1794777105.1852648,
+    "ast_hash": "360e21e78651b98429bd48b633f72110",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-540fe78c.body.html": {
+    "mtime": 1794760143.488122,
+    "seen": 1794777105.1852648,
+    "ast_hash": "28faeae0e434253992f5df5b7b2bb35f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-540fe78c.html": {
+    "mtime": 1794760079.3518853,
+    "seen": 1794777105.1852648,
+    "ast_hash": "2aa09b959afa59ba910931e6f92d65ec",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-70470f64.body.html": {
+    "mtime": 1794760143.498381,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a6257bf82cd03e0c8ec43662473feecd",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-70470f64.html": {
+    "mtime": 1794760079.367611,
+    "seen": 1794777105.1852648,
+    "ast_hash": "6795f6caa4e6bc5bdb78467079362f64",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-a2cb97cf.body.html": {
+    "mtime": 1794760143.509725,
+    "seen": 1794777105.1852648,
+    "ast_hash": "023358c0a66eb6d691429cae6e467b3e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-a2cb97cf.html": {
+    "mtime": 1794760079.3627598,
+    "seen": 1794777105.1852648,
+    "ast_hash": "3c59a4055ff4dd733a55898223cf8ab5",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-b7c4fff3.body.html": {
+    "mtime": 1794760143.5199938,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f86fc01edbf27debac4dfe23f20a4914",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/page-b7c4fff3.html": {
+    "mtime": 1794760079.3731372,
+    "seen": 1794777105.1852648,
+    "ast_hash": "4f08c72bb334ba886f939516b7f1d81a",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp5/template.html": {
+    "mtime": 1794760079.3415332,
+    "seen": 1794777105.1852648,
+    "ast_hash": "42c7ba3eaf3cb7aac51b45507727724b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-16831b32.body.html": {
+    "mtime": 1794760143.530268,
+    "seen": 1794777105.1852648,
+    "ast_hash": "77c0149af0d1258b719c43bc2ce444b9",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-16831b32.html": {
+    "mtime": 1794760079.5486946,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8219fec1b62d9a5462f682eb78106dd5",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-22079469.body.html": {
+    "mtime": 1794760143.5399952,
+    "seen": 1794777105.1852648,
+    "ast_hash": "1806671217e1fdf79e031703a67d15ba",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-22079469.html": {
+    "mtime": 1794760079.4542415,
+    "seen": 1794777105.1852648,
+    "ast_hash": "7146cec71756ad45c752d1da9e537ffc",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-305e1a22.body.html": {
+    "mtime": 1794760143.5497317,
+    "seen": 1794777105.1852648,
+    "ast_hash": "e88af07a6a3709a88707d7b91f0c54ff",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-305e1a22.html": {
+    "mtime": 1794760079.5540915,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f794cf8593dea318fb6ef4bffc6220b7",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-3ac4d450.body.html": {
+    "mtime": 1794760143.5599868,
+    "seen": 1794777105.1852648,
+    "ast_hash": "ff366e57a1902cae170744e1ef33a3fe",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-3ac4d450.html": {
+    "mtime": 1794760079.5600407,
+    "seen": 1794777105.1852648,
+    "ast_hash": "613d2e6f6ea5c1f65027b93ef0e03d7a",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-502663df.body.html": {
+    "mtime": 1794760143.5729587,
+    "seen": 1794777105.1852648,
+    "ast_hash": "bf61a83050005122043c107dfe0848f8",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-502663df.html": {
+    "mtime": 1794760079.5648942,
+    "seen": 1794777105.1852648,
+    "ast_hash": "054c2daaafc5f29ce20b91926ff45d15",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-55a8ecaa.body.html": {
+    "mtime": 1794760143.5859137,
+    "seen": 1794777105.1852648,
+    "ast_hash": "3824772638b5707956618dd83576f72b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-55a8ecaa.html": {
+    "mtime": 1794760079.5257175,
+    "seen": 1794777105.1852648,
+    "ast_hash": "644aa4f684f619c5f4beb34d2761d55e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-5d5e7a80.body.html": {
+    "mtime": 1794760143.5961714,
+    "seen": 1794777105.1852648,
+    "ast_hash": "5094a58f43bc935e6d8977d461259b17",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-5d5e7a80.html": {
+    "mtime": 1794760079.5067127,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8047494b5e49cca3214b8b6f192367ea",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-754a2c1e.body.html": {
+    "mtime": 1794760143.6069808,
+    "seen": 1794777105.1852648,
+    "ast_hash": "37c785f9c60320abe1bdf8fbc328409e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-754a2c1e.html": {
+    "mtime": 1794760079.4931839,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9a91c2e44956dedb53ff1f157e57839b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-76b48fd3.body.html": {
+    "mtime": 1794760143.6405494,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b9b09ee6b12e1e2fa2586336cf668a93",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-76b48fd3.html": {
+    "mtime": 1794760079.4634228,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a453fe81162913b9e5491b8f7636c82b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-83694f5a.body.html": {
+    "mtime": 1794760143.6628263,
+    "seen": 1794777105.1852648,
+    "ast_hash": "3551d524bcfe9452c11e3a68223f6241",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-83694f5a.html": {
+    "mtime": 1794760079.5398064,
+    "seen": 1794777105.1852648,
+    "ast_hash": "594e573d12eefeabb93555945c07936d",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-b38942aa.body.html": {
+    "mtime": 1794760143.672007,
+    "seen": 1794777105.1852648,
+    "ast_hash": "d407c96eb29d789a2a1bac023c1c3e7b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-b38942aa.html": {
+    "mtime": 1794760079.4775033,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a630d286a7df8ad346748b786394f0f2",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-c1ec56ba.body.html": {
+    "mtime": 1794760143.692086,
+    "seen": 1794777105.1852648,
+    "ast_hash": "6d465077aa066c8c45f319c1b3a0e1f7",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-c1ec56ba.html": {
+    "mtime": 1794760079.5327601,
+    "seen": 1794777105.1852648,
+    "ast_hash": "615319efdbe30bd42ca7ae7adeb6d62a",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-e2128704.body.html": {
+    "mtime": 1794760143.705074,
+    "seen": 1794777105.1852648,
+    "ast_hash": "1e682c602d24d9ce2877792e13762c15",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-e2128704.html": {
+    "mtime": 1794760079.500769,
+    "seen": 1794777105.1852648,
+    "ast_hash": "2f9123b3fdeb3b13a2f626d46c664c52",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-ebad88bc.body.html": {
+    "mtime": 1794760143.715364,
+    "seen": 1794777105.1852648,
+    "ast_hash": "86af4cbf6b8bcab509c71d46522d7c2e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-ebad88bc.html": {
+    "mtime": 1794760079.483457,
+    "seen": 1794777105.1852648,
+    "ast_hash": "0401047fc22886c2492e184c0d85452c",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-f7d3634c.body.html": {
+    "mtime": 1794760143.7522247,
+    "seen": 1794777105.1852648,
+    "ast_hash": "7dd94d5a507a33237e058df42c868af2",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/page-f7d3634c.html": {
+    "mtime": 1794760079.5137682,
+    "seen": 1794777105.1852648,
+    "ast_hash": "57de86de8cbb541e0f1281ead76e9352",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp6/template.html": {
+    "mtime": 1794760079.444496,
+    "seen": 1794777105.1852648,
+    "ast_hash": "7f3662d395d758819823c391cdc95509",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-0065512d.body.html": {
+    "mtime": 1794760143.0995147,
+    "seen": 1794777105.1852648,
+    "ast_hash": "077c1adb2fa7ef1d4ead070af49939c7",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-0065512d.html": {
+    "mtime": 1794760079.0991323,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8cf47835597b128ebd975d5b4f928f70",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-047cf697.body.html": {
+    "mtime": 1794760143.1255136,
+    "seen": 1794777105.1852648,
+    "ast_hash": "747644825dbfb1d5a465d94eae97d012",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-047cf697.html": {
+    "mtime": 1794760079.0937407,
+    "seen": 1794777105.1852648,
+    "ast_hash": "aa950bdb14c37b59505dac27204e39d3",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-329398a1.body.html": {
+    "mtime": 1794760143.1376505,
+    "seen": 1794777105.1852648,
+    "ast_hash": "c46f1cd575ddefd70bba6068a1cd93f8",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-329398a1.html": {
+    "mtime": 1794760079.0489852,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a9427dba89049b7b3128b06243804ffa",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-39856fc1.body.html": {
+    "mtime": 1794760143.1470337,
+    "seen": 1794777105.1852648,
+    "ast_hash": "397691fc1dce3ad20c750f2180ee514f",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-39856fc1.html": {
+    "mtime": 1794760079.0613625,
+    "seen": 1794777105.1852648,
+    "ast_hash": "2548740a5e6794c93d5d2f44d884fdf1",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-41d69137.body.html": {
+    "mtime": 1794760143.158878,
+    "seen": 1794777105.1852648,
+    "ast_hash": "09a8cf7a7b5d64d5795e14aca337fb4e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-41d69137.html": {
+    "mtime": 1794760079.0662005,
+    "seen": 1794777105.1852648,
+    "ast_hash": "00f60894b132de912b1bad9255f048b5",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-4a120f85.body.html": {
+    "mtime": 1794760143.1718042,
+    "seen": 1794777105.1852648,
+    "ast_hash": "44651bfcd37164e887fe5b57312b2b7c",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-4a120f85.html": {
+    "mtime": 1794760079.076444,
+    "seen": 1794777105.1852648,
+    "ast_hash": "aac3102d1c2d9c881f95ca07bd03cfa6",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-4be67f6f.body.html": {
+    "mtime": 1794760143.1815078,
+    "seen": 1794777105.1852648,
+    "ast_hash": "c582ceb372eb4a1ac14465839e6f2623",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-4be67f6f.html": {
+    "mtime": 1794760079.0565205,
+    "seen": 1794777105.1852648,
+    "ast_hash": "149d40caa4e07a0d8b6a74533a7ae8a6",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-789765ae.body.html": {
+    "mtime": 1794760143.1923082,
+    "seen": 1794777105.1852648,
+    "ast_hash": "613faadc0057120b3212d6ac003a1fe1",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-789765ae.html": {
+    "mtime": 1794760079.0441978,
+    "seen": 1794777105.1852648,
+    "ast_hash": "17e176c6415b01d86bbd9409dff78b86",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-8c3b4c21.body.html": {
+    "mtime": 1794760143.2020073,
+    "seen": 1794777105.1852648,
+    "ast_hash": "6ebb6f10f92ed77d7ccc54d8efddbdc2",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-8c3b4c21.html": {
+    "mtime": 1794760079.08727,
+    "seen": 1794777105.1852648,
+    "ast_hash": "7b97813468874376f14751113c6bd770",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-a287d596.body.html": {
+    "mtime": 1794760143.2111683,
+    "seen": 1794777105.1852648,
+    "ast_hash": "25f24b6643f640149642c0cb57bae7d2",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-a287d596.html": {
+    "mtime": 1794760079.0818446,
+    "seen": 1794777105.1852648,
+    "ast_hash": "72fd62aa6ad1a94948665c394d94fcc8",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-b6d1691f.body.html": {
+    "mtime": 1794760143.2225065,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f2dfaae0c9000755a788edfe595f031b",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-b6d1691f.html": {
+    "mtime": 1794760079.038989,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f383e0c34d1ccc3b99ca22017be4d030",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-e98ce875.body.html": {
+    "mtime": 1794760143.2296677,
+    "seen": 1794777105.1852648,
+    "ast_hash": "7ae6caa418fe3f472ed20024ea488027",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/page-e98ce875.html": {
+    "mtime": 1794760079.070522,
+    "seen": 1794777105.1852648,
+    "ast_hash": "960fd9b097b22a7f5a6efd1771c4c11e",
+    "semantic_hash": ""
+  },
+  "design-extract/Glacier-Launcher-Revamp/template.html": {
+    "mtime": 1794760079.0229754,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a01ce4298ba6eceabcd0a0cdc78886c7",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-01b91af0.html": {
+    "mtime": 1794760164.7548077,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a05fb269bb932a761d2bd442e9b3d8b8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-04ddca73.html": {
+    "mtime": 1794760164.6939278,
+    "seen": 1794777105.1852648,
+    "ast_hash": "cd677f679a5c78f2430ef7054755364d",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-2e0c14b1.html": {
+    "mtime": 1794760164.7358909,
+    "seen": 1794777105.1852648,
+    "ast_hash": "73dfd10baf588c296699961f446632d0",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-56c623ea.html": {
+    "mtime": 1794760164.9269025,
+    "seen": 1794777105.1852648,
+    "ast_hash": "fffd19ded07196942ebe13a3bd1e59aa",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-921807b8.html": {
+    "mtime": 1794760164.8046138,
+    "seen": 1794777105.1852648,
+    "ast_hash": "67f9b17c59e67a5000488cc0d22eb3b2",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-97eb5dac.html": {
+    "mtime": 1794760164.903104,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8d155472f868069d7945f94393bd89a7",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-a46aa18f.html": {
+    "mtime": 1794760164.8608463,
+    "seen": 1794777105.1852648,
+    "ast_hash": "ee6ce0a0c6dfd93f98397be7a7a52480",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-e8d3d0e3.html": {
+    "mtime": 1794760164.882539,
+    "seen": 1794777105.1852648,
+    "ast_hash": "d54652a677f0ffc7af7a8cbd53bf187d",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-f1e43af7.html": {
+    "mtime": 1794760164.8338666,
+    "seen": 1794777105.1852648,
+    "ast_hash": "4649cbf55773b4ec02a8292f9b8446d1",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-f5a783d2.html": {
+    "mtime": 1794760164.7802598,
+    "seen": 1794777105.1852648,
+    "ast_hash": "e5106b08f4fc6d89869626cae973c882",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/page-feb8b14a.html": {
+    "mtime": 1794760164.7149265,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a0eb914bab6043409a640aeccb9c711c",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/page-05e95def.html": {
+    "mtime": 1794760165.0720074,
+    "seen": 1794777105.1852648,
+    "ast_hash": "19b164b6639320b4ab377f17eecba6f8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/page-bce41192.html": {
+    "mtime": 1794760165.1284966,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9d277183c56e8167324aec8d817e5abd",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/page-bf5a372f.html": {
+    "mtime": 1794760165.0119367,
+    "seen": 1794777105.1852648,
+    "ast_hash": "0f622e7742ff16c27fe2855005d019f3",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/page-c5aa8b65.html": {
+    "mtime": 1794760165.1029572,
+    "seen": 1794777105.1852648,
+    "ast_hash": "d54ccde37ad668b273553cbc7a485145",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/page-dbd2ec0e.html": {
+    "mtime": 1794760165.0416293,
+    "seen": 1794777105.1852648,
+    "ast_hash": "852f25a5c14bc12ef524427636aa68f4",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/page-1209147a.html": {
+    "mtime": 1794760165.2256074,
+    "seen": 1794777105.1852648,
+    "ast_hash": "981884fa634a88b25e0a788377019dd5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/page-6c040be7.html": {
+    "mtime": 1794760165.2557368,
+    "seen": 1794777105.1852648,
+    "ast_hash": "92ef11372688846ee7128c3387993104",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/page-73f28e9f.html": {
+    "mtime": 1794760165.3337708,
+    "seen": 1794777105.1852648,
+    "ast_hash": "405e022bc5d14c273353a42cff553625",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/page-8eb2cc4f.html": {
+    "mtime": 1794760165.3961618,
+    "seen": 1794777105.1852648,
+    "ast_hash": "086590308fe3b26c43c9051d09195197",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/page-dab6c8ac.html": {
+    "mtime": 1794760165.3663175,
+    "seen": 1794777105.1852648,
+    "ast_hash": "4963a55682123cbd4071f7ce4e25a154",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/page-fb9ab3b3.html": {
+    "mtime": 1794760165.3017545,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9d1d0918abad72fec50f78a31f123f46",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/page-33ab10fd.html": {
+    "mtime": 1794760165.5576036,
+    "seen": 1794777105.1852648,
+    "ast_hash": "707683a477b1c1bd4651d9db089c9459",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/page-349802e0.html": {
+    "mtime": 1794760165.5103927,
+    "seen": 1794777105.1852648,
+    "ast_hash": "785a1bb63c9c95cfd1d5c7f5234ab5c3",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/page-540fe78c.html": {
+    "mtime": 1794760165.534796,
+    "seen": 1794777105.1852648,
+    "ast_hash": "ae4f0cec505ac519b8d515db6ac1a9bf",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/page-70470f64.html": {
+    "mtime": 1794760165.61084,
+    "seen": 1794777105.1852648,
+    "ast_hash": "f7864f2cc66d0af86065034036937eba",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/page-a2cb97cf.html": {
+    "mtime": 1794760165.5836854,
+    "seen": 1794777105.1852648,
+    "ast_hash": "959a5b0ac0f10bbd238d1720e3e0a654",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/page-b7c4fff3.html": {
+    "mtime": 1794760165.6434057,
+    "seen": 1794777105.1852648,
+    "ast_hash": "d5158cf9174cccc57c8a6da9b098889b",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-16831b32.html": {
+    "mtime": 1794760166.147301,
+    "seen": 1794777105.1852648,
+    "ast_hash": "dde0a18f4e8691fd55777ae9e34ba090",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-22079469.html": {
+    "mtime": 1794760165.8370354,
+    "seen": 1794777105.1852648,
+    "ast_hash": "252dc00ebb858791b01141977e3255f4",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-305e1a22.html": {
+    "mtime": 1794760166.176113,
+    "seen": 1794777105.1852648,
+    "ast_hash": "25cc12359732e78d0308b47a09edce1a",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-3ac4d450.html": {
+    "mtime": 1794760166.203827,
+    "seen": 1794777105.1852648,
+    "ast_hash": "36ea3f7c6bb84aca88ad40454ca37ad0",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-502663df.html": {
+    "mtime": 1794760166.2342374,
+    "seen": 1794777105.1852648,
+    "ast_hash": "022bc52bc14507ea8808779605e90a92",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-55a8ecaa.html": {
+    "mtime": 1794760166.0599258,
+    "seen": 1794777105.1852648,
+    "ast_hash": "971e43da61c35b690eeea9fc25b6871b",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-5d5e7a80.html": {
+    "mtime": 1794760166.0050313,
+    "seen": 1794777105.1852648,
+    "ast_hash": "0c56f100473877f36148fcac77d0d366",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-754a2c1e.html": {
+    "mtime": 1794760165.9464102,
+    "seen": 1794777105.1852648,
+    "ast_hash": "6bc2630dd996a5b842ed75c7ca923abb",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-76b48fd3.html": {
+    "mtime": 1794760165.8650124,
+    "seen": 1794777105.1852648,
+    "ast_hash": "0eb4aed8af89222d976f02286dd400dc",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-83694f5a.html": {
+    "mtime": 1794760166.1217568,
+    "seen": 1794777105.1852648,
+    "ast_hash": "09c69a47f4071de573faa7757b900d1c",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-b38942aa.html": {
+    "mtime": 1794760165.8981147,
+    "seen": 1794777105.1852648,
+    "ast_hash": "3917467f6671c98e99819dfaf475c785",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-c1ec56ba.html": {
+    "mtime": 1794760166.0908413,
+    "seen": 1794777105.1852648,
+    "ast_hash": "698cfb4e2088b0ef7053810449046cc6",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-e2128704.html": {
+    "mtime": 1794760165.9724748,
+    "seen": 1794777105.1852648,
+    "ast_hash": "67fb708ff59768008e593457205cc7cd",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-ebad88bc.html": {
+    "mtime": 1794760165.9220004,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b6727d883587a520c5dce0908e296a88",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/page-f7d3634c.html": {
+    "mtime": 1794760166.033293,
+    "seen": 1794777105.1852648,
+    "ast_hash": "c528413fb8370786baae00874f188e78",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-0065512d.html": {
+    "mtime": 1794760164.5886562,
+    "seen": 1794777105.1852648,
+    "ast_hash": "a16ac39a21331832e96c2889861fe081",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-047cf697.html": {
+    "mtime": 1794760164.5621517,
+    "seen": 1794777105.1852648,
+    "ast_hash": "edc8c96be45303c4ca9e4a5d99bea4d9",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-329398a1.html": {
+    "mtime": 1794760164.4004917,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9a4adeb84010d0d9fa7f6e352db74a5d",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-39856fc1.html": {
+    "mtime": 1794760164.4394279,
+    "seen": 1794777105.1852648,
+    "ast_hash": "2bf69438e8d38def0cbe9135b8ab3889",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-41d69137.html": {
+    "mtime": 1794760164.4594302,
+    "seen": 1794777105.1852648,
+    "ast_hash": "88d6ddff7f470377cde781658abb8d83",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-4a120f85.html": {
+    "mtime": 1794760164.5053382,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8284b822e6dd459952653eab5cc5948b",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-4be67f6f.html": {
+    "mtime": 1794760164.4178095,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9ce1f44880893e7e0a74e29df30db205",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-789765ae.html": {
+    "mtime": 1794760164.3709102,
+    "seen": 1794777105.1852648,
+    "ast_hash": "bfe56ad7902aa60018590a6d7f04e3bd",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-8c3b4c21.html": {
+    "mtime": 1794760164.543206,
+    "seen": 1794777105.1852648,
+    "ast_hash": "05497e90a607e33f8d04731a4c98deb5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-a287d596.html": {
+    "mtime": 1794760164.524284,
+    "seen": 1794777105.1852648,
+    "ast_hash": "b9db9822bc46d42af6bd2a1a217a231c",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-b6d1691f.html": {
+    "mtime": 1794760164.343559,
+    "seen": 1794777105.1852648,
+    "ast_hash": "c891c8390abbe0fff7e0399e883400d4",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/page-e98ce875.html": {
+    "mtime": 1794760164.48049,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9d4fb12a4a258a3a451436f36c9620d7",
+    "semantic_hash": ""
+  },
+  "docs/REVAMP-DESIGN.md": {
+    "mtime": 1794760977.5816753,
+    "seen": 1794777105.1852648,
+    "ast_hash": "9f71e626c6e075962222f1e922dba76f",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-110e42a3.png": {
+    "mtime": 1794760164.8700957,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-28f28f26.png": {
+    "mtime": 1794760164.9128366,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-4192c670.png": {
+    "mtime": 1794760164.767287,
+    "seen": 1794777105.1852648,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-4e672b56.png": {
+    "mtime": 1794760164.7656636,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-530fc8f9.png": {
+    "mtime": 1794760164.8901258,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-6a729a82.png": {
+    "mtime": 1794760164.6836412,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-7ed70c6f.png": {
+    "mtime": 1794760164.7011948,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-8fc44570.png": {
+    "mtime": 1794760164.815487,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-a2f24800.png": {
+    "mtime": 1794760164.9150023,
+    "seen": 1794777105.1852648,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-a4c8d272.png": {
+    "mtime": 1794760164.723999,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-b5c2f2b4.png": {
+    "mtime": 1794760164.7872863,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-bf39f0c7.png": {
+    "mtime": 1794760164.7031927,
+    "seen": 1794777105.1852648,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-caa36b79.png": {
+    "mtime": 1794760164.8473558,
+    "seen": 1794777105.1852648,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-cf1c29dd.png": {
+    "mtime": 1794760164.7894454,
+    "seen": 1794777105.1852648,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-da9c919a.png": {
+    "mtime": 1794760164.8435984,
+    "seen": 1794777105.1852648,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp2/asset-f48e819c.png": {
+    "mtime": 1794760164.7418325,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-18abe485.png": {
+    "mtime": 1794760165.0812385,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-192798d8.png": {
+    "mtime": 1794760165.0839603,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-20f441e0.png": {
+    "mtime": 1794760165.0243976,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-24fe0773.png": {
+    "mtime": 1794760165.0557325,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-71b01da6.png": {
+    "mtime": 1794760165.1138213,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-756f7b36.png": {
+    "mtime": 1794760164.9918964,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-97dd0d2c.png": {
+    "mtime": 1794760165.0222266,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-c9a26401.png": {
+    "mtime": 1794760164.9967644,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp3/asset-fb212ed1.png": {
+    "mtime": 1794760165.05248,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/asset-0d6feecf.png": {
+    "mtime": 1794760165.3473217,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/asset-6a0b655d.png": {
+    "mtime": 1794760165.376076,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/asset-8a0eae1e.png": {
+    "mtime": 1794760165.2666137,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/asset-97a28eeb.png": {
+    "mtime": 1794760165.316414,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/asset-b501db82.png": {
+    "mtime": 1794760165.2069526,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp4/asset-e40517e1.png": {
+    "mtime": 1794760165.2362564,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-0f2bd4d8.png": {
+    "mtime": 1794760165.5928984,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-1bbebf1b.png": {
+    "mtime": 1794760165.624953,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-37393d02.png": {
+    "mtime": 1794760165.596175,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-44a2d7ad.png": {
+    "mtime": 1794760165.4889643,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-7a0f247e.png": {
+    "mtime": 1794760165.5679393,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-8737a496.png": {
+    "mtime": 1794760165.520144,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-a7ae3d96.png": {
+    "mtime": 1794760165.541847,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-ca7586d3.png": {
+    "mtime": 1794760165.4868896,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-ebf3d10f.jpeg": {
+    "mtime": 1794760165.491824,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp5/asset-ed08f5ae.png": {
+    "mtime": 1794760165.6282127,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-0911dfd5.jpeg": {
+    "mtime": 1794760166.1331499,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-0fb9e0c2.jpeg": {
+    "mtime": 1794760166.1576173,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-18858c9b.jpeg": {
+    "mtime": 1794760165.9822328,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-4a5c4b07.png": {
+    "mtime": 1794760166.0457785,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-58d114bc.jpeg": {
+    "mtime": 1794760165.9540052,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-5b4c40ee.jpeg": {
+    "mtime": 1794760166.21577,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-63718c75.jpeg": {
+    "mtime": 1794760166.1011434,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-685a0b64.jpeg": {
+    "mtime": 1794760166.1870034,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-6aad0cc0.png": {
+    "mtime": 1794760165.984941,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-6ff837a6.png": {
+    "mtime": 1794760166.0186422,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-7398b424.png": {
+    "mtime": 1794760166.1891727,
+    "seen": 1794777105.1959283,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-8d68c188.png": {
+    "mtime": 1794760165.850408,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-91a90ffc.jpeg": {
+    "mtime": 1794760165.8737004,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-9c8af7a5.png": {
+    "mtime": 1794760165.9577973,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-a5c0fb1e.png": {
+    "mtime": 1794760165.8182392,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-a9e6568f.jpeg": {
+    "mtime": 1794760165.8202763,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-ab4e04fc.png": {
+    "mtime": 1794760166.0751145,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-b23c01a1.jpeg": {
+    "mtime": 1794760166.0164733,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-b963e690.jpeg": {
+    "mtime": 1794760166.0419736,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-b984d1a1.png": {
+    "mtime": 1794760165.9062572,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-c567aa13.jpeg": {
+    "mtime": 1794760165.931765,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-d12921ce.jpeg": {
+    "mtime": 1794760165.8471546,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-d1768d4b.png": {
+    "mtime": 1794760166.162503,
+    "seen": 1794777105.1959283,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-e431801d.png": {
+    "mtime": 1794760165.8834825,
+    "seen": 1794777105.1959283,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-e6e72e52.jpeg": {
+    "mtime": 1794760166.0718625,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp6/asset-ff9cd603.png": {
+    "mtime": 1794760165.878578,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-01647de5.jpeg": {
+    "mtime": 1794760164.331496,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-0a1899ea.png": {
+    "mtime": 1794760164.3869462,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-1cd8dc1e.png": {
+    "mtime": 1794760164.428594,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-1f92a717.png": {
+    "mtime": 1794760164.5334737,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-355b73e5.png": {
+    "mtime": 1794760164.3799372,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-3e8db932.png": {
+    "mtime": 1794760164.4253597,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-3ee5822b.jpeg": {
+    "mtime": 1794760164.5718904,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-41c080a1.png": {
+    "mtime": 1794760164.4869797,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-41c0d5e6.jpeg": {
+    "mtime": 1794760164.4064293,
+    "seen": 1794777105.1959283,
+    "ast_hash": "987ec5d77003195dba257991e5e07ef5",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-4562e8d1.png": {
+    "mtime": 1794760164.5123878,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-47466be3.png": {
+    "mtime": 1794760164.4475698,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-66ac52f7.png": {
+    "mtime": 1794760164.4880586,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-76a7393f.png": {
+    "mtime": 1794760164.491297,
+    "seen": 1794777105.1959283,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-7a7568af.png": {
+    "mtime": 1794760164.3254967,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-8120f22d.png": {
+    "mtime": 1794760164.3295004,
+    "seen": 1794777105.1959283,
+    "ast_hash": "e864b5992e07d40e6621a254f5cefeae",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-9e84f675.png": {
+    "mtime": 1794760164.5702713,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-b5a59999.png": {
+    "mtime": 1794760164.358471,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-da2e19ed.png": {
+    "mtime": 1794760164.3224971,
+    "seen": 1794777105.1959283,
+    "ast_hash": "793cc93da4382464d315e06c65b175e8",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-ef07cead.png": {
+    "mtime": 1794760164.4675288,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "design-pages/Glacier-Launcher-Revamp/asset-fbe66a1c.png": {
+    "mtime": 1794760164.5518923,
+    "seen": 1794777105.1959283,
+    "ast_hash": "8ef316ba2a9e5706f90623231d681873",
+    "semantic_hash": ""
+  },
+  "crates/gl-bedrock/src/skin_pack.rs": {
+    "mtime": 1794777587.5300136,
+    "seen": 1794778372.3279436,
+    "ast_hash": "3167ec5ca65346c795d0549d645cb813",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/portal.ts": {
+    "mtime": 1794789759.687813,
+    "seen": 1794790093.8450844,
+    "ast_hash": "77b1fcc7b0df2cd6b00a4bd6a2911db3",
+    "semantic_hash": ""
+  },
+  "frontend/src/solidIconMap.json": {
+    "mtime": 1794789171.0734537,
+    "seen": 1794790093.8450844,
+    "ast_hash": "cc2dba1f6ca5bdaa4eb9c18b18f56762",
+    "semantic_hash": ""
+  },
+  "frontend/src/dev/tauriCoreShim.ts": {
+    "mtime": 1794809102.3883786,
+    "seen": 1794809417.2964928,
+    "ast_hash": "ed37f046104b647ece237d60a5012efc",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/tooltip.ts": {
+    "mtime": 1794813324.0718057,
+    "seen": 1794813932.0540946,
+    "ast_hash": "c7795b163bfe5acc52ae5a2092021286",
+    "semantic_hash": ""
+  },
+  "crates/gl-download/src/text_cache.rs": {
+    "mtime": 1794815546.1359272,
+    "seen": 1794816231.8998015,
+    "ast_hash": "ecb62f24f2a69fea93e766c4c9415f98",
     "semantic_hash": ""
   }
 }

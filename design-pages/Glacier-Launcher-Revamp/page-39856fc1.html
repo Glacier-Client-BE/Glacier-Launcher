@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Mods &amp; content</title>
+<script src="./asset-5eb9e750.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-e148bd06.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14;font-variant-numeric:tabular-nums}
+a{color:#c3c8da}a:hover{color:#eaecf6}
+h1,h2,strong{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 13px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 14px"><img src="./asset-3e8db932.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 14px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <strong style="font-size: 15px; font-weight: 600">Mods &amp; content</strong>
+      <span style="color: #9aa1b8">for</span>
+      <button style="height: 34px; padding: 0 10px 0 6px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 600 13px 'Plus Jakarta Sans'"><img src="./asset-1cd8dc1e.png" alt="" style="width: 18px; height: 18px">Default · Fabric 1.21.11<svg width="13" height="13" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+      <div style="flex: 1"></div>
+      <div role="tablist" style="display: flex; padding: 4px; gap: 4px; border-radius: 14px; background: #0c0d18; border: 1px solid rgba(255,255,255,.07)">
+        <button role="tab" style="height: 32px; padding: 0 14px; border: 0; border-radius: 10px; background: #7289da; color: #0a0b14; font: 600 13px 'Plus Jakarta Sans'">Browse</button>
+        <button role="tab" style="height: 32px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: #c3c8da; font: 600 13px 'Plus Jakarta Sans'">Installed · 24</button>
+        <button role="tab" style="height: 32px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: #c3c8da; font: 600 13px 'Plus Jakarta Sans'">Modpacks</button>
+      </div>
+    </header>
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; padding: 16px 24px">
+      <div style="display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow: hidden">
+        <sc-for list="{{items}}" as="i" hint-placeholder-count="5">
+          <article style="display: flex; gap: 14px; height: 104px; box-sizing: border-box; padding: 14px; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06)">
+            <span style="width: 72px; height: 72px; border-radius: 10px; flex: none; background: #1a1d33; color: #c3c8da; font: 600 20px 'Plus Jakarta Sans'; display: flex; align-items: center; justify-content: center">{{i.ini}}</span>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><strong style="font-size: 16px">{{i.name}}</strong><span style="font-size: 12px; font-weight: 600; color: #c3c8da">{{i.type}}</span><img src="{{i.src}}" alt="" style="width: 16px; height: 16px"><span style="font-size: 12px; color: #9aa1b8">by {{i.by}}</span></div>
+              <p style="margin: 0; color: #c3c8da; font-size: 13px">{{i.desc}}</p>
+              <div style="display: flex; gap: 6px">
+                <sc-for list="{{i.tags}}" as="t" hint-placeholder-count="2"><span style="padding: 2px 8px; border-radius: 7px; background: rgba(255,255,255,.05); color: #9aa1b8; font-size: 11px">{{t}}</span></sc-for>
+              </div>
+            </div>
+            <div style="width: 130px; flex: none; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between">
+              <span style="font-size: 12px; color: #9aa1b8">{{i.dl}} downloads</span>
+              <span style="font-size: 12px; font-weight: 600; color: {{i.fc}}">{{i.fit}}</span>
+              <button style="height: 32px; padding: 0 16px; border-radius: 10px; border: 0; background: {{i.bbg}}; color: {{i.bfg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{i.cta}}</button>
+            </div>
+          </article>
+        </sc-for>
+      </div>
+      <aside style="display: flex; flex-direction: column; gap: 12px">
+        <label style="height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Search mods" value="performance" style="flex: 1; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 16px">
+          <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <span style="font-size: 12px; font-weight: 600; color: #9aa1b8">{{g.title}}</span>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                <sc-for list="{{g.chips}}" as="c" hint-placeholder-count="3"><button style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{c.label}}</button></sc-for>
+              </div>
+            </div>
+          </sc-for>
+          <details>
+            <summary style="height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer; list-style: none">More filters</summary>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px">
+              <sc-for list="{{more}}" as="c" hint-placeholder-count="1"><button style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{c.label}}</button></sc-for>
+            </div>
+          </details>
+          <button style="height: 36px; border-radius: 10px; border: 0; background: transparent; color: #9aa1b8; font: 600 12px 'Plus Jakarta Sans'">Reset filters</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  renderVals() {
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const chip = (label, on) => on ? { label, bg: 'rgba(255,255,255,.08)', bd: 'rgba(255,255,255,.16)', fg: '#eaecf6' } : { label, bg: 'transparent', bd: 'rgba(255,255,255,.08)', fg: '#c3c8da' };
+    const MR = '/_blob/51508d83cef8cb9fe15f2bcef90c65ca', CF = '/_blob/01aca85257094b914d06f1d65fd7080d';
+    const inst = { cta: 'Install', bbg: 'rgba(255,255,255,.08)', bfg: '#eaecf6' }, had = { cta: 'Installed', bbg: 'rgba(255,255,255,.04)', bfg: '#9aa1b8' };
+    const mod = { type: 'Mod' }, sh = { type: 'Shader' };
+    const ok = { fit: 'Works with Default', fc: '#43b581' };
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html', true),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      items: [
+        { ini: 'So', name: 'Sodium', by: 'jellysquid', desc: 'Modern rendering engine with large frame-rate gains.', tags: ['Optimisation', 'Client'], dl: '82.4M', src: MR, ...mod, ...ok, ...had },
+        { ini: 'Fe', name: 'FerriteCore', by: 'malte0811', desc: 'Cuts memory use, great on low-RAM laptops.', tags: ['Optimisation', 'Memory'], dl: '41.0M', src: MR, ...mod, ...ok, ...inst },
+        { ini: 'Ci', name: 'Complementary Reimagined', by: 'EminGT', desc: 'Vanilla-plus lighting with care for performance.', tags: ['Shader', 'Vanilla+'], dl: '184.9M', src: CF, ...sh, fit: 'Needs Iris', fc: '#faa61a', ...inst },
+        { ini: 'EF', name: 'Entity Culling', by: 'tr7zw', desc: 'Skips rendering entities you cannot see.', tags: ['Optimisation'], dl: '35.7M', src: MR, ...mod, ...ok, ...inst },
+        { ini: 'Mo', name: 'ModernFix', by: 'embeddedt', desc: 'Faster launch and lower memory for large packs.', tags: ['Optimisation', 'Launch'], dl: '28.2M', src: CF, ...mod, ...ok, ...inst }
+      ],
+      groups: [
+        { title: 'Source', chips: [chip('All', true), chip('Modrinth'), chip('CurseForge')] },
+        { title: 'Type', chips: [chip('Mods', true), chip('Shaders', true), chip('Resource packs')] },
+        { title: 'Sort', chips: [chip('Relevance', true), chip('Downloads'), chip('Updated')] }
+      ],
+      more: [chip('Datapacks')]
+    };
+  }
+}
+</script>
+
+
+</body></html>

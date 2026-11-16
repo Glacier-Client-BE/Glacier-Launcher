@@ -23,6 +23,7 @@ declare global {
     setPanelWidth?: (px: number) => void
     setAnimationsEnabled?: (enabled: boolean) => void
     setAnimationSpeed?: (speed: number) => void
+    setTooltipDelay?: (ms: number) => void
     setAccessibilityMode?: (enabled: boolean) => void
     applyStoredSettings?: (...args: unknown[]) => void
     setFont?: (family: string) => void

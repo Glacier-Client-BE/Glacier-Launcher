@@ -210,7 +210,7 @@ static HORIZON_BUSY: AtomicBool = AtomicBool::new(false);
 
 /// Holds the single Horizon operation slot (install, update, rollback,
 /// uninstall, or the short launch step). Released on drop.
-struct HorizonBusy;
+pub(super) struct HorizonBusy;
 
 impl Drop for HorizonBusy {
     fn drop(&mut self) {
@@ -218,7 +218,7 @@ impl Drop for HorizonBusy {
     }
 }
 
-fn begin_horizon_op() -> Result<HorizonBusy, String> {
+pub(super) fn begin_horizon_op() -> Result<HorizonBusy, String> {
     if HORIZON_BUSY.swap(true, Ordering::SeqCst) {
         return Err("Horizon is busy with another step. Wait for it to finish.".into());
     }
@@ -273,6 +273,16 @@ pub struct HorizonOfficialNotes {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct OfficialBuildInfo {
+    id: String,
+    /// Built and prepared; a build that launcher hasn't prepared yet can't start.
+    playable: bool,
+    /// The one the Horizon launcher itself has selected.
+    launcher_selected: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HorizonStatus {
     installed: bool,
     /// Build id when Horizon's own launcher already has a playable install,
@@ -281,9 +291,17 @@ pub struct HorizonStatus {
     /// Notes for `official_build`, from the release it was built from.
     official_notes: Option<HorizonOfficialNotes>,
     official_notes_error: Option<String>,
+    /// Every build the Horizon launcher keeps, newest first, when it is installed.
+    official_builds: Vec<OfficialBuildInfo>,
+    /// The build picked in Glacier; `None` follows the Horizon launcher's choice.
+    official_choice: Option<String>,
     current: Option<HorizonBuildInfo>,
     previous: Option<HorizonBuildInfo>,
     can_rollback: bool,
+    /// Every build kept on disk, newest install first.
+    installed_builds: Vec<HorizonBuildInfo>,
+    /// The build the player picked to play; `None` follows `current`.
+    selected_build: Option<String>,
     latest: Option<HorizonLatestInfo>,
     latest_error: Option<String>,
     state_error: Option<String>,
@@ -293,17 +311,22 @@ pub struct HorizonStatus {
     website_url: &'static str,
 }
 
-fn horizon_layout(state: &AppState) -> HorizonLayout {
+pub(super) fn horizon_layout(state: &AppState) -> HorizonLayout {
     HorizonLayout::new(state.clients_dir.join("horizon"))
 }
 
 fn load_horizon_state(layout: &HorizonLayout) -> Result<InstallState, String> {
     match std::fs::read_to_string(layout.state_file()) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| {
-            format!(
-                "Horizon's state file is unreadable ({e}). Uninstall Horizon and install it again."
-            )
-        }),
+        Ok(text) => serde_json::from_str::<InstallState>(&text)
+            .map(|mut install| {
+                install.normalize();
+                install
+            })
+            .map_err(|e| {
+                format!(
+                    "Horizon's state file is unreadable ({e}). Uninstall Horizon and install it again."
+                )
+            }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(InstallState::default()),
         Err(e) => Err(format!("Could not read Horizon's state: {e}")),
     }
@@ -363,7 +386,7 @@ async fn fetch_latest_build_cached(http: &reqwest::Client) -> Result<LatestBuild
 static RELEASES_CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<hz::HorizonRelease>)>> =
     std::sync::Mutex::new(None);
 
-async fn fetch_releases_cached(http: &reqwest::Client) -> Result<Vec<hz::HorizonRelease>, String> {
+pub(super) async fn fetch_releases_cached(http: &reqwest::Client) -> Result<Vec<hz::HorizonRelease>, String> {
     if let Ok(guard) = RELEASES_CACHE.lock() {
         if let Some((at, releases)) = guard.as_ref() {
             if at.elapsed() < LATEST_BUILD_TTL {
@@ -400,7 +423,16 @@ async fn fetch_latest_build(http: &reqwest::Client) -> Result<LatestBuild, Strin
         .await
         .map_err(|e| format!("Could not read Horizon's release page: {e}"))?;
     let release = hz::parse_release(&body).map_err(|e| e.to_string())?;
+    let build = fetch_release_build(http, release).await?;
+    // Refresh the cache horizon_status reads.
+    if let Ok(mut guard) = LATEST_BUILD_CACHE.lock() {
+        *guard = Some((std::time::Instant::now(), build.clone()));
+    }
+    Ok(build)
+}
 
+/// Downloads a release's checksums and picks its zip with the digest they give.
+async fn fetch_release_build(http: &reqwest::Client, release: hz::HorizonRelease) -> Result<LatestBuild, String> {
     let sums_url = hz::pick_sums_asset(&release)
         .map_err(|e| e.to_string())?
         .browser_download_url
@@ -423,11 +455,6 @@ async fn fetch_latest_build(http: &reqwest::Client) -> Result<LatestBuild, Strin
         zip_sha256,
         release,
     };
-    // Every successful lookup (including the install path, which must stay
-    // fresh) refreshes the cache that `horizon_status` reads.
-    if let Ok(mut guard) = LATEST_BUILD_CACHE.lock() {
-        *guard = Some((std::time::Instant::now(), build.clone()));
-    }
     Ok(build)
 }
 
@@ -437,7 +464,7 @@ async fn build_status(state: &AppState) -> HorizonStatus {
         Ok(install) => (install, None),
         Err(e) => (InstallState::default(), Some(e)),
     };
-    let official = official_horizon_install();
+    let official = official_horizon_install(state);
     // With Horizon's launcher install, "update available" means the rolling
     // nightly is a different commit from the one installed there.
     let official_commit = official.as_ref().and_then(|o| hz::build_commit(&o.id));
@@ -486,9 +513,17 @@ async fn build_status(state: &AppState) -> HorizonStatus {
         official_build: official.as_ref().map(|o| o.id.clone()),
         official_notes,
         official_notes_error,
+        official_builds: official_builds_info(),
+        official_choice: read_official_choice(state),
         current,
         previous: install.previous.as_ref().map(|r| build_info(&layout, r)),
         can_rollback: install.previous.is_some(),
+        installed_builds: install
+            .installed
+            .iter()
+            .map(|r| build_info(&layout, r))
+            .collect(),
+        selected_build: install.selected.clone(),
         latest,
         latest_error,
         state_error,
@@ -499,8 +534,139 @@ async fn build_status(state: &AppState) -> HorizonStatus {
     }
 }
 
-fn official_horizon_install() -> Option<hz::OfficialInstall> {
-    std::env::var_os("APPDATA").and_then(|a| hz::find_official_install(Path::new(&a)))
+/// Where Glacier keeps the Horizon launcher build the player picked.
+pub(super) fn official_choice_file(state: &AppState) -> PathBuf {
+    horizon_layout(state).root.join("official-build.txt")
+}
+
+fn read_official_choice(state: &AppState) -> Option<String> {
+    std::fs::read_to_string(official_choice_file(state))
+        .ok()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+/// Horizon's own launcher install: the build picked in Glacier when it can
+/// play, else that launcher's selection, else its newest playable build.
+fn official_horizon_install(state: &AppState) -> Option<hz::OfficialInstall> {
+    let choice = read_official_choice(state);
+    std::env::var_os("APPDATA").and_then(|a| hz::find_official_install_with(Path::new(&a), choice.as_deref()))
+}
+
+fn official_builds_info() -> Vec<OfficialBuildInfo> {
+    let Some(appdata) = std::env::var_os("APPDATA") else {
+        return Vec::new();
+    };
+    let appdata = Path::new(&appdata);
+    let launcher = hz::official_launcher_selection(appdata);
+    hz::list_official_builds(appdata)
+        .into_iter()
+        .map(|b| OfficialBuildInfo {
+            launcher_selected: launcher.as_deref() == Some(b.id.as_str()),
+            id: b.id,
+            playable: b.playable,
+        })
+        .collect()
+}
+
+/// Plays one of the Horizon launcher's builds, or `None` to follow that
+/// launcher's own choice. Only Glacier's choice changes; that launcher's
+/// settings are not touched.
+#[tauri::command]
+pub async fn horizon_select_official_build(
+    state: tauri::State<'_, AppState>,
+    id: Option<String>,
+) -> Result<HorizonStatus, String> {
+    if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
+        return Err("Close Horizon before choosing another build.".into());
+    }
+    let file = official_choice_file(&state);
+    match id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => {
+            let appdata = std::env::var_os("APPDATA").ok_or("APPDATA isn't set.")?;
+            let known = hz::list_official_builds(Path::new(&appdata))
+                .into_iter()
+                .find(|b| b.id == id)
+                .ok_or_else(|| format!("The Horizon launcher has no build named {id}."))?;
+            if !known.playable {
+                return Err(format!("{id} isn't prepared yet. Use Prepare first."));
+            }
+            if let Some(dir) = file.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&file, id).map_err(|e| e.to_string())?;
+        }
+        None => match std::fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        },
+    }
+    Ok(build_status(&state).await)
+}
+
+/// Prepares one of the Horizon launcher's builds right here (Minecraft 26.3,
+/// Java 25, the server jar, then `horizon-prepare`), so it can play without
+/// opening that launcher. The build becomes Glacier's choice once it works.
+#[tauri::command]
+pub async fn horizon_prepare_official_build(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<HorizonStatus, String> {
+    let id = id.trim().to_string();
+    let appdata = std::env::var_os("APPDATA").ok_or("APPDATA isn't set.")?;
+    let appdata = PathBuf::from(appdata);
+    if !hz::list_official_builds(&appdata).iter().any(|b| b.id == id) {
+        return Err(format!("The Horizon launcher has no build named {id}."));
+    }
+    {
+        let _busy = begin_horizon_op()?;
+        if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
+            return Err("Close Horizon before preparing another build.".into());
+        }
+        let build_dir = appdata.join("horizon-launcher").join("versions").join(&id);
+        if !hz::is_playable(&build_dir) {
+            let layout = horizon_layout(&state);
+            let mc_dir = ensure_minecraft_26_3(&app, &state).await?;
+            let java_home = ensure_java_25(&app).await?;
+            // The Horizon launcher's own copy saves a download when it is there.
+            let theirs = appdata
+                .join("horizon-launcher")
+                .join("server-jars")
+                .join(format!("{}.jar", hz::MINECRAFT_VERSION));
+            let server_jar = if theirs.is_file() {
+                theirs
+            } else {
+                ensure_server_jar(&app, &state, &layout, &mc_dir).await?
+            };
+            emit_horizon_progress(
+                &app,
+                "Preparing Horizon's resources (a few minutes the first time)",
+                40.0,
+            );
+            run_horizon_prepare(app.clone(), build_dir.clone(), mc_dir, server_jar, java_home).await?;
+            if !hz::is_playable(&build_dir) {
+                return Err("Horizon's resources were not created".into());
+            }
+        }
+        let file = official_choice_file(&state);
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&file, &id).map_err(|e| e.to_string())?;
+        emit_horizon_progress(&app, format!("{id} is ready to play"), 100.0);
+    }
+    Ok(build_status(&state).await)
+}
+
+/// Horizon's game folder, holding its worlds, options and packs. Horizon's own
+/// launcher install wins, as it does for launching.
+pub(super) fn horizon_game_dir(state: &AppState) -> PathBuf {
+    match official_horizon_install(state) {
+        Some(o) => o.data_dir,
+        None => horizon_layout(state).game_dir(),
+    }
 }
 
 /// The official launcher's `.minecraft`, if the player has one.
@@ -752,7 +918,7 @@ async fn install_latest_horizon(
         return Err("Close Horizon before installing or updating it.".into());
     }
     let layout = horizon_layout(state);
-    let mut install = load_horizon_state(&layout)?;
+    let install = load_horizon_state(&layout)?;
     if must_be_installed && install.current.is_none() {
         return Err("Horizon is not installed yet. Use Install instead.".into());
     }
@@ -767,7 +933,13 @@ async fn install_latest_horizon(
         emit_horizon_progress(app, "Horizon is already up to date", 100.0);
         return Ok(());
     }
+    install_build(app, state, latest).await
+}
 
+/// Downloads, extracts, prepares and records one published build, which
+/// becomes the current one. The caller holds the Horizon busy guard.
+async fn install_build(app: &AppHandle, state: &AppState, latest: LatestBuild) -> Result<(), String> {
+    let layout = horizon_layout(state);
     let id = hz::build_id(latest.release.name.as_deref(), &latest.zip_sha256);
     let mc_dir = ensure_minecraft_26_3(app, state).await?;
     let java_home = ensure_java_25(app).await?;
@@ -840,11 +1012,9 @@ async fn install_latest_horizon(
             .trim()
             .to_string(),
     };
-    let dropped = install.promote(record);
+    let mut install = load_horizon_state(&layout)?;
+    install.promote(record);
     save_horizon_state(&layout, &install)?;
-    if let Some(old) = dropped {
-        let _ = std::fs::remove_dir_all(layout.build_dir(&old.id));
-    }
     emit_horizon_progress(app, "Horizon is ready", 100.0);
     Ok(())
 }
@@ -897,7 +1067,7 @@ pub async fn horizon_install(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<HorizonStatus, String> {
-    if official_horizon_install().is_none() {
+    if official_horizon_install(&state).is_none() {
         install_latest_horizon(&app, &state, false).await?;
     }
     Ok(build_status(&state).await)
@@ -938,6 +1108,285 @@ pub async fn horizon_rollback(state: tauri::State<'_, AppState>) -> Result<Horiz
     Ok(build_status(&state).await)
 }
 
+/// A published Horizon build, as the version list shows it.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HorizonReleaseOption {
+    tag: String,
+    name: String,
+    published_at: String,
+    /// The installed build this release is, when one is kept on disk.
+    installed_id: Option<String>,
+}
+
+/// Published builds, newest first, for the version list. Reuses the cached
+/// release list.
+#[tauri::command]
+pub async fn horizon_releases(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<HorizonReleaseOption>, String> {
+    let releases = fetch_releases_cached(&state.http).await?;
+    let install = load_horizon_state(&horizon_layout(&state))?;
+    let official: Vec<String> = official_builds_info().into_iter().map(|b| b.id).collect();
+    Ok(releases
+        .into_iter()
+        // The launcher's own `launcher@…` releases are not game builds.
+        .filter(hz::is_game_release)
+        .map(|r| {
+            let name = r.name.clone().unwrap_or_else(|| r.tag_name.clone());
+            // Already in the Horizon launcher's versions: same folder name, or
+            // a build of the same commit.
+            let commit = hz::commit_of_release(&r);
+            let official_id = hz::official_build_id(&r);
+            let in_official = official.iter().find(|id| {
+                **id == official_id || (commit.is_some() && hz::build_commit(id) == commit)
+            });
+            HorizonReleaseOption {
+                tag: r.tag_name.clone(),
+                installed_id: install
+                    .installed
+                    .iter()
+                    .find(|b| b.name == name)
+                    .map(|b| b.id.clone())
+                    .or_else(|| in_official.cloned()),
+                name,
+                published_at: r.published_at.clone().unwrap_or_default(),
+            }
+        })
+        .collect())
+}
+
+/// Installs a published build by its tag, unless it is already on disk, and
+/// makes it the build that plays.
+#[tauri::command]
+pub async fn horizon_install_release(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    tag: String,
+) -> Result<HorizonStatus, String> {
+    {
+        let _busy = begin_horizon_op()?;
+        if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
+            return Err("Close Horizon before installing another build.".into());
+        }
+        let releases = fetch_releases_cached(&state.http).await?;
+        let release = releases
+            .into_iter()
+            .find(|r| r.tag_name == tag)
+            .ok_or_else(|| format!("Horizon has no release named {tag}."))?;
+        // With the Horizon launcher on this PC, new builds go into its
+        // versions folder, so both launchers see one set of builds.
+        if let Some(versions) = official_versions_root() {
+            let id = hz::official_build_id(&release);
+            let dest = versions.join(&id);
+            if !hz::is_playable(&dest) {
+                let build = fetch_release_build(&state.http, release).await?;
+                install_official_build(&app, &state, build, &id, &dest).await?;
+            }
+            std::fs::write(official_choice_file(&state), &id).map_err(|e| e.to_string())?;
+            return Ok(build_status(&state).await);
+        }
+        let build = fetch_release_build(&state.http, release).await?;
+        let layout = horizon_layout(&state);
+        let id = hz::build_id(build.release.name.as_deref(), &build.zip_sha256);
+        let on_disk = load_horizon_state(&layout)?
+            .installed
+            .iter()
+            .any(|b| b.id == id)
+            && hz::is_playable(&layout.build_dir(&id));
+        if !on_disk {
+            install_build(&app, &state, build).await?;
+        }
+        let mut install = load_horizon_state(&layout)?;
+        install.select(Some(&id));
+        save_horizon_state(&layout, &install)?;
+    }
+    Ok(build_status(&state).await)
+}
+
+/// Keeps Horizon on the newest nightly, the way the Horizon launcher does.
+/// With that launcher on this PC the nightly is installed into its versions
+/// folder and plays (as Install does in Versions). Native mods are not rebuilt:
+/// that needs the player's trust. Skipped while Horizon runs or another
+/// Horizon step is busy. Returns the build that now plays, when it changed.
+#[tauri::command]
+pub async fn horizon_auto_update(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() || HORIZON_BUSY.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
+    let latest = fetch_latest_build_cached(&state.http).await?;
+    if let Some(versions) = official_versions_root() {
+        let id = hz::official_build_id(&latest.release);
+        if hz::is_playable(&versions.join(&id)) {
+            return Ok(None);
+        }
+        horizon_install_release(app, state, latest.release.tag_name.clone()).await?;
+        return Ok(Some(id));
+    }
+    // Glacier's own install: only when Horizon is installed here at all.
+    let layout = horizon_layout(&state);
+    let before = load_horizon_state(&layout)?.current.map(|c| c.id);
+    if before.is_none() {
+        return Ok(None);
+    }
+    install_latest_horizon(&app, &state, true).await?;
+    let after = load_horizon_state(&layout)?.current.map(|c| c.id);
+    Ok(if after != before { after } else { None })
+}
+
+/// Chooses the build that plays. `None` follows the newest install.
+#[tauri::command]
+pub async fn horizon_select_build(
+    state: tauri::State<'_, AppState>,
+    id: Option<String>,
+) -> Result<HorizonStatus, String> {
+    if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
+        return Err("Close Horizon before switching builds.".into());
+    }
+    let layout = horizon_layout(&state);
+    let mut install = load_horizon_state(&layout)?;
+    if !install.select(id.as_deref()) {
+        return Err("That build is not installed.".into());
+    }
+    save_horizon_state(&layout, &install)?;
+    Ok(build_status(&state).await)
+}
+
+/// The Horizon launcher's `versions` folder, when that launcher is on this PC.
+fn official_versions_root() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("APPDATA")?).join("horizon-launcher").join("versions");
+    dir.is_dir().then_some(dir)
+}
+
+/// Downloads, checks, unpacks and prepares a published build straight into
+/// the Horizon launcher's versions folder as `id`. Caller holds the busy guard.
+async fn install_official_build(
+    app: &AppHandle,
+    state: &AppState,
+    build: LatestBuild,
+    id: &str,
+    dest: &Path,
+) -> Result<(), String> {
+    let layout = horizon_layout(state);
+    let mc_dir = ensure_minecraft_26_3(app, state).await?;
+    let java_home = ensure_java_25(app).await?;
+    let server_jar = ensure_server_jar(app, state, &layout, &mc_dir).await?;
+
+    emit_horizon_progress(app, "Downloading Horizon", 10.0);
+    let zip_path = layout.zip_path(id);
+    std::fs::create_dir_all(layout.downloads_dir()).map_err(|e| e.to_string())?;
+    state
+        .downloads
+        .submit(
+            gl_download::DownloadRequest::new(&build.zip_url, &zip_path)
+                .with_sha256(build.zip_sha256.clone())
+                .with_label("Horizon"),
+        )
+        .join()
+        .await
+        .map_err(|e| format!("Horizon download failed: {e}"))?;
+    {
+        let zip = zip_path.clone();
+        let staging = layout.staging_dir(id);
+        let out = dest.to_path_buf();
+        tauri::async_runtime::spawn_blocking(move || extract_horizon_build(&zip, &staging, &out))
+            .await
+            .map_err(|e| e.to_string())??;
+    }
+    let _ = std::fs::remove_file(&zip_path);
+    emit_horizon_progress(app, "Preparing Horizon's resources (a few minutes the first time)", 40.0);
+    if let Err(e) = run_horizon_prepare(app.clone(), dest.to_path_buf(), mc_dir, server_jar, java_home).await {
+        let _ = std::fs::remove_dir_all(dest);
+        return Err(e);
+    }
+    if !hz::is_playable(dest) {
+        let _ = std::fs::remove_dir_all(dest);
+        return Err("Horizon's resources were not created".into());
+    }
+    emit_horizon_progress(app, format!("{id} is ready to play"), 100.0);
+    Ok(())
+}
+
+/// Deletes one of the Horizon launcher's builds. Refused while Horizon runs,
+/// and for the build that plays (in Glacier or in that launcher's instance).
+#[tauri::command]
+pub async fn horizon_remove_official_build(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<HorizonStatus, String> {
+    {
+        let _busy = begin_horizon_op()?;
+        if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
+            return Err("Close Horizon before removing a build.".into());
+        }
+        let versions = official_versions_root().ok_or("The Horizon launcher isn't installed.")?;
+        let appdata = versions.parent().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default();
+        if !hz::list_official_builds(&appdata).iter().any(|b| b.id == id) {
+            return Err(format!("The Horizon launcher has no build named {id}."));
+        }
+        if official_horizon_install(&state).is_some_and(|o| o.id == id) {
+            return Err("That build plays now. Pick another one first.".into());
+        }
+        if hz::official_instance_version(&appdata).as_deref() == Some(id.as_str()) {
+            return Err("The Horizon launcher's instance plays that build, so it stays.".into());
+        }
+        std::fs::remove_dir_all(versions.join(&id)).map_err(|e| format!("Could not remove {id}: {e}"))?;
+        if read_official_choice(&state).as_deref() == Some(id.as_str()) {
+            let _ = std::fs::remove_file(official_choice_file(&state));
+        }
+    }
+    Ok(build_status(&state).await)
+}
+
+/// Deletes an installed build's files and forgets it. Refused while Horizon
+/// runs. If it was the one that plays, the selection follows the newest install.
+#[tauri::command]
+pub fn horizon_remove_build(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let _busy = begin_horizon_op()?;
+    if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
+        return Err("Close Horizon before removing a build.".into());
+    }
+    let layout = horizon_layout(&state);
+    let mut install = load_horizon_state(&layout)?;
+    let removed = install
+        .remove_build(&id)
+        .ok_or_else(|| "That build is not installed.".to_string())?;
+    save_horizon_state(&layout, &install)?;
+    let _ = std::fs::remove_dir_all(layout.build_dir(&removed.id));
+    Ok(())
+}
+
+/// Runs the player's pre-launch command in the build's folder through the
+/// shell. Horizon starts only when it exits successfully.
+async fn run_pre_launch(script: String, dir: PathBuf) -> Result<(), String> {
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", &script]);
+            c
+        } else {
+            let mut c = Command::new("/bin/sh");
+            c.args(["-c", &script]);
+            c
+        };
+        cmd.current_dir(&dir);
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.status()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("Could not run the pre-launch command: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("The pre-launch command failed ({status}), so Horizon did not start."))
+    }
+}
+
 /// Starts the current build, with the signed-in account on stdin. The process
 /// is tracked in the Java process registry under `horizon`, and its output
 /// goes to that registry's log buffer.
@@ -945,6 +1394,7 @@ pub async fn horizon_rollback(state: tauri::State<'_, AppState>) -> Result<Horiz
 pub async fn horizon_launch(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
+    instance: Option<String>,
 ) -> Result<u32, String> {
     let _busy = begin_horizon_op()?;
     if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
@@ -953,13 +1403,13 @@ pub async fn horizon_launch(
     let layout = horizon_layout(&state);
     // Horizon's own launcher install wins: its build, worlds and settings are
     // used as-is. Glacier's downloaded build is the fallback.
-    let (build, game_dir, home_dir) = match official_horizon_install() {
+    let (build, base_dir, home_dir) = match official_horizon_install(&state) {
         Some(o) => (o.build_dir, o.data_dir.clone(), o.data_dir),
         None => {
             let install = load_horizon_state(&layout)?;
             let current = install
-                .current
-                .clone()
+                .play_build()
+                .cloned()
                 .ok_or_else(|| "Horizon is not installed. Install it first.".to_string())?;
             let build = layout.build_dir(&current.id);
             if !hz::is_playable(&build) {
@@ -968,6 +1418,12 @@ pub async fn horizon_launch(
             (build, layout.game_dir(), layout.home_dir())
         }
     };
+    // The chosen instance's own folder, or the default Horizon folder.
+    let game_dir = super::horizon_instances::horizon_instance_game_dir_at(
+        &state,
+        &base_dir,
+        instance.as_deref(),
+    )?;
     let resources = hz::resources_dir(&build)
         .ok_or_else(|| "Horizon's prepared resources are missing. Update Horizon.".to_string())?;
 
@@ -975,8 +1431,19 @@ pub async fn horizon_launch(
     std::fs::create_dir_all(&game_dir).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&home_dir).map_err(|e| e.to_string())?;
 
-    let mut cmd = Command::new(build.join(hz::CLIENT_EXE));
-    cmd.args(hz::launch_args(&resources, &game_dir, &home_dir))
+    let options = super::horizon_content::load_launch_options(&state);
+    let env = gl_clients::horizon_content::parse_env(&options.env)?;
+    if !options.pre_launch.trim().is_empty() {
+        run_pre_launch(options.pre_launch.clone(), build.clone()).await?;
+    }
+    let (program, args) = gl_clients::horizon_content::wrap_game(
+        &options.wrapper,
+        &build.join(hz::CLIENT_EXE),
+        hz::launch_args(&resources, &game_dir, &home_dir),
+    );
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .envs(env)
         .current_dir(&build)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

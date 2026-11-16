@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Import from another launcher</title>
+<script src="./asset-2fdfa05e.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-b46186cd.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-71b01da6.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -14px; width: 3px; height: 20px; border-radius: 3px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <button aria-label="Back to instances" style="width: 36px; height: 36px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button>
+      <strong style="font-size: 15px; font-weight: 600">Import from another launcher</strong>
+      <div style="flex: 1"></div>
+      <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{foundLabel}}</span>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 296px minmax(0, 1fr); gap: 20px; padding: 20px 24px">
+      <section aria-label="Launchers" style="display: flex; flex-direction: column; gap: 8px; min-height: 0">
+        <span style="font-size: 13px; font-weight: 600; color: #c3c8da; padding: 0 4px 4px">Launchers</span>
+        <sc-for list="{{launchers}}" as="l" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 12px; height: 64px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; background: {{l.bg}}; border: 1px solid {{l.bd}}">
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 14px; font-weight: 500; color: {{l.fg}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{l.name}}</span>
+              <span style="font-size: 12px; color: #9aa1b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{l.sub}}</span>
+            </span>
+            <sc-if value="{{l.found}}" hint-placeholder-val="{{false}}"><button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: #1a1d33; color: #eaecf6; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Scan</button></sc-if>
+            <button aria-label="{{l.folderLabel}}" title="Choose folder" style="width: 32px; height: 32px; flex: none; border-radius: 8px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3z M3 10h18l-2 8H5z"></path></svg></button>
+          </div>
+        </sc-for>
+      </section>
+
+      <section aria-label="Instances found" style="display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 0 4px; min-height: 36px">
+          <span style="font-size: 13px; font-weight: 600; color: #c3c8da">Prism Launcher</span>
+          <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">3 instances</span>
+          <div style="flex: 1"></div>
+          <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{selectedLabel}}</span>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <sc-for list="{{candidates}}" as="c" hint-placeholder-count="3">
+            <label style="height: 64px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; background: {{c.bg}}; border: 1px solid {{c.bd}}; cursor: pointer">
+              <button role="checkbox" aria-checked="{{c.pickedStr}}" aria-label="Select {{c.name}}" sc-camel-on-click="{{c.pick}}" style="width: 18px; height: 18px; flex: none; border-radius: 5px; border: 1.5px solid {{c.boxBd}}; background: {{c.box}}; color: #0a0b14; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><sc-if value="{{c.pickedFlag}}" hint-placeholder-val="{{false}}"><svg width="12" height="12" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></sc-if></button>
+              <span style="width: 32px; height: 32px; flex: none; border-radius: 10px; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"></path></svg></span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.name}}</span>
+                <span style="font-size: 12px; color: #9aa1b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{c.meta}}</span>
+              </span>
+              <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums; flex: none">{{c.size}}</span>
+              <button aria-label="More actions" title="More actions" style="width: 32px; height: 32px; flex: none; border-radius: 8px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"></circle><circle cx="12" cy="12" r="1.75"></circle><circle cx="19" cy="12" r="1.75"></circle></svg></button>
+            </label>
+          </sc-for>
+        </div>
+
+        <div style="margin-top: auto; display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.06)">
+          <span style="font-size: 12px; color: #9aa1b8">Nothing is copied until you import.</span>
+          <div style="flex: 1"></div>
+          <button style="height: 40px; padding: 0 18px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 14px 'Plus Jakarta Sans'; cursor: pointer">Preview {{selectedCount}} instances</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { active: 'multi', picked: { a: true, b: true, c: false } };
+  }
+  renderVals() {
+    const s = this.state, A = '#7289da';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const launchers = [
+      { id: 'multi', name: 'Prism Launcher', sub: 'C:\\Users\\User\\AppData\\Roaming\\PrismLauncher', found: true },
+      { id: 'cf', name: 'CurseForge app', sub: 'C:\\Users\\User\\AppData\\Roaming\\CurseForge', found: true },
+      { id: 'at', name: 'ATLauncher', sub: 'Not found', found: false },
+      { id: 'mr', name: 'Modrinth App', sub: 'C:\\Users\\User\\AppData\\Roaming\\ModrinthApp', found: true }
+    ].map(l => {
+      const on = s.active === l.id;
+      return { ...l, bg: on ? 'rgba(114,137,218,.08)' : '#0c0d18', bd: on ? 'rgba(114,137,218,.35)' : 'rgba(255,255,255,.06)', fg: on ? '#eaecf6' : '#c3c8da', folderLabel: 'Choose folder for ' + l.name };
+    });
+    const cands = [
+      { id: 'a', name: 'Survival Forge', meta: 'MC 1.20.1 · Forge 47.2.0 · 64 mods · 2 worlds', size: '1.4 GB' },
+      { id: 'b', name: 'Creative Fabric', meta: 'MC 1.21.4 · Fabric 0.16.9 · 18 mods · 0 worlds', size: '340 MB' },
+      { id: 'c', name: 'Old Vanilla', meta: 'MC 1.12.2 · no loader · 0 mods · 5 worlds', size: '890 MB' }
+    ].map(c => {
+      const pk = !!s.picked[c.id];
+      return {
+        ...c, pickedStr: String(pk), pickedFlag: pk,
+        box: pk ? A : 'transparent', boxBd: pk ? A : 'rgba(255,255,255,.22)',
+        bg: pk ? 'rgba(114,137,218,.08)' : 'transparent', bd: pk ? 'rgba(114,137,218,.35)' : 'rgba(255,255,255,.06)',
+        pick: () => this.setState({ picked: { ...s.picked, [c.id]: !pk } })
+      };
+    });
+    const n = cands.filter(c => c.pickedFlag).length;
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html', true),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ].map(r => ({ ...r, on: r.label === 'Instances' })),
+      launchers,
+      candidates: cands,
+      foundLabel: '3 launchers found',
+      selectedLabel: n + ' selected',
+      selectedCount: n
+    };
+  }
+}
+</script>
+
+
+</body></html>

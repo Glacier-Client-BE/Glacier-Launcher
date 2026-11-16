@@ -1,0 +1,18 @@
+{
+  "pageOrder": [
+    "1209147a-9360-4e83-8a1d-01256b44c9b4",
+    "6c040be7-7273-4f1a-895a-aad039e6a852",
+    "fb9ab3b3-703d-44c4-9e69-f246b47c15ac",
+    "73f28e9f-98cd-4e52-a77a-c17c24dba0a4",
+    "dab6c8ac-1aa6-48fe-9005-4641c8e675fa",
+    "8eb2cc4f-72ec-446d-8c4b-16ea4d57b066"
+  ],
+  "assetMap": {
+    "1209147a-9360-4e83-8a1d-01256b44c9b4": "page-1209147a.html",
+    "6c040be7-7273-4f1a-895a-aad039e6a852": "page-6c040be7.html",
+    "fb9ab3b3-703d-44c4-9e69-f246b47c15ac": "page-fb9ab3b3.html",
+    "73f28e9f-98cd-4e52-a77a-c17c24dba0a4": "page-73f28e9f.html",
+    "dab6c8ac-1aa6-48fe-9005-4641c8e675fa": "page-dab6c8ac.html",
+    "8eb2cc4f-72ec-446d-8c4b-16ea4d57b066": "page-8eb2cc4f.html"
+  }
+}

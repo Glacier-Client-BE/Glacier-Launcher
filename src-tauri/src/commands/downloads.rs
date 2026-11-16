@@ -30,6 +30,16 @@ pub fn spawn_downloads_bridge(app: tauri::AppHandle, queue: DownloadQueue) {
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             }
+            // The queue ticks every ~100 ms per active download. Wait a beat
+            // and swallow whatever else arrived, so the UI gets one snapshot
+            // per burst instead of re-rendering for every tick of every file.
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            loop {
+                match rx.try_recv() {
+                    Ok(()) | Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => {}
+                    Err(_) => break,
+                }
+            }
             let entries: Vec<DownloadEntryDto> =
                 queue.active_entries().into_iter().map(Into::into).collect();
             let _ = app.emit(DOWNLOADS_CHANGED_EVENT, &entries);

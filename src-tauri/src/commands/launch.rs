@@ -12,9 +12,10 @@ use gl_launch::java::{JavaLaunchRequest, ResolvedAuth};
 use gl_launch::{bedrock as bedrock_launch, java as gl_java_launch};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
+use crate::commands::console;
 use crate::state::AppState;
 
 /// Best-effort: sets Discord Rich Presence to "Playing Minecraft <tag>",
@@ -28,6 +29,17 @@ fn set_discord_playing(app: &AppHandle, version_tag: &str, client_name: Option<&
     }
 }
 
+/// Best-effort: sets Discord Rich Presence to "Playing Minecraft Java". Java
+/// launches previously reused the Bedrock presence, so Discord showed the
+/// wrong game.
+fn set_discord_java_playing(app: &AppHandle, version_id: &str) {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut svc) = state.discord.lock() {
+            svc.set_java_in_game_presence(version_id, None);
+        }
+    }
+}
+
 /// Best-effort: returns Discord Rich Presence to its idle state once the
 /// game process exits.
 fn set_discord_idle(app: &AppHandle) {
@@ -37,12 +49,6 @@ fn set_discord_idle(app: &AppHandle) {
         }
     }
 }
-
-const CONSOLE_WINDOW_LABEL: &str = "game-console";
-const CONSOLE_LOG_EVENT: &str = "game-console://log";
-const CONSOLE_EXIT_EVENT: &str = "game-console://exit";
-const CONSOLE_STATUS_EVENT: &str = "game-console://status";
-const CONSOLE_TITLE_EVENT: &str = "game-console://title";
 
 /// Phase 4: process-registry events, distinct from the console-window-scoped
 /// `CONSOLE_*_EVENT`s above (which are single-slot — one console window, one
@@ -84,18 +90,6 @@ struct JavaProcessChangedPayload<'a> {
 /// "which one is on screen right now."
 static CONSOLE_JAVA_KEY: Mutex<Option<String>> = Mutex::new(None);
 
-/// The console window's current in-content title (`TitleLabel.Text` in the
-/// original). Read by the console page on mount via [`console_content_title`]
-/// — a plain `emit` on window creation would race the page's own listener
-/// registration, since the webview hasn't loaded yet when the window is
-/// built.
-static CONSOLE_TITLE: Mutex<String> = Mutex::new(String::new());
-
-#[tauri::command]
-pub fn console_content_title() -> String {
-    CONSOLE_TITLE.lock().map(|g| g.clone()).unwrap_or_default()
-}
-
 /// Force-kills a process by PID, matching `Process.Kill(entireProcessTree:
 /// true)` from the original's `ForceCloseLaunch`. `taskkill /T` recurses to
 /// child processes (e.g. a launcher wrapper spawning the real `java.exe`).
@@ -125,6 +119,7 @@ use std::os::windows::process::CommandExt;
 /// tracked/running).
 #[tauri::command]
 pub fn cancel_launch(state: State<'_, AppState>) {
+    console::note_stop_requested();
     if let Some(key) = CONSOLE_JAVA_KEY.lock().ok().and_then(|mut g| g.take()) {
         let _ = state.java_processes.kill(&key);
     }
@@ -133,73 +128,12 @@ pub fn cancel_launch(state: State<'_, AppState>) {
     }
 }
 
-#[derive(Clone, serde::Serialize)]
-struct ConsoleLogPayload<'a> {
-    stream: &'a str, // "stdout" | "stderr" | "info"
-    line: String,
-}
-
-#[derive(Clone, serde::Serialize)]
-struct ConsoleExitPayload {
-    code: Option<i32>,
-}
-
-/// Mirrors `GameConsoleWindow.SetStatus`/`MarkRunning`/`MarkFailed`: the
-/// console window's status dot + label, driven by launch progress rather
-/// than only by process-exit (which `CONSOLE_EXIT_EVENT` already covers).
-#[derive(Clone, serde::Serialize)]
-struct ConsoleStatusPayload {
-    status: &'static str, // "starting" | "running" | "failed"
-    pid: Option<u32>,
-    message: Option<String>,
-}
-
 fn emit_status(app: &AppHandle, status: &'static str, pid: Option<u32>, message: Option<String>) {
-    let _ = app.emit(
-        CONSOLE_STATUS_EVENT,
-        ConsoleStatusPayload {
-            status,
-            pid,
-            message,
-        },
-    );
-}
-
-/// Opens (or focuses) the live console window used to stream stdout/stderr
-/// from a launched game process. Simpler than the original's Win32 console
-/// window (`GameConsoleWindow.xaml`) — just a second Tauri webview that
-/// listens for `CONSOLE_LOG_EVENT`/`CONSOLE_EXIT_EVENT`.
-fn open_console_window(app: &AppHandle, content_title: &str) -> Result<(), String> {
-    // The OS-level window title stays the static "Game Console" — matches
-    // `GameConsoleWindow.xaml`'s `Title="Game Console"`. The per-launch name
-    // (e.g. "Minecraft Bedrock · Flarial Client") is the *content* header
-    // (`TitleLabel.Text`, set via `SetTitle`), shown below the status dot,
-    // not the OS chrome.
-    if let Ok(mut guard) = CONSOLE_TITLE.lock() {
-        *guard = content_title.to_string();
-    }
-
-    if let Some(win) = app.get_webview_window(CONSOLE_WINDOW_LABEL) {
-        let _ = win.show();
-        let _ = win.set_focus();
-        let _ = app.emit_to(CONSOLE_WINDOW_LABEL, CONSOLE_TITLE_EVENT, content_title);
-        return Ok(());
-    }
-
-    WebviewWindowBuilder::new(
-        app,
-        CONSOLE_WINDOW_LABEL,
-        WebviewUrl::App("console.html".into()),
-    )
-    .title("Game Console")
-    .inner_size(900.0, 560.0)
-    .build()
-    .map(|_| ())
-    .map_err(|e| format!("failed to open console window: {e}"))
+    console::set_status(app, status, pid, message);
 }
 
 fn emit_log(app: &AppHandle, stream: &str, line: String) {
-    let _ = app.emit(CONSOLE_LOG_EVENT, ConsoleLogPayload { stream, line });
+    console::push(app, stream, line);
 }
 
 /// Spawns background tasks that pipe a child process's stdout/stderr to the
@@ -220,13 +154,18 @@ fn stream_child_output(
     mut child: tokio::process::Child,
     registry: Option<(gl_launch::ProcessRegistry, String)>,
 ) {
+    // The console shows one launch at a time. Output is tagged with the
+    // session that was current when this process started, so a second
+    // instance launched later takes the console over cleanly instead of the
+    // two interleaving; this one keeps feeding its own registry log buffer.
+    let session = console::current_session();
     if let Some(stdout) = child.stdout.take() {
         let app = app.clone();
         let registry = registry.clone();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                emit_log(&app, "stdout", line.clone());
+                console::push_for(&app, session, "stdout", line.clone());
                 if let Some((reg, key)) = &registry {
                     reg.push_log_line(key, &line);
                     emit_java_log_line(&app, key, line, "stdout");
@@ -240,7 +179,7 @@ fn stream_child_output(
         tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                emit_log(&app, "stderr", line.clone());
+                console::push_for(&app, session, "stderr", line.clone());
                 if let Some((reg, key)) = &registry {
                     reg.push_log_line(key, &line);
                     emit_java_log_line(&app, key, line, "stderr");
@@ -249,13 +188,23 @@ fn stream_child_output(
         });
     }
 
+    let started = std::time::Instant::now();
     tokio::spawn(async move {
         let status = child.wait().await;
         let code = status.ok().and_then(|s| s.code());
         set_discord_idle(&app);
-        let _ = app.emit(CONSOLE_EXIT_EVENT, ConsoleExitPayload { code });
+        console::mark_exited(&app, session, code);
         if let Some((reg, key)) = registry {
             reg.mark_exited(&key);
+            // Persist the session on the instance (playtime + last played)
+            // before announcing the exit, so a UI refresh triggered by the
+            // event below already reads the new totals. Bare-version
+            // launches (`version:<id>` keys) match no instance and no-op.
+            if let Some(state) = app.try_state::<AppState>() {
+                if let Ok(svc) = state.java_instances.lock() {
+                    let _ = svc.record_session(&key, started.elapsed().as_secs());
+                }
+            }
             if let Ok(mut guard) = CONSOLE_JAVA_KEY.lock() {
                 if guard.as_deref() == Some(key.as_str()) {
                     guard.take();
@@ -376,7 +325,7 @@ fn now_unix() -> i64 {
 /// via the standard `civil_from_days` algorithm (Howard Hinnant's), so a
 /// refreshed token's expiry round-trips through settings in the same format
 /// this launcher already writes (and `time_from_rfc3339` already parses).
-fn unix_to_rfc3339(secs: i64) -> String {
+pub(crate) fn unix_to_rfc3339(secs: i64) -> String {
     let days = secs.div_euclid(86400);
     let secs_of_day = secs.rem_euclid(86400);
     let (hour, min, sec) = (
@@ -452,14 +401,7 @@ pub async fn launch_java_instance(
 ) -> Result<u32, String> {
     let settings = gl_settings::load().map_err(|e| e.to_string())?;
 
-    let (
-        mc_dir,
-        version_id,
-        effective_config,
-        instance_extra_jvm_args,
-        glacier_runtime_root,
-        registry_key,
-    ) = {
+    let (inst, shared_root, effective_config) = {
         let svc = state
             .java_instances
             .lock()
@@ -491,15 +433,55 @@ pub async fn launch_java_instance(
             java_runtime_path: settings.java_runtime_path.clone(),
         };
         let effective_config = gl_java::effective(&inst, &defaults);
-        (
-            PathBuf::from(inst.directory),
-            inst.version_id,
-            effective_config,
-            inst.extra_jvm_args,
-            svc.root_dir().join("runtimes"),
-            inst.id,
-        )
+        (inst, svc.root_dir().to_path_buf(), effective_config)
     };
+
+    if state.java_processes.pid_of(&inst.id).is_some() {
+        return Err(format!("\"{}\" is already running.", inst.name));
+    }
+
+    let game_dir = PathBuf::from(&inst.directory);
+    let glacier_runtime_root = shared_root.join("runtimes");
+    let registry_key = inst.id.clone();
+    let instance_extra_jvm_args = inst.extra_jvm_args.clone();
+
+    // What to launch: the loader profile the installer produced when one is
+    // configured, else the instance's own version, else the global default
+    // version (instances made with the quick "New" button carry none).
+    let wanted = [
+        inst.loader_profile_id.clone().unwrap_or_default(),
+        inst.version_id.clone(),
+        settings.java_active_version.clone(),
+    ]
+    .into_iter()
+    .map(|v| v.trim().to_string())
+    .find(|v| !v.is_empty())
+    .ok_or_else(|| {
+        format!(
+            "\"{}\" has no Minecraft version yet. Open the instance and pick one first.",
+            inst.name
+        )
+    })?;
+
+    // Every install command (versions, loaders, libraries, assets) writes
+    // into the shared Java root, so that is the `.minecraft` the game is
+    // launched against, with the instance folder as its game directory.
+    // An imported instance that carries its own complete `versions/` tree
+    // (official `.minecraft` / MultiMC imports) keeps launching from itself.
+    let has_profile = |root: &std::path::Path| {
+        root.join("versions")
+            .join(&wanted)
+            .join(format!("{wanted}.json"))
+            .is_file()
+    };
+    let mc_dir = if !has_profile(&shared_root) && has_profile(&game_dir) {
+        game_dir.clone()
+    } else {
+        shared_root.clone()
+    };
+
+    ensure_java_version_ready(&app, &state, &mc_dir, &wanted).await?;
+    let version_id = wanted;
 
     // Instance-level JVM-args preset/custom args (feature 3) come before the
     // caller-supplied `extra_jvm_args` (e.g. the Glacier Client's
@@ -514,12 +496,71 @@ pub async fn launch_java_instance(
         state.http.clone(),
         settings,
         mc_dir,
+        game_dir,
         version_id,
         effective_config,
         glacier_runtime_root,
         combined_extra_jvm_args,
     )
     .await
+}
+
+/// Makes sure `version_id` (and every vanilla version it inherits from) is
+/// actually installed under `mc_dir` before a launch, downloading whatever
+/// is missing — so "create instance → Play" works without a detour through
+/// the Versions panel. Progress is reported on the same
+/// `java-install-progress` event the Versions panel's own installs use.
+/// Loader profiles themselves are never fetched here (their installers
+/// own that); only the Mojang versions in the manifest are.
+async fn ensure_java_version_ready(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    mc_dir: &std::path::Path,
+    version_id: &str,
+) -> Result<(), String> {
+    // A loader profile inherits from one vanilla version; a few rounds cover
+    // "profile present, parent missing" plus "nothing present at all".
+    for _ in 0..3 {
+        let missing = match gl_java::launcher::read_version_profile(version_id, mc_dir) {
+            Ok(_) => return Ok(()),
+            Err(gl_java::JavaError::VersionNotInstalled(id)) => id,
+            // Anything else (corrupt json, no main class) is the launch
+            // pipeline's to report with its own message.
+            Err(_) => return Ok(()),
+        };
+
+        let manifest = {
+            let mut guard = state.java_versions.lock().await;
+            guard
+                .get_versions(&mc_dir.join("versions"), None)
+                .await
+                .map_err(|e| e.to_string())?
+        };
+        let Some(version) = manifest.into_iter().find(|v| v.id == missing) else {
+            return Err(if missing == version_id {
+                format!("Minecraft {missing} isn't installed and isn't a version Mojang publishes. Reinstall it (or its mod loader) from the instance's settings.")
+            } else {
+                format!("{version_id} needs Minecraft {missing}, which isn't installed and couldn't be found in Mojang's version list.")
+            });
+        };
+
+        emit_status(app, "starting", None, None);
+        let event_id = version.id.clone();
+        gl_java::InstallService::new()
+            .install(&version, mc_dir, |progress| {
+                let _ = app.emit(
+                    "java-install-progress",
+                    serde_json::json!({
+                        "version_id": event_id,
+                        "stage": progress.stage,
+                        "percent": progress.percent,
+                    }),
+                );
+            })
+            .await
+            .map_err(|e| format!("Couldn't install Minecraft {missing}: {e}"))?;
+    }
+    Ok(())
 }
 
 /// Pre-launch, non-blocking health check (feature 1): Java-version match for
@@ -554,7 +595,9 @@ pub fn java_prelaunch_check(
                 .cloned()
                 .ok_or_else(|| "No Java instance configured.".to_string())?,
         };
-        let mc_dir = PathBuf::from(&inst.directory);
+        // Versions live in the shared Java root (see `launch_java_instance`),
+        // which sits on the same drive as the instance folders.
+        let mc_dir = svc.root_dir().to_path_buf();
         let runtimes_root = svc.root_dir().join("runtimes");
         (inst, mc_dir, runtimes_root)
     };
@@ -709,6 +752,7 @@ pub async fn launch_java_version(
         registry_key,
         state.http.clone(),
         settings,
+        mc_dir.clone(),
         mc_dir,
         version_id,
         effective_config,
@@ -730,6 +774,7 @@ async fn launch_java_with(
     http: reqwest::Client,
     mut settings: gl_settings::LauncherSettings,
     mc_dir: PathBuf,
+    game_dir: PathBuf,
     version_id: String,
     effective_config: gl_java::EffectiveLaunchConfig,
     glacier_runtime_root: PathBuf,
@@ -742,9 +787,11 @@ async fn launch_java_with(
     let options = effective_config.into_launch_options(extra_jvm_args, settings.xbox_xuid.clone());
 
     let discord_version_tag = version_id.clone();
+    let console_title = format!("Minecraft Java \u{b7} {version_id}");
     let req = JavaLaunchRequest {
         version_id,
         mc_dir,
+        game_dir,
         explicit_java_path,
         bundled_runtime_root,
         glacier_runtime_root,
@@ -753,15 +800,32 @@ async fn launch_java_with(
         extra_game_args,
     };
 
+    console::begin(
+        &app,
+        &console_title,
+        "java",
+        Some(req.game_dir.join("logs").to_string_lossy().into_owned()),
+    );
     if settings.show_launch_console {
-        open_console_window(&app, "Minecraft Java")?;
+        console::open_window(&app)?;
     }
-    emit_status(&app, "starting", None, None);
     emit_log(
         &app,
         "info",
-        format!(".minecraft = {}", req.mc_dir.display()),
+        format!(
+            ".minecraft = {} | game dir = {}",
+            req.mc_dir.display(),
+            req.game_dir.display()
+        ),
     );
+
+    // Mods first, so the game starts with the versions that were just
+    // installed. Instances only: a bare version launch has no mods folder.
+    if !registry_key.starts_with("version:") {
+        if let Some(n) = crate::commands::auto_update::update_instance_mods(&app, &registry_key).await {
+            emit_log(&app, "info", format!("Updated {n} mod(s)."));
+        }
+    }
 
     let launched = match gl_java_launch::launch(req).await {
         Ok(l) => l,
@@ -779,11 +843,12 @@ async fn launch_java_with(
     if let Ok(mut guard) = CONSOLE_JAVA_KEY.lock() {
         *guard = Some(registry_key.clone());
     }
-    set_discord_playing(&app, &discord_version_tag, None);
+    set_discord_java_playing(&app, &discord_version_tag);
     emit_status(&app, "running", Some(pid), None);
     if settings.prevent_game_suspend {
         spawn_suspend_guard(pid);
     }
+    spawn_background_priority_guard(pid);
 
     processes.register(&registry_key, pid);
     let _ = app.emit(
@@ -807,6 +872,17 @@ fn spawn_suspend_guard(pid: u32) {
         gl_injection::set_prevent_suspend(true);
         gl_injection::wait_for_process_exit(pid);
         gl_injection::set_prevent_suspend(false);
+    });
+}
+
+/// While a game runs, drop the launcher's own priority so the game gets CPU
+/// first, then restore it when the game exits. Mirrors `spawn_suspend_guard`:
+/// the wait happens on a blocking thread, never the async executor.
+fn spawn_background_priority_guard(pid: u32) {
+    tauri::async_runtime::spawn_blocking(move || {
+        gl_injection::set_launcher_background_priority(true);
+        gl_injection::wait_for_process_exit(pid);
+        gl_injection::set_launcher_background_priority(false);
     });
 }
 
@@ -846,6 +922,25 @@ pub async fn launch_bedrock_instance(
 ) -> Result<u32, String> {
     let settings = gl_settings::load().map_err(|e| e.to_string())?;
 
+    let client_label = dll_path
+        .as_deref()
+        .map(|p| {
+            std::path::Path::new(p)
+                .file_stem()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| p.to_string())
+        })
+        .unwrap_or_else(|| "Vanilla".to_string());
+    let session = console::begin(
+        &app,
+        &format!("Minecraft Bedrock \u{b7} {client_label}"),
+        "bedrock",
+        console::bedrock_content_log_dir().map(|d| d.to_string_lossy().into_owned()),
+    );
+    if settings.show_launch_console {
+        console::open_window(&app)?;
+    }
+
     // Feature 20: auto-backup-every-N-launches, checked right before launch.
     // Best-effort — a failed backup must never block the game from starting.
     match crate::commands::bedrock::maybe_run_bedrock_auto_backup() {
@@ -853,25 +948,14 @@ pub async fn launch_bedrock_instance(
         Ok(None) => {}
         Err(e) => emit_log(&app, "warn", format!("Auto-backup skipped: {e}")),
     }
-
-    if settings.show_launch_console {
-        open_console_window(
-            &app,
-            &format!(
-                "Minecraft Bedrock · {}",
-                dll_path
-                    .as_deref()
-                    .map(|p| {
-                        std::path::Path::new(p)
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| p.to_string())
-                    })
-                    .unwrap_or_else(|| "Vanilla".to_string())
-            ),
-        )?;
-    }
-    emit_status(&app, "starting", None, None);
+    emit_log(
+        &app,
+        "info",
+        match dll_path.as_deref() {
+            Some(p) => format!("Launching Minecraft Bedrock with {p}"),
+            None => "Launching Minecraft Bedrock (vanilla, no client)".to_string(),
+        },
+    );
 
     // `AccelerateLoadingMs`: stop RuntimeBroker after this delay to shorten
     // Bedrock's UWP loading-screen throttle. Fire-and-forget — best-effort,
@@ -935,9 +1019,18 @@ pub async fn launch_bedrock_instance(
     });
     set_discord_playing(&app, "Bedrock", client_name.as_deref());
     spawn_discord_idle_on_exit(app.clone(), result.pid);
-    if settings.show_launch_console {
-        spawn_console_exit_on_pid(app.clone(), result.pid);
+    if let Some(dll) = dll_path.as_deref() {
+        emit_log(
+            &app,
+            "info",
+            format!(
+                "Client injected{}: {dll}",
+                if settings.verify_injection { " and verified" } else { "" }
+            ),
+        );
     }
+    console::spawn_bedrock_tail(app.clone(), session, result.pid);
+    spawn_console_exit_on_pid(app.clone(), session, result.pid);
 
     Ok(result.pid)
 }
@@ -954,16 +1047,14 @@ fn spawn_discord_idle_on_exit(app: AppHandle, pid: u32) {
     });
 }
 
-/// Bedrock has no `tokio::process::Child` to `.wait()` on — it's a UWP app
-/// tracked only by PID — so unlike the Java path (`stream_child_output`),
-/// nothing emits `CONSOLE_EXIT_EVENT` once it closes and the console window
-/// is left open forever. Waits for `pid` to exit (same primitive
-/// `spawn_discord_idle_on_exit` uses) and emits the same exit event so
-/// `GameConsoleApp.svelte`'s auto-close behaves identically for both editions.
-fn spawn_console_exit_on_pid(app: AppHandle, pid: u32) {
+/// Bedrock has no `tokio::process::Child` to `.wait()` on: it is a packaged
+/// app tracked only by PID. Waits for that PID to exit and closes out the
+/// console session, so the window shows "Exited" (and auto-close works) for
+/// Bedrock exactly as it does for Java.
+fn spawn_console_exit_on_pid(app: AppHandle, session: u64, pid: u32) {
     tauri::async_runtime::spawn_blocking(move || {
         gl_injection::wait_for_process_exit(pid);
-        let _ = app.emit(CONSOLE_EXIT_EVENT, ConsoleExitPayload { code: None });
+        console::mark_exited(&app, session, None);
     });
 }
 

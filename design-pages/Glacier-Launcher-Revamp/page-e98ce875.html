@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Clients</title>
+<script src="./asset-6d298f02.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-07e68c08.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#c3c8da}a:hover{color:#eaecf6}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 16px"><img src="./asset-ef07cead.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 10px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 24px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <strong style="font-size: 15px; font-weight: 600">Clients</strong>
+      <div style="flex: 1"></div>
+      <div role="tablist" aria-label="Edition" style="display: flex; padding: 4px; gap: 4px; border-radius: 12px; background: #0c0d18; border: 1px solid rgba(255,255,255,.06)">
+        <sc-for list="{{filters}}" as="f" hint-placeholder-count="3"><button role="tab" aria-selected="{{f.sel}}" sc-camel-on-click="{{f.pick}}" style="height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: {{f.bg}}; color: {{f.fg}}; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">{{f.label}}</button></sc-for>
+      </div>
+    </header>
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; padding: 16px 24px; overflow: hidden">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: min-content; align-content: start; gap: 12px; min-width: 0; overflow: hidden">
+        <sc-for list="{{cards}}" as="c" hint-placeholder-count="8">
+          <article style="grid-column: span {{c.span}}; min-height: 176px; border-radius: 16px; background: {{c.bg}}; border: 1px {{c.bs}} {{c.ring}}; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box">
+            <div style="display: flex; align-items: center; gap: 12px">
+              <span style="width: 48px; height: 48px; border-radius: 12px; background: {{c.tint}}; color: #c3c8da; font: 600 18px 'Plus Jakarta Sans'; display: flex; align-items: center; justify-content: center; flex: none">{{c.ini}}</span>
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><strong style="font-size: 16px; font-weight: 600">{{c.name}}</strong><sc-if value="{{c.feat}}" hint-placeholder-val="{{false}}"><span style="padding: 2px 8px; border-radius: 999px; background: #1a1d33; color: #c3c8da; font-size: 12px; font-weight: 500">Active</span></sc-if></div>
+                <span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums"><img src="{{c.ed}}" alt="" style="width: 18px; height: 18px">{{c.edLabel}} · {{c.verLabel}}</span>
+              </div>
+            </div>
+            <p style="margin: 0; color: #c3c8da; font-size: 13px; line-height: 1.45">{{c.desc}}</p>
+            <div style="margin-top: auto; display: flex; align-items: center; gap: 12px">
+              <sc-if value="{{c.feat}}" hint-placeholder-val="{{false}}"><span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #c3c8da">Inject<button role="switch" aria-checked="{{c.injStr}}" aria-label="Inject Glacier Client" sc-camel-on-click="{{c.injFlip}}" style="width: 44px; height: 28px; border-radius: 999px; border: 0; background: {{c.injTrack}}; padding: 4px; display: flex; justify-content: {{c.injSide}}; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 999px; background: #eaecf6"></span></button></span></sc-if>
+              <button sc-camel-on-click="{{c.pick}}" style="margin-left: auto; height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: {{c.bbg}}; color: {{c.bfg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{c.btn}}</button>
+            </div>
+          </article>
+        </sc-for>
+      </div>
+      <aside aria-label="Injection" style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 4px">
+          <strong style="font-size: 15px; font-weight: 600">Injection</strong>
+          <span style="font-size: 12px; color: #9aa1b8">Applies to every Bedrock DLL client</span>
+          <div style="margin-top: 12px; display: flex; flex-direction: column">
+            <sc-for list="{{toggles}}" as="t" hint-placeholder-count="3">
+              <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.06)">
+                <div style="flex: 1; min-width: 0"><strong style="display: block; font-size: 13px; font-weight: 600">{{t.name}}</strong><span style="color: #9aa1b8; font-size: 12px">{{t.hint}}</span></div>
+                <button role="switch" aria-checked="{{t.onStr}}" aria-label="{{t.name}}" sc-camel-on-click="{{t.flip}}" style="width: 44px; height: 28px; border-radius: 999px; border: 0; background: {{t.track}}; padding: 4px; display: flex; justify-content: {{t.side}}; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 999px; background: #eaecf6"></span></button>
+              </div>
+            </sc-for>
+            <div style="padding: 12px 0 4px; display: flex; flex-direction: column; gap: 8px">
+              <div style="display: flex; align-items: center"><strong style="font-size: 13px; font-weight: 600">Injection delay</strong><span style="margin-left: auto; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: #eaecf6">1.5s</span></div>
+              <input type="range" min="0" max="5" step="0.5" value="1.5" aria-label="Injection delay" style="width: 100%; accent-color: #7289da; cursor: pointer">
+              <div style="display: flex; justify-content: space-between; font-size: 11px; color: #9aa1b8"><span>0s</span><span>5s</span></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 'Glacier Client', f: 'All', inj: true, t: { ai: true, vi: true, ps: false } }; }
+  renderVals() {
+    const s = this.state, A = '#7289da';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const BG = '/_blob/1c997d76ac4eecc19dabe9d18ec58e13', JG = '/_blob/1f7c41bfe21ab8a1f8ad5d340a912b8c';
+    const all = [
+      { name: 'Glacier Client', ini: 'GC', ed: 'Bedrock', tint: '#7289da', ver: 'v6.2', desc: 'Our client with the Glacier HUD, totem counter and Assets Pack built in.', feat: true, span: 2 },
+      { name: 'Flarial', ini: 'Fl', ed: 'Bedrock', tint: '#43b581', ver: 'v2.1.0', desc: 'Lightweight DLL client with a large module list and theme support.' },
+      { name: 'Latite', ini: 'La', ed: 'Bedrock', tint: '#faa61a', ver: 'v1.9.2', desc: 'Long-running Bedrock DLL with a clean ClickGUI and config profiles.' },
+      { name: 'OderSo', ini: 'Od', ed: 'Bedrock', tint: '#eb459e', ver: 'v1.3.0', desc: 'Compact Bedrock client focused on PvP utilities and HUD tweaks.' },
+      { name: 'Horizon', ini: 'Ho', ed: 'Bedrock', tint: '#9382d2', ver: 'v2.0', desc: 'LeviLamina-based client with server-side mod support.' },
+      { name: 'Lunar Client', ini: 'Lu', ed: 'Java', tint: '#c3c8da', ver: 'v3.4.2', desc: 'Java client with a built-in mod store and cosmetics.' },
+      { name: 'NoRisk', ini: 'NR', ed: 'Java', tint: '#f04747', ver: 'v1.4.0', desc: 'Java client with PvP packs and a version manager.' },
+      { name: 'Custom DLL', ini: '+', ed: 'Bedrock', tint: '#2a2e48', ver: 'No DLL chosen', desc: 'Bring your own DLL and inject it with the same delay and checks.', custom: true }
+    ];
+    const cards = all.filter(c => s.f === 'All' || c.ed === s.f).map(c => {
+      const on = s.sel === c.name;
+      return {
+        name: c.name, ini: c.ini, tint: '#1a1d33', desc: c.desc, feat: !!c.feat, span: c.span || 1,
+        ed: c.ed === 'Java' ? JG : BG, edLabel: c.ed === 'Java' ? 'Java' : 'Bedrock DLL', verLabel: c.ver,
+        bg: on ? '#1a1d33' : '#121526',
+        bs: c.custom ? 'dashed' : 'solid',
+        ring: (on || c.feat) ? A : 'rgba(255,255,255,.08)',
+        btn: c.custom ? 'Choose file' : (on ? 'Use this client' : 'Select'),
+        bbg: on ? A : '#1a1d33', bfg: on ? '#0a0b14' : '#eaecf6',
+        pick: c.custom ? () => {} : () => this.setState({ sel: c.name }),
+        injStr: s.inj ? 'true' : 'false', injTrack: s.inj ? A : '#1a1d33', injSide: s.inj ? 'flex-end' : 'flex-start',
+        injFlip: () => this.setState({ inj: !s.inj })
+      };
+    });
+    const tdef = [['ai', 'Auto-inject', 'Inject as soon as Minecraft opens'], ['vi', 'Verify injection', 'Confirm the DLL loaded before the game continues'], ['ps', 'Prevent game suspend', 'Keep Minecraft running in the background']];
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html', true),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      filters: ['All', 'Bedrock', 'Java'].map(l => ({ label: l, sel: s.f === l ? 'true' : 'false', bg: s.f === l ? A : 'transparent', fg: s.f === l ? '#0a0b14' : '#c3c8da', pick: () => this.setState({ f: l }) })),
+      cards,
+      toggles: tdef.map(([k, name, hint]) => ({ name, hint, onStr: s.t[k] ? 'true' : 'false', track: s.t[k] ? A : '#1a1d33', side: s.t[k] ? 'flex-end' : 'flex-start', flip: () => this.setState({ t: { ...s.t, [k]: !s.t[k] } }) }))
+    };
+  }
+}
+</script>
+
+
+</body></html>

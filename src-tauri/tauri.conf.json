@@ -60,8 +60,7 @@
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
         "template": "installer/installer.nsi",
-        "headerImage": "installer/header.bmp",
-        "sidebarImage": "installer/sidebar.bmp",
+        "installerHooks": "installer/hooks.nsh",
         "languages": ["English"],
         "displayLanguageSelector": false,
         "startMenuFolder": "Glacier Launcher"

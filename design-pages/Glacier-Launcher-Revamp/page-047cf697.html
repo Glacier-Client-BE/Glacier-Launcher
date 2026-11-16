@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Settings</title>
+<script src="./asset-f7b7b386.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-444b581f.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14;font-variant-numeric:tabular-nums}
+a{color:#c3c8da}a:hover{color:#eaecf6}
+h1,h2,strong{font-weight:600}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 13px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 14px"><img src="./asset-fbe66a1c.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 14px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 22px; border-radius: 4px; background: {{accent}}"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <aside aria-label="Settings sections" style="width: 230px; flex: none; padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid rgba(255,255,255,.05)">
+    <strong style="font-size: 15px; padding: 0 12px 16px">Settings</strong>
+    <sc-for list="{{sections}}" as="s" hint-placeholder-count="8">
+      <a href="#" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 10px; text-decoration: none; background: {{s.bg}}; color: {{s.fg}}; font-weight: {{s.w}}"><span>{{s.label}}</span><span style="margin-left: auto; font-size: 11px; color: #9aa1b8">{{s.n}}</span></a>
+    </sc-for>
+  </aside>
+  <main style="flex: 1; min-width: 0; padding: 20px 28px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+    <label style="height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Filter settings" placeholder="Filter 44 settings" style="flex: 1; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+
+    <h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; color: #9aa1b8">Theme</h2>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+      <sc-for list="{{themes}}" as="t" hint-placeholder-count="4">
+        <button sc-camel-on-click="{{t.pick}}" style="padding: 8px 8px 12px; border-radius: 16px; background: {{t.card}}; border: 1.5px solid {{t.ring}}; color: #eaecf6; text-align: left; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer; display: flex; flex-direction: column; gap: 8px">
+          <span style="position: relative; height: 80px; border-radius: 10px; overflow: hidden; background: {{t.bg}}; display: flex; gap: 6px; padding: 8px; box-sizing: border-box">
+            <span style="width: 10px; border-radius: 4px; background: {{t.rail}}"></span>
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 5px"><span style="height: 6px; width: 60%; border-radius: 3px; background: {{t.line}}"></span><span style="height: 6px; width: 85%; border-radius: 3px; background: {{t.line}}"></span><span style="margin-top: auto; height: 10px; width: 40%; border-radius: 4px; background: {{accent}}"></span></span>
+          </span>
+          <span style="padding: 0 4px; display: flex; align-items: center">{{t.label}}<sc-if value="{{t.on}}" hint-placeholder-val="{{false}}"><span style="margin-left: auto; width: 18px; height: 18px; border-radius: 999px; background: {{accent}}; color: #0a0b14; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span></sc-if></span>
+        </button>
+      </sc-for>
+    </div>
+    <p style="margin: 0; color: #9aa1b8; font-size: 12px">{{themeHint}}</p>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+      <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <strong>Accent</strong>
+        <div style="display: flex; gap: 8px">
+          <sc-for list="{{swatches}}" as="w" hint-placeholder-count="6"><button sc-camel-on-click="{{w.pick}}" aria-label="{{w.hex}}" style="width: 32px; height: 32px; border-radius: 999px; background: {{w.hex}}; border: 2px solid {{w.ring}}; cursor: pointer"></button></sc-for>
+        </div>
+      </div>
+      <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex"><strong>Motion</strong><span style="margin-left: auto; color: #9aa1b8; font-size: 12px">{{motionHint}}</span></div>
+        <div role="radiogroup" aria-label="Motion" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: #0c0d18">
+          <sc-for list="{{motions}}" as="m" hint-placeholder-count="4"><button sc-camel-on-click="{{m.pick}}" style="height: 32px; border-radius: 10px; border: 0; background: {{m.bg}}; color: {{m.fg}}; font: 600 12px 'Plus Jakarta Sans'; cursor: pointer">{{m.label}}</button></sc-for>
+        </div>
+      </div>
+    </div>
+
+    <h2 style="margin: 8px 0 0; font-size: 12px; font-weight: 600; color: #9aa1b8">Home</h2>
+    <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+        <div style="display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.05)">
+          <div style="flex: 1"><strong style="display: block">{{r.name}}</strong><span style="color: #9aa1b8; font-size: 12px">{{r.hint}}</span></div>
+          <button sc-camel-on-click="{{r.flip}}" aria-label="{{r.name}}" style="width: 44px; height: 26px; border-radius: 999px; border: 0; background: {{r.track}}; padding: 3px; display: flex; justify-content: {{r.side}}; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 999px; background: #fff"></span></button>
+        </div>
+      </sc-for>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { theme: 'Dark', motion: 'Fluid', accent: '#7289da', t: { a: true, b: true, c: false } }; }
+  renderVals() {
+    const s = this.state, A = s.accent;
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const th = { Dark: 'Glacier night, always', Light: 'Frost white, always', 'Follow time': 'Light from 07:00, dark from 20:00', 'Follow system': 'Matches Windows' };
+    const mh = { Off: 'No animation', Fast: 'Snappy', Fluid: 'Default', Silky: 'Slow and soft' };
+    const row = (k, name, hint) => ({ name, hint, track: s.t[k] ? A : 'rgba(255,255,255,.12)', side: s.t[k] ? 'flex-end' : 'flex-start', flip: () => this.setState({ t: { ...s.t, [k]: !s.t[k] } }) });
+    const tdef = [['Dark', '#0a0b14', '#1a1d33', '#2a2e48'], ['Light', '#eef1f7', '#d7dcea', '#c3c9dc'], ['Follow time', 'linear-gradient(90deg,#eef1f7 50%,#0a0b14 50%)', '#7d84a3', '#7d84a3'], ['Follow system', '#121526', '#2a2e48', '#3a3f5c']];
+    return {
+      accent: A,
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html', true)
+      ],
+      sections: [['General', 6], ['Looks', 13, true], ['Injection', 7], ['Java', 10], ['Accounts', 5], ['Downloads', 4], ['Storage', 3], ['Updates', 2], ['About', '']].map(([label, n, on]) => ({ label, n, bg: on ? 'rgba(114,137,218,.16)' : 'transparent', fg: on ? '#eaecf6' : '#c3c8da', w: on ? 600 : 500 })),
+      themes: tdef.map(([label, bg, rail, line]) => ({ label, bg, rail, line, on: s.theme === label, card: s.theme === label ? 'rgba(114,137,218,.1)' : '#121526', ring: s.theme === label ? A : 'rgba(255,255,255,.06)', pick: () => this.setState({ theme: label }) })),
+      themeHint: th[s.theme], motionHint: mh[s.motion],
+      motions: ['Off', 'Fast', 'Fluid', 'Silky'].map(l => ({ label: l, bg: s.motion === l ? A : 'transparent', fg: s.motion === l ? '#0a0b14' : '#c3c8da', pick: () => this.setState({ motion: l }) })),
+      swatches: ['#7289da', '#43b581', '#faa61a', '#eb459e', '#f04747', '#9382d2'].map(hex => ({ hex, ring: A === hex ? '#eaecf6' : 'transparent', pick: () => this.setState({ accent: hex }) })),
+      rows: [row('a', 'Show skin on Home', 'Render your skin next to Launch'), row('b', 'Blurred background', 'Use the Glacier scene behind Home'), row('c', 'Compact Home', 'Hide worlds and the mods card')]
+    };
+  }
+}
+</script>
+
+
+</body></html>

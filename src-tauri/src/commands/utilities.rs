@@ -982,3 +982,64 @@ pub fn open_custom_client_library_folder() -> Result<(), String> {
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
+
+/// Refreshes web-sourced custom clients that have auto-update on: when the
+/// file at their source URL changed, the library copy is replaced. A cheap
+/// size check on the HEAD response avoids downloading unchanged files; a
+/// changed size (or an unknown one) downloads and compares the real hash.
+/// A client that is in use (file locked) is left alone until next time.
+/// Returns the names that were updated.
+pub async fn auto_update_custom_clients(state: &AppState) -> Vec<String> {
+    use reqwest::header::CONTENT_LENGTH;
+    let mut updated = Vec::new();
+    let Ok(mut entries) = load_entries() else { return updated };
+    let dir = library_dir();
+    let mut changed = false;
+
+    for e in entries.iter_mut().filter(|e| e.auto_update && e.is_web()) {
+        let remote_len = state
+            .http
+            .head(&e.source_url)
+            .timeout(std::time::Duration::from_secs(10))
+            .send()
+            .await
+            .ok()
+            .filter(|r| r.status().is_success())
+            .and_then(|r| r.headers().get(CONTENT_LENGTH)?.to_str().ok()?.parse::<i64>().ok());
+        if remote_len.is_some_and(|len| len > 0 && len == e.size_bytes) {
+            continue;
+        }
+
+        let staging = dir.join(format!("_update_{}", e.file_name));
+        let req = gl_download::DownloadRequest::new(&e.source_url, &staging)
+            .with_label(format!("Update {}", e.name));
+        if state.downloads.submit(req).join().await.is_err() {
+            let _ = std::fs::remove_file(&staging);
+            continue;
+        }
+        let Ok((sha256, size)) = cc::hash_and_size(&staging) else {
+            let _ = std::fs::remove_file(&staging);
+            continue;
+        };
+        if sha256 == e.sha256 {
+            let _ = std::fs::remove_file(&staging);
+            continue;
+        }
+        let dest = dir.join(&e.file_name);
+        let replaced = std::fs::rename(&staging, &dest).is_ok()
+            || (std::fs::copy(&staging, &dest).is_ok() && std::fs::remove_file(&staging).is_ok());
+        if !replaced {
+            let _ = std::fs::remove_file(&staging);
+            continue;
+        }
+        e.sha256 = sha256;
+        e.size_bytes = size as i64;
+        e.updated_iso = now_iso();
+        changed = true;
+        updated.push(e.name.clone());
+    }
+    if changed {
+        let _ = save_entries(&entries);
+    }
+    updated
+}

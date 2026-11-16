@@ -24,8 +24,9 @@
   import PanelHeader from './components/PanelHeader.svelte'
   import SubTabs from './components/SubTabs.svelte'
   import InlineProgress from './components/InlineProgress.svelte'
-  import IconBtn from './components/IconBtn.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
+  import { once, isBusy, busyKeys } from './ui/once'
+  import { deferDelete } from './ui/undo'
 
   let {
     onBack,
@@ -127,8 +128,25 @@
     return q
   })
 
-  const activeList = $derived(filteredMcVersions.filter((v) => v.is_active))
-  const restList = $derived(filteredMcVersions.filter((v) => !v.is_active))
+  /** Installed = downloaded or active: a handful, shown as cover cards. */
+  const installedList = $derived(filteredMcVersions.filter((v) => v.is_active || v.is_downloaded))
+  const restList = $derived(filteredMcVersions.filter((v) => !v.is_active && !v.is_downloaded))
+
+  const latestRelease = $derived(mcVersionsList.find((v) => v.channel !== 'Preview'))
+  const latestPreview = $derived(mcVersionsList.find((v) => v.channel === 'Preview'))
+
+  /** Cover tint by channel: release green, preview orange. */
+  function channelTint(v: VanillaVersion): string {
+    return v.channel === 'Preview' ? 'var(--orange)' : 'var(--green)'
+  }
+  /** Rows of `restList` rendered so far; grows by 100 per "Show more" click. */
+  let restLimit = $state(100)
+  /** Row key of the version whose delete is waiting for confirmation. */
+  let confirmDeleteKey = $state('')
+
+  function rowKey(v: VanillaVersion): string {
+    return `${v.version}|${v.channel}`
+  }
 
   /** Port of `LoadMcVersionsAsync` / `RefreshMcVersionsAsync`. */
   async function refreshMcVersionsAsync() {
@@ -196,6 +214,9 @@
 
   /** Port of `HandleMcVersionDownload`. */
   async function handleMcVersionDownload(v: VanillaVersion) {
+    await once('vanilla-download:' + v.version, () => doMcVersionDownload(v))
+  }
+  async function doMcVersionDownload(v: VanillaVersion) {
     if (v.is_downloading) return
     v.is_downloading = true
     v.error_message = ''
@@ -235,6 +256,9 @@
 
   /** Port of `HandleMcVersionSwitch`. */
   async function handleMcVersionSwitch(v: VanillaVersion) {
+    await once('vanilla-switch', () => doMcVersionSwitch(v))
+  }
+  async function doMcVersionSwitch(v: VanillaVersion) {
     v.is_switching = true
     v.error_message = ''
     try {
@@ -252,14 +276,34 @@
   }
 
   /** Port of `HandleMcVersionDelete`. */
-  async function handleMcVersionDelete(v: VanillaVersion) {
-    try {
-      await invoke('delete_vanilla_bedrock_version', { version: v.version })
-      v.is_downloaded = false
-      if (v.is_active) for (const mv of mcVersionsList) mv.is_active = false
-    } catch (e) {
-      v.error_message = String(e)
-    }
+  function handleMcVersionDelete(v: VanillaVersion) {
+    confirmDeleteKey = ''
+    const key = 'vanilla-delete:' + v.version
+    if (isBusy(key) || !v.is_downloaded) return
+    busyKeys.add(key)
+    const release = () => busyKeys.delete(key)
+    deferDelete({
+      label: `Removed Minecraft ${v.version}`,
+      hide: () => {
+        v.is_downloaded = false
+      },
+      restore: () => {
+        v.is_downloaded = true
+        release()
+      },
+      commit: async () => {
+        try {
+          await invoke('delete_vanilla_bedrock_version', { version: v.version })
+          if (v.is_active) for (const mv of mcVersionsList) mv.is_active = false
+        } catch (e) {
+          v.is_downloaded = true
+          v.error_message = String(e)
+          throw e
+        } finally {
+          release()
+        }
+      },
+    })
   }
 
   refreshMcVersionsAsync()
@@ -270,38 +314,54 @@
     <InlineProgress progress={v.progress || (entryFor(v)?.progress ?? 0)} onCancel={() => cancelMcVersionDownload(v)} />
   {:else if v.is_switching}
     <div class="version-actions">
-      <IconBtn disabled loading title="Switching" />
+      <button type="button" class="lib-more" disabled aria-label="Switching" data-tooltip="Switching">
+        <span class="spinner"></span>
+      </button>
+    </div>
+  {:else if !v.is_downloaded}
+    <div class="version-actions">
+      <button
+        type="button"
+        class="btn-sm"
+        disabled={isBusy('vanilla-download:' + v.version)}
+        onclick={() => handleMcVersionDownload(v)}
+      >Download</button>
     </div>
   {:else}
     <div class="version-actions">
-      {#if v.is_downloaded}
-        <IconBtn
-          ghost
-          icon="fa-solid fa-trash"
-          title="Delete"
-          onClick={() => handleMcVersionDelete(v)}
-        />
-        {#if !v.is_active}
-          <IconBtn
-            class="mcv-switch-btn"
-            icon="fa-solid fa-right-left"
-            title="Switch to this version"
-            onClick={() => handleMcVersionSwitch(v)}
-          />
-        {/if}
-      {:else}
-        <IconBtn
-          icon="fa-solid fa-download"
-          title="Download"
-          onClick={() => handleMcVersionDownload(v)}
-        />
+      {#if !v.is_active}
+        <button
+          type="button"
+          class="btn-sm"
+          disabled={isBusy('vanilla-switch')}
+          onclick={() => handleMcVersionSwitch(v)}
+        >Switch</button>
       {/if}
+      <details class="more-menu">
+        <summary class="lib-more" aria-label="More actions" data-tooltip="More actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg></summary>
+        <div class="more-menu-list">
+          {#if confirmDeleteKey === rowKey(v)}
+            <button type="button" class="more-menu-item is-danger" onclick={() => handleMcVersionDelete(v)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+              Confirm delete
+            </button>
+            <button type="button" class="more-menu-item" onclick={() => (confirmDeleteKey = '')}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              Cancel
+            </button>
+          {:else}
+            <button type="button" class="more-menu-item is-danger" onclick={() => (confirmDeleteKey = rowKey(v))}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+              Delete
+            </button>
+          {/if}
+        </div>
+      </details>
     </div>
   {/if}
 {/snippet}
 
-<PanelHeader title={t('panel.mcVersions')} {onBack}>
-  {#snippet extraActions()}
+{#snippet headerActions()}
     <div style="position:relative;">
       <button
         type="button"
@@ -311,17 +371,17 @@
         data-tooltip={t('tt.aboutVersions')}
         aria-label={t('tt.aboutVersions')}
       >
-        <i class="fa-solid fa-circle-info"></i>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
       </button>
       {#if mcvInfoOpen}
         <div class="mcv-info-pop" role="presentation" onclick={(e) => e.stopPropagation()}>
           <p>
-            <i class="fa-solid fa-circle-info"></i>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
             Switch between Minecraft Bedrock versions. Sideloading a specific version
             requires <b>{t('x.developerMode')}</b>; the Microsoft Store option below does not.
           </p>
           <p class="mcv-info-pop-warn">
-            <i class="fa-solid fa-triangle-exclamation"></i>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.2L2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17h.01"/></svg>
             Microsoft's own appx/Windows-Update channel stops at <b>1.21.120</b> — after
             the <b>GDK</b> move, newer builds
             ({installedVersion.installed ? `like your ${installedVersion.display_version}` : '1.26 / v26 and up'})
@@ -344,10 +404,10 @@
       data-tooltip={t('tt.refresh')}
       aria-label={t('tt.refresh')}
     >
-      <i class="fa-solid fa-rotate"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.6M20 4v4.6h-4.6"/></svg>
     </button>
-  {/snippet}
-</PanelHeader>
+{/snippet}
+<PanelHeader title={t('panel.mcVersions')} subtitle="Bedrock Edition" {onBack} extraActions={headerActions} />
 
 
 
@@ -365,10 +425,38 @@
      pretending to work or silently substituting a different behaviour (e.g.
      shelling out to a Store deep link, which installs without any of the
      progress reporting the original shows). See PARITY.md. -->
+{#snippet versionRow(v: VanillaVersion)}
+  <div class="vv-row {v.is_active ? 'is-active' : ''} {v.error_message ? 'error-row' : ''}">
+    <img class="vv-logo" src="/images/mc-logo.png" alt="" loading="lazy" decoding="async" />
+    <div class="vv-meta" title="Minecraft {displayName(v)}">
+      <div class="vv-name-line">
+        <strong class="vv-name">Minecraft {displayName(v)}</strong>
+        <span class="vv-chan">{v.channel === 'Preview' ? t('x.preview') : t('x.release')}</span>
+        {#if isGdk(v)}
+          <span class="mcv-source-tag" data-tooltip={t('tt.communityGdkUnpackArchive')}>GDK</span>
+        {/if}
+        {#if v.is_active}
+          <span class="vv-ok">{t('label.active')}</span>
+        {:else if v.is_downloaded}
+          <span class="vv-ok">Downloaded</span>
+        {/if}
+      </div>
+      {#if v.error_message}
+        <span class="vv-sub error-text">{v.error_message}</span>
+      {:else}
+        <span class="vv-sub">{sizeLabel(v.size_bytes)}{v.is_downloaded ? ' · Ready' : ''}</span>
+      {/if}
+    </div>
+    {@render mcVersionActions(v)}
+  </div>
+{/snippet}
+
+<div class="vv-layout">
+<div class="vv-main">
 <div class="mcv-store-row">
   <div class="mcv-store-meta">
     <span class="mcv-store-title"
-      ><i class="fa-brands fa-microsoft" style="margin-right:6px;"></i>Install latest from Microsoft
+      ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>Install latest from Microsoft
       Store</span
     >
     <span class="mcv-store-sub">No Developer Mode required. Installs the current Release or Preview.</span>
@@ -389,116 +477,306 @@
   >
 </div>
 
-<div class="panel-search-wrap">
-  <i class="fa-solid fa-magnifying-glass"></i>
+<label class="panel-search-wrap vv-search">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
   <input
     class="panel-search-input"
     placeholder={t('ph.filterMcVersions')}
     bind:value={mcVersionsFilter}
     onkeydown={(e) => e.stopPropagation()}
   />
-</div>
+</label>
 
 <div class="mcv-channel-tabs">
   <button
     type="button"
     class="mcv-channel-tab {mcVersionsChannel === 'all' ? 'active' : ''}"
+    aria-pressed={mcVersionsChannel === 'all'}
     onclick={() => (mcVersionsChannel = 'all')}
     onmousedown={(e) => e.stopPropagation()}>{t('x.all')}</button
   >
   <button
     type="button"
     class="mcv-channel-tab {mcVersionsChannel === 'release' ? 'active' : ''}"
+    aria-pressed={mcVersionsChannel === 'release'}
     onclick={() => (mcVersionsChannel = 'release')}
     onmousedown={(e) => e.stopPropagation()}>{t('x.releases')}</button
   >
   <button
     type="button"
     class="mcv-channel-tab {mcVersionsChannel === 'preview' ? 'active' : ''}"
+    aria-pressed={mcVersionsChannel === 'preview'}
     onclick={() => (mcVersionsChannel = 'preview')}
     onmousedown={(e) => e.stopPropagation()}>{t('x.previews')}</button
   >
 </div>
 
-<div class="panel-body">
+<div class="panel-body vv-body">
   {#if isLoadingMcVersions}
     <ListSkeleton rows={6} />
   {:else if mcVersionsList.length === 0 && mcVersionsError}
     <div class="versions-loading versions-error">
-      <i class="fa-solid fa-triangle-exclamation"></i>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.2L2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17h.01"/></svg>
       <span>{mcVersionsError}</span>
-      <button class="vcs-btn" style="margin-top:8px;" onclick={refreshMcVersionsAsync}>
-        <i class="fa-solid fa-rotate"></i> {t('common.retry')}
+      <button type="button" class="btn-sm" style="margin-top:8px;" onclick={refreshMcVersionsAsync}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.6M20 4v4.6h-4.6"/></svg> {t('common.retry')}
       </button>
     </div>
   {:else if mcVersionsList.length === 0}
     <div class="versions-loading"><span class="version-sub">{t('x.noVersionsFound')}</span></div>
   {:else}
     {#if mcVersionsError && mcVersionsList.length > 0}
-      <div class="cache-notice"><i class="fa-solid fa-circle-info"></i><span>{mcVersionsError}</span></div>
+      <div class="cache-notice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>{mcVersionsError}</span></div>
+    {/if}
+
+    {#if latestRelease || latestPreview}
+      <section class="vv-card" aria-label="Latest versions">
+        <div class="vv-card-head"><strong>Latest</strong></div>
+        <div class="vv-latest">
+          {#each [latestRelease, latestPreview] as lv, i (i)}
+            {#if lv}
+              <div class="vv-latest-tile">
+                <img class="vv-logo" src="/images/mc-logo.png" alt="" loading="lazy" decoding="async" />
+                <div class="vv-meta">
+                  <span class="vv-kicker" style="color:{channelTint(lv)}">{lv.channel === 'Preview' ? 'Latest preview' : 'Latest release'}</span>
+                  <strong class="vv-latest-ver">{lv.version}</strong>
+                  <span class="vv-sub">{sizeLabel(lv.size_bytes)}</span>
+                </div>
+                {@render mcVersionActions(lv)}
+              </div>
+            {/if}
+          {/each}
+        </div>
+      </section>
     {/if}
 
     {#if filteredMcVersions.length === 0}
       <div class="versions-loading"><span class="version-sub">{t('empty.noResultsFound')}</span></div>
     {/if}
 
-    {#if activeList.length > 0}
-      <span class="panel-section-label">{t('label.active')}</span>
-      <div class="client-card-cols">
-      {#each activeList as v (`${v.version}|${v.channel}`)}
-        <div class="client-card client-active">
-          <div class="client-card-header">
-            <div class="client-card-icon oderso-icon"><img src="images/mc-logo.svg" alt=""></div>
-            <div class="client-card-meta">
-              <span class="client-card-name">Minecraft {displayName(v)}</span>
-              <span class="client-card-sub">
-                <span class="tag-active">{t('label.active')}</span>
-                {#if isGdk(v)}
-                  <span class="mcv-source-tag" data-tooltip={t('tt.communityGdkUnpackArchive')}>GDK</span>
-                {/if}
-              </span>
-            </div>
-            {@render mcVersionActions(v)}
-          </div>
-          {#if v.error_message}
-            <p class="client-card-desc error-text">{v.error_message}</p>
-          {:else if v.is_downloaded}
-            <p class="client-card-desc">Ready · {sizeLabel(v.size_bytes)}</p>
-          {/if}
-        </div>
-      {/each}
+    {#if installedList.length > 0}
+      <h2 class="vv-h2">Installed ({installedList.length})</h2>
+      <div class="vv-list">
+        {#each installedList as v (rowKey(v))}
+          {@render versionRow(v)}
+        {/each}
       </div>
-      <span class="panel-section-label">{t('x.allVersions')}</span>
     {/if}
 
-    <div class="client-card-cols">
-    {#each restList as v (`${v.version}|${v.channel}`)}
-      <div class="client-card {v.error_message ? 'error-row' : ''}">
-        <div class="client-card-header">
-          <div class="client-card-icon oderso-icon"><img src="images/mc-logo.svg" alt=""></div>
-          <div class="client-card-meta">
-            <span class="client-card-name">Minecraft {displayName(v)}</span>
-            {#if isGdk(v)}
-              <span class="client-card-sub">
-                <span
-                  class="mcv-source-tag"
-                  data-tooltip={t('tt.communityGdkUnpackArchiveVerifiedAgainst')}
-                  >GDK</span
-                >
-              </span>
-            {/if}
-          </div>
-          {@render mcVersionActions(v)}
-        </div>
-        {#if v.error_message}
-          <p class="client-card-desc error-text">{v.error_message}</p>
-        {:else if v.is_downloaded && !v.is_downloading}
-          <p class="client-card-desc">Ready · {sizeLabel(v.size_bytes)}</p>
-        {:else if !v.is_downloaded && !v.is_downloading}
-          <p class="client-card-desc">{sizeLabel(v.size_bytes)}</p>
-        {/if}
+    {#if restList.length > 0}
+      {#if installedList.length > 0}
+        <h2 class="vv-h2">{t('x.allVersions')}</h2>
+      {/if}
+      <div class="vv-list">
+        {#each restList.slice(0, restLimit) as v (rowKey(v))}
+          {@render versionRow(v)}
+        {/each}
       </div>
-    {/each}
-    </div>
+    {/if}
+    {#if restList.length > restLimit}
+      <div class="mcv-more">
+        <button type="button" class="btn-sm" onclick={() => (restLimit += 100)}>
+          Show more ({restList.length - restLimit} left)
+        </button>
+      </div>
+    {/if}
   {/if}
 </div>
+
+</div>
+
+<aside class="vv-aside" aria-label="Download source">
+  <div class="vv-card">
+    <div class="vv-aside-head"><strong>Download source</strong><span>Where versions come from</span></div>
+    <div class="vv-sources" role="radiogroup" aria-label="Download source">
+      <div class="vv-source on" role="radio" aria-checked="true">
+        <span class="vv-dot"></span>
+        <span class="vv-source-main"><strong>Windows Update</strong><span>Microsoft's own appx channel</span></span>
+        <span class="vv-source-state">{mcVersionsList.some((v) => !isGdk(v)) ? 'Active' : isLoadingMcVersions ? '...' : 'None'}</span>
+      </div>
+      <div class="vv-source on" role="radio" aria-checked="true">
+        <span class="vv-dot"></span>
+        <span class="vv-source-main"><strong>Community GDK archive</strong><span>GDK builds, checked by SHA-256</span></span>
+        <span class="vv-source-state">{mcVersionsList.some((v) => isGdk(v)) ? 'Active' : isLoadingMcVersions ? '...' : 'None'}</span>
+      </div>
+    </div>
+    <span class="vv-sub">Every package is checked against its SHA-256 before install.</span>
+  </div>
+</aside>
+</div>
+
+<style>
+  .vv-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+  .vv-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .vv-aside { margin: 12px 24px 16px 0; min-width: 0; align-self: start; }
+  .vv-aside-head { display: flex; flex-direction: column; gap: 4px; }
+  .vv-aside-head strong { font-size: 14px; font-weight: 600; }
+  .vv-aside-head span { font-size: 12px; color: var(--text-dim); }
+  .vv-sources { display: flex; flex-direction: column; gap: 8px; }
+  .vv-source { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-inset); }
+  .vv-source.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel)); }
+  .vv-dot { width: 8px; height: 8px; flex: none; border-radius: 999px; background: var(--green); }
+  .vv-source-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .vv-source-main strong { font-size: 13px; font-weight: 600; }
+  .vv-source-main span { font-size: 11px; color: var(--text-dim); }
+  .vv-source-state { font-size: 12px; font-weight: 500; color: var(--green); }
+  .mcv-store-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 24px 0;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    box-shadow: none;
+  }
+  .vv-search { order: 1; }
+  .mcv-channel-tabs { order: 2; }
+  .mcv-store-row { order: 3; }
+  .vv-body { order: 4; }
+  .mcv-store-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .mcv-store-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .mcv-store-sub { font-size: 12px; color: var(--text-dim); }
+  .mcv-store-row .vcs-btn {
+    flex: none;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bg-inset);
+    border: 1px solid var(--line-strong);
+  }
+  .vv-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    margin: 12px 24px 0;
+    padding: 0 16px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text-dim);
+  }
+  .vv-search:focus-within { border-color: var(--accent); }
+  .vv-search svg { flex: none; }
+  .vv-search .panel-search-input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+    font-size: 14px;
+  }
+  .mcv-channel-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 24px 0; }
+  .mcv-channel-tab {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--text-muted);
+    font: 500 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+    cursor: pointer;
+  }
+  .mcv-channel-tab.active {
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .vv-body { padding: 12px 24px 16px; gap: 12px; }
+  .vv-card {
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .vv-card-head strong { font-size: 14px; font-weight: 600; }
+  .vv-latest { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+  .vv-latest-tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--bg-inset);
+    min-width: 0;
+  }
+  .vv-kicker { font-size: 12px; }
+  .vv-latest-ver { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .vv-h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-muted); }
+  .vv-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .vv-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 8px 16px;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    box-shadow: none;
+  }
+  .vv-row.is-active { border-color: var(--accent); }
+  .vv-logo { width: 18px; height: 18px; flex: none; }
+  .vv-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+  .vv-name-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .vv-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vv-chan { font-size: 12px; color: var(--text-dim); }
+  .vv-ok { font-size: 12px; color: var(--green); }
+  .vv-sub { font-size: 12px; color: var(--text-dim); }
+  .error-text { color: var(--red); }
+  .mcv-more { display: flex; justify-content: center; padding: 12px 0; }
+  .version-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+  .btn-sm {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .btn-sm:hover { background: color-mix(in srgb, var(--accent) 22%, var(--bg-panel)); }
+  .more-menu { position: relative; }
+  .more-menu > summary { list-style: none; cursor: pointer; }
+  .more-menu > summary::-webkit-details-marker { display: none; }
+  .more-menu-list {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 10;
+    min-width: 168px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+  }
+  .more-menu-item {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+    text-align: left;
+    cursor: pointer;
+  }
+  .more-menu-item:hover { background: var(--bg-item-hover); }
+  .more-menu-item.is-danger { color: var(--red); }
+</style>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Instance</title>
+<script src="./asset-fbb616f4.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-3630c823.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-355b73e5.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -14px; width: 3px; height: 20px; border-radius: 3px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <button aria-label="Back to instances" style="width: 36px; height: 36px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button>
+      <span style="color: #9aa1b8">Instances</span>
+      <span style="color: #7d84a3">/</span>
+      <strong style="font-size: 15px; font-weight: 600">Instance</strong>
+      <div style="flex: 1"></div>
+      <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">Last changed 2 hours ago</span>
+    </header>
+
+    <section aria-label="Instance summary" style="position: relative; margin: 16px 24px 0; height: 152px; flex: none; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden; display: flex; align-items: center; gap: 20px; padding: 0 24px">
+      <img src="./asset-0a1899ea.png" alt="" aria-hidden="true" style="position: absolute; right: 0; top: 0; width: 56%; height: 100%; object-fit: cover; opacity: .3">
+      <div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(90deg, #121526 34%, rgba(18,21,38,.55) 70%, rgba(18,21,38,.15))"></div>
+      <div style="position: relative; width: 84px; height: 84px; flex: none; border-radius: 20px; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center; font: 600 28px 'Plus Jakarta Sans'">SF</div>
+      <div style="position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+        <span style="display: flex; align-items: center; gap: 8px; min-width: 0"><img src="./asset-0a1899ea.png" alt="" aria-hidden="true" style="width: 18px; height: 18px; flex: none"><span style="font-size: 24px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Survival Fabric 1.21</span></span>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: #9aa1b8; font-variant-numeric: tabular-nums">
+          <span style="color: #c3c8da">Fabric 0.16.9</span><span>·</span>
+          <span>Minecraft 1.21.4</span><span>·</span>
+          <span>38h 12m played</span><span>·</span>
+          <span>Survival</span>
+        </div>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 8px; flex: none">
+        <button aria-label="Open instance folder" title="Open instance folder" style="width: 40px; height: 40px; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3z M3 10h18l-2 8H5z"></path></svg></button>
+        <button aria-label="Open the game console" title="Open the game console" style="width: 40px; height: 40px; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"></path></svg></button>
+        <button style="height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 15px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="#0a0b14" aria-hidden="true"><path d="M7 4l12 8-12 8z"></path></svg>Play</button>
+      </div>
+    </section>
+
+    <nav aria-label="Instance sections" style="margin: 12px 24px 0; flex: none; display: flex; gap: 4px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <button role="tab" aria-selected="true" style="height: 44px; padding: 0 16px; border: 0; background: transparent; color: #eaecf6; font: 600 14px 'Plus Jakarta Sans'; border-bottom: 2px solid #7289da; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"></path></svg>Content</button>
+      <button role="tab" aria-selected="false" style="height: 44px; padding: 0 16px; border: 0; background: transparent; color: #9aa1b8; font: 500 14px 'Plus Jakarta Sans'; border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"></path></svg>Worlds</button>
+      <button role="tab" aria-selected="false" style="height: 44px; padding: 0 16px; border: 0; background: transparent; color: #9aa1b8; font: 500 14px 'Plus Jakarta Sans'; border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-8 8"></path></svg>Screenshots</button>
+      <button role="tab" aria-selected="false" style="height: 44px; padding: 0 16px; border: 0; background: transparent; color: #9aa1b8; font: 500 14px 'Plus Jakarta Sans'; border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>Settings</button>
+      <button role="tab" aria-selected="false" style="height: 44px; padding: 0 16px; border: 0; background: transparent; color: #9aa1b8; font: 500 14px 'Plus Jakarta Sans'; border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"></path></svg>Logs</button>
+    </nav>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 20px; padding: 16px 24px">
+      <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <label style="flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Search installed mods" placeholder="Search installed mods" style="flex: 1; min-width: 0; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+          <div role="group" aria-label="Filter mods" style="display: flex; padding: 2px; gap: 2px; border-radius: 10px; background: #0c0d18; border: 1px solid rgba(255,255,255,.07)">
+            <sc-for list="{{filters}}" as="f" hint-placeholder-count="3"><button sc-camel-on-click="{{f.pick}}" aria-pressed="{{f.pressed}}" style="height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: {{f.bg}}; color: {{f.fg}}; font: {{f.w}} 13px 'Plus Jakarta Sans'; cursor: pointer">{{f.label}}</button></sc-for>
+          </div>
+          <button aria-label="Open mods folder" title="Open mods folder" style="width: 40px; height: 40px; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3z M3 10h18l-2 8H5z"></path></svg></button>
+          <button style="height: 40px; padding: 0 12px; border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; font: 500 13px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add file</button>
+          <button style="height: 40px; padding: 0 14px; border-radius: 10px; background: #1a1d33; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4M11 8v6M8 11h6"></path></svg>Browse mods</button>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 8px; padding: 0 4px; min-height: 24px">
+          <span style="font-size: 13px; color: #c3c8da; font-variant-numeric: tabular-nums">{{headLabel}}</span>
+          <div style="flex: 1"></div>
+          <sc-if value="{{hasPicked}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{pickedLabel}}</span></sc-if>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <sc-for list="{{mods}}" as="m" hint-placeholder-count="5">
+            <div style="height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; background: {{m.rowBg}}; border: 1px solid {{m.rowBd}}">
+              <button role="checkbox" aria-checked="{{m.pickedStr}}" aria-label="{{m.selectLabel}}" sc-camel-on-click="{{m.pick}}" style="width: 18px; height: 18px; flex: none; border-radius: 5px; border: 1.5px solid {{m.boxBd}}; background: {{m.box}}; color: #0a0b14; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><sc-if value="{{m.pickedFlag}}" hint-placeholder-val="{{false}}"><svg width="12" height="12" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></sc-if></button>
+              <span style="width: 32px; height: 32px; flex: none; border-radius: 10px; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"></path></svg></span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 14px; font-weight: 500; color: {{m.nameFg}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.name}}</span>
+                <span style="font-size: 12px; color: #9aa1b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.file}}</span>
+              </span>
+              <span style="font-size: 12px; color: #9aa1b8">{{m.loader}}</span>
+              <button role="switch" aria-checked="{{m.onStr}}" aria-label="{{m.toggleLabel}}" sc-camel-on-click="{{m.flip}}" style="width: 40px; height: 22px; flex: none; border-radius: 999px; border: 0; background: {{m.track}}; padding: 3px; display: flex; justify-content: {{m.side}}; cursor: pointer"><span style="width: 16px; height: 16px; border-radius: 999px; background: #fff"></span></button>
+              <button aria-label="More actions" title="More actions" style="width: 32px; height: 32px; flex: none; border-radius: 8px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"></circle><circle cx="12" cy="12" r="1.75"></circle><circle cx="19" cy="12" r="1.75"></circle></svg></button>
+            </div>
+          </sc-for>
+        </div>
+
+        <sc-if value="{{hasPicked}}" hint-placeholder-val="{{false}}">
+          <div role="toolbar" aria-label="Selected mods" style="margin-top: auto; height: 48px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; border-radius: 12px; background: #1a1d33; border: 1px solid rgba(114,137,218,.35)">
+            <span style="font-size: 13px; font-weight: 600; margin-right: auto; font-variant-numeric: tabular-nums">{{pickedLabel}}</span>
+            <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: rgba(255,255,255,.06); color: #eaecf6; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Enable</button>
+            <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: rgba(255,255,255,.06); color: #eaecf6; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Disable</button>
+            <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: transparent; color: #f04747; font: 500 12px 'Plus Jakarta Sans'; cursor: pointer">Remove</button>
+            <button aria-label="Clear selection" title="Clear selection (Esc)" style="width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: #9aa1b8; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+          </div>
+        </sc-if>
+      </section>
+
+      <aside aria-label="Instance details" style="display: flex; flex-direction: column; gap: 12px; min-height: 0">
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column">
+          <span style="font-size: 13px; font-weight: 600; color: #c3c8da; margin-bottom: 8px">About this instance</span>
+          <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; border-bottom: 1px solid rgba(255,255,255,.05); font-variant-numeric: tabular-nums"><span style="color: #9aa1b8; font-size: 12px">Minecraft</span><span style="font-size: 13px">1.21.4</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; border-bottom: 1px solid rgba(255,255,255,.05); font-variant-numeric: tabular-nums"><span style="color: #9aa1b8; font-size: 12px">Mod loader</span><span style="font-size: 13px">Fabric 0.16.9</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; border-bottom: 1px solid rgba(255,255,255,.05); font-variant-numeric: tabular-nums"><span style="color: #9aa1b8; font-size: 12px">Memory</span><span style="font-size: 13px">6 GB, custom</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; border-bottom: 1px solid rgba(255,255,255,.05); font-variant-numeric: tabular-nums"><span style="color: #9aa1b8; font-size: 12px">Java</span><span style="font-size: 13px">Automatic</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; border-bottom: 1px solid rgba(255,255,255,.05); font-variant-numeric: tabular-nums"><span style="color: #9aa1b8; font-size: 12px">Played</span><span style="font-size: 13px">38h 12m</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; font-variant-numeric: tabular-nums"><span style="color: #9aa1b8; font-size: 12px">Last played</span><span style="font-size: 13px">2 hours ago</span></div>
+        </div>
+
+        <div style="border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 13px; font-weight: 600; color: #c3c8da; margin-bottom: 8px">Manage</span>
+          <button style="height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>Duplicate</button>
+          <button style="height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"></path></svg>Export as .zip</button>
+          <button style="height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #eaecf6; font: 500 13px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"></path></svg>Sync packs</button>
+          <button style="height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #f04747; font: 500 13px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>Delete instance</button>
+        </div>
+
+        <span style="font-size: 11px; color: #7d84a3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px" title="C:\Users\User\AppData\Roaming\Glacier\instances\survival-fabric-1.21">C:\Users\User\AppData\Roaming\Glacier\instances\survival-fabric-1.21</span>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      filter: 'all',
+      on: { sodium: true, iris: true, lithium: true, modmenu: false, xaero: true },
+      picked: { iris: true, modmenu: true }
+    };
+  }
+  renderVals() {
+    const s = this.state, A = '#7289da';
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const base = [
+      { id: 'sodium', name: 'Sodium', file: 'sodium-fabric-0.6.13+mc1.21.4.jar', loader: 'Fabric' },
+      { id: 'iris', name: 'Iris Shaders', file: 'iris-fabric-1.8.8+mc1.21.4.jar', loader: 'Fabric' },
+      { id: 'lithium', name: 'Lithium', file: 'lithium-fabric-0.14.3+mc1.21.4.jar', loader: 'Fabric' },
+      { id: 'modmenu', name: 'Mod Menu', file: 'modmenu-13.0.3.jar', loader: 'Fabric' },
+      { id: 'xaero', name: "Xaero's Minimap", file: 'Xaeros_Minimap_25.1_Fabric_1.21.4.jar', loader: 'Fabric' }
+    ];
+    const all = base.map(m => {
+      const on = !!s.on[m.id], pk = !!s.picked[m.id];
+      return {
+        ...m,
+        onStr: String(on), pickedStr: String(pk), pickedFlag: pk,
+        track: on ? A : '#2a2e48', side: on ? 'flex-end' : 'flex-start',
+        nameFg: on ? '#eaecf6' : '#7d84a3',
+        rowBg: pk ? 'rgba(114,137,218,.08)' : 'transparent',
+        rowBd: pk ? 'rgba(114,137,218,.35)' : 'rgba(255,255,255,.06)',
+        box: pk ? A : 'transparent', boxBd: pk ? A : 'rgba(255,255,255,.22)',
+        selectLabel: 'Select ' + m.name, toggleLabel: 'Enable ' + m.name,
+        flip: () => this.setState({ on: { ...s.on, [m.id]: !on } }),
+        pick: () => this.setState({ picked: { ...s.picked, [m.id]: !pk } })
+      };
+    });
+    const visible = all.filter(m => s.filter === 'all' || (s.filter === 'on' ? m.onStr === 'true' : m.onStr === 'false'));
+    const enabled = all.filter(m => m.onStr === 'true').length;
+    const pickedN = all.filter(m => m.pickedFlag).length;
+    const filters = [['all', 'All'], ['on', 'On'], ['off', 'Off']].map(([id, label]) => ({
+      label, pressed: String(s.filter === id), bg: s.filter === id ? '#1a1d33' : 'transparent', fg: s.filter === id ? '#eaecf6' : '#9aa1b8', w: s.filter === id ? 600 : 500,
+      pick: () => this.setState({ filter: id })
+    }));
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html', true),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      filters,
+      mods: visible,
+      headLabel: 'Mods · ' + enabled + ' of ' + all.length + ' enabled',
+      hasPicked: pickedN > 0,
+      pickedLabel: pickedN + ' selected'
+    };
+  }
+}
+</script>
+
+
+</body></html>

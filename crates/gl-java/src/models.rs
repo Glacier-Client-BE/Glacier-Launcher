@@ -109,6 +109,11 @@ pub struct JavaInstance {
     pub preferred_account_id: Option<String>,
     #[serde(default)]
     pub playtime_seconds: i64,
+    /// ISO-8601 UTC timestamp of the last time this instance's game process
+    /// exited, written together with `playtime_seconds` by
+    /// `InstanceService::record_session`. `None` until first played.
+    #[serde(default)]
+    pub last_played_at: Option<String>,
     /// Sync-pack ids applied to this instance (Phase 7 / gl-sync).
     #[serde(default)]
     pub sync_pack_ids: Vec<String>,
@@ -117,6 +122,10 @@ pub struct JavaInstance {
     /// user-set preference — no other behavior depends on it.
     #[serde(default)]
     pub pinned: bool,
+    /// Absolute path of the custom icon (`<instance dir>/icon.png`), if the
+    /// user picked one. `None` means "show initials".
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// Which mod loader (if any) an instance is configured for.

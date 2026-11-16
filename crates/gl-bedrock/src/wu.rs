@@ -132,6 +132,33 @@ fn security_header() -> String {
     )
 }
 
+/// The client every Windows Update call must use. The app's shared client is
+/// rustls with the bundled Mozilla roots, and the chain `fe3.delivery.mp
+/// .microsoft.com` is served with is not in that bundle, so the handshake fails
+/// with `UnknownIssuer`. Native TLS trusts the operating system store, which is
+/// what the Windows Update client itself uses.
+pub fn client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder().use_native_tls().build()
+}
+
+/// Budget for one SOAP call, including the response body.
+const WU_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+/// Sends tried before a SOAP call gives up on connection-level errors.
+const WU_ATTEMPTS: u32 = 3;
+
+/// reqwest's `Display` for a send failure only says "error sending request for
+/// url (...)"; the cause (timeout, reset, TLS) is in the source chain.
+fn describe_send_error(e: &reqwest::Error) -> String {
+    let mut msg = e.to_string();
+    let mut source = std::error::Error::source(e);
+    while let Some(cause) = source {
+        msg.push_str(": ");
+        msg.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    msg
+}
+
 async fn post_soap(
     client: &reqwest::Client,
     action: &str,
@@ -160,13 +187,34 @@ async fn post_soap(
         header = security_header()
     );
 
-    let resp = client
-        .post(endpoint)
-        .header("Content-Type", "application/soap+xml; charset=utf-8")
-        .body(envelope)
-        .send()
-        .await
-        .map_err(|e| BedrockError::Wu(format!("request failed: {e}")))?;
+    // The shared app client caps every request at 30 s, and the `secured`
+    // calls for older builds can take longer, so each SOAP call gets its own
+    // budget. Connection-level failures (a reset or stalled socket, which WU
+    // does throw now and then) are retried before giving up.
+    let mut attempt = 0;
+    let resp = loop {
+        attempt += 1;
+        let sent = client
+            .post(endpoint)
+            .timeout(WU_REQUEST_TIMEOUT)
+            .header("Content-Type", "application/soap+xml; charset=utf-8")
+            .body(envelope.clone())
+            .send()
+            .await;
+        match sent {
+            Ok(resp) => break resp,
+            Err(e) if attempt < WU_ATTEMPTS => {
+                tracing::warn!(attempt, error = %describe_send_error(&e), "WU request failed, retrying");
+                tokio::time::sleep(std::time::Duration::from_secs(2 * attempt as u64)).await;
+            }
+            Err(e) => {
+                return Err(BedrockError::Wu(format!(
+                    "request failed after {attempt} attempts: {}",
+                    describe_send_error(&e)
+                )))
+            }
+        }
+    };
 
     if !resp.status().is_success() {
         return Err(BedrockError::Wu(format!(
@@ -331,12 +379,21 @@ async fn fetch_updates(client: &reqwest::Client, cookie: &str) -> Result<Vec<Upd
         // `AppxPackageInstallData`, not merely present anywhere in the
         // fragment (a plain `.descendants()` search over-matches when a
         // fragment nests an unrelated `AppxMetadata` element elsewhere).
-        let Some(package_moniker) = frag_doc
+        // WU has moved the moniker between shapes over time: older fragments
+        // keep it under `AppxPackageInstallData`, current ones under
+        // `ApplicabilityRules/Metadata/AppxPackageMetadata`. Accept either.
+        let package_moniker = frag_doc
             .descendants()
             .find(|n| n.has_tag_name("AppxPackageInstallData"))
             .and_then(|n| n.children().find(|c| c.has_tag_name("AppxMetadata")))
             .and_then(|n| n.attribute("PackageMoniker"))
-        else {
+            .or_else(|| {
+                frag_doc
+                    .descendants()
+                    .find(|n| n.has_tag_name("AppxMetadata"))
+                    .and_then(|n| n.attribute("PackageMoniker"))
+            });
+        let Some(package_moniker) = package_moniker else {
             continue;
         };
         if !package_moniker.to_ascii_lowercase().contains("x64") {

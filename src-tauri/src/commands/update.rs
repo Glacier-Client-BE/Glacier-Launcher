@@ -1,4 +1,5 @@
 use gl_update::{LauncherRelease, LauncherUpdateInfo};
+use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::state::AppState;
@@ -25,10 +26,89 @@ pub async fn list_launcher_releases(
     max: Option<usize>,
 ) -> Result<Vec<LauncherRelease>, String> {
     let checker = gl_update::UpdateChecker::with_client(REPO_ORG, REPO_NAME, state.http.clone());
-    checker
+    let mut releases = checker
         .recent_releases(max.unwrap_or(12))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Our GitHub releases are auto-generated and their body is only the
+    // "Full Changelog: …compare/vA...vB" link. Fill those from the commit
+    // subjects between the two tags so What's new / News show real notes.
+    // Best effort: on any failure the original body is kept.
+    // Only the newest few: unauthenticated GitHub API calls are capped at 60/hour.
+    for i in 0..releases.len().min(3) {
+        if !is_link_only(&releases[i].changelog) {
+            continue;
+        }
+        let base = compare_base(&releases[i].changelog)
+            .or_else(|| releases.get(i + 1).map(|r| r.tag.clone()));
+        let Some(base) = base else { continue };
+        let head = releases[i].tag.clone();
+        if let Some(notes) = commit_notes(&state.http, &base, &head).await {
+            releases[i].changelog = format!("{notes}\n\n{}", releases[i].changelog.trim());
+        }
+    }
+    Ok(releases)
+}
+
+/// True when a release body has no notes of its own, only the compare link.
+fn is_link_only(body: &str) -> bool {
+    body.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .all(|l| l.to_ascii_lowercase().contains("full changelog"))
+}
+
+/// Pulls `vA` out of "…/compare/vA...vB".
+fn compare_base(body: &str) -> Option<String> {
+    let after = body.split("/compare/").nth(1)?;
+    let base = after.split("...").next()?.trim();
+    (!base.is_empty()).then(|| base.to_string())
+}
+
+/// Commit subjects between two tags as a markdown bullet list, newest first,
+/// skipping merges and CI/revert housekeeping.
+async fn commit_notes(http: &reqwest::Client, base: &str, head: &str) -> Option<String> {
+    let url = format!("https://api.github.com/repos/{REPO_ORG}/{REPO_NAME}/compare/{base}...{head}");
+    let resp = http
+        .get(&url)
+        .header("User-Agent", "GlacierLauncher")
+        .header("Accept", "application/vnd.github+json")
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let json: serde_json::Value = resp.json().await.ok()?;
+    let mut lines: Vec<String> = json
+        .get("commits")?
+        .as_array()?
+        .iter()
+        .filter_map(|c| c.pointer("/commit/message")?.as_str())
+        .filter_map(|m| m.lines().next())
+        .map(str::trim)
+        .filter(|s| {
+            let l = s.to_ascii_lowercase();
+            !s.is_empty() && !l.starts_with("merge ") && !l.starts_with("ci") && !l.starts_with("revert")
+        })
+        .map(|s| {
+            // "update: foo" / "hotfix: foo" -> "Foo"
+            let s = s.split_once(": ").map(|(_, rest)| rest).unwrap_or(s).trim();
+            let mut c = s.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                None => String::new(),
+            }
+        })
+        .filter(|s| !s.is_empty())
+        .collect();
+    lines.reverse();
+    lines.dedup();
+    if lines.is_empty() {
+        return None;
+    }
+    Some(lines.iter().map(|l| format!("- {l}")).collect::<Vec<_>>().join("\n"))
 }
 
 // Latite is the only injected Bedrock client with a real versioned-release
@@ -353,4 +433,282 @@ pub fn resume_pending_launcher_update(app: AppHandle) -> Result<bool, String> {
             Ok(false)
         }
     }
+}
+
+// ── Changelog preview ───────────────────────────────────────────────────────
+// The release notes on GitHub are only a link to a compare page, so the
+// changelog is built from the commits themselves: GitHub's compare API lists
+// every commit between two release tags.
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeCommit {
+    pub sha: String,
+    /// The commit message's first line.
+    pub title: String,
+    pub author: String,
+    /// ISO time of the commit.
+    pub date: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LauncherChangelog {
+    pub from: String,
+    pub to: String,
+    /// When `to` was published (ISO), empty when unknown.
+    pub published_at: String,
+    /// How many commits the range has, even when only the newest are listed.
+    pub total: usize,
+    pub commits: Vec<ChangeCommit>,
+    /// GitHub's compare page, for the full diff.
+    pub url: String,
+}
+
+/// Commits listed per version: enough for a full changelog.
+const CHANGELOG_LIST_LIMIT: usize = 100;
+/// Versions shown in the full history.
+const HISTORY_LIMIT: usize = 12;
+const CHANGELOG_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+static CHANGELOG_CACHE: std::sync::Mutex<Vec<(String, std::time::Instant, LauncherChangelog)>> =
+    std::sync::Mutex::new(Vec::new());
+const HISTORY_TTL: std::time::Duration = std::time::Duration::from_secs(1800);
+static HISTORY_CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<LauncherChangelog>)>> =
+    std::sync::Mutex::new(None);
+/// The last history that was fetched, kept for when GitHub refuses requests.
+static HISTORY_STALE: std::sync::Mutex<Option<Vec<LauncherChangelog>>> = std::sync::Mutex::new(None);
+
+/// `2.0.1` becomes `v2.0.1`: the launcher's release tags carry the `v`.
+fn tag_with_v(tag: &str) -> String {
+    let t = tag.trim();
+    if t.starts_with('v') || t.starts_with('V') {
+        t.to_string()
+    } else {
+        format!("v{t}")
+    }
+}
+
+/// The commits between `base` and `head` (both release tags), newest first.
+/// Cached for ten minutes per range.
+async fn fetch_range(
+    http: reqwest::Client,
+    base: String,
+    head: String,
+    published_at: String,
+) -> Result<LauncherChangelog, String> {
+    let key = format!("{base}...{head}");
+    if let Ok(cache) = CHANGELOG_CACHE.lock() {
+        if let Some((_, at, log)) = cache.iter().find(|(k, _, _)| *k == key) {
+            if at.elapsed() < CHANGELOG_TTL {
+                return Ok(log.clone());
+            }
+        }
+    }
+
+    let url = format!("https://api.github.com/repos/{REPO_ORG}/{REPO_NAME}/compare/{key}");
+    let text = http
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Could not read the changelog from GitHub: {e}"))?
+        .text()
+        .await
+        .map_err(|e| format!("Could not read the changelog from GitHub: {e}"))?;
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+
+    let total = value["total_commits"].as_u64().unwrap_or(0) as usize;
+    let mut commits: Vec<ChangeCommit> = value["commits"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .rev()
+                .map(|c| {
+                    let message = c["commit"]["message"].as_str().unwrap_or_default();
+                    ChangeCommit {
+                        sha: c["sha"].as_str().unwrap_or_default().chars().take(7).collect(),
+                        title: message.lines().next().unwrap_or_default().trim().to_string(),
+                        author: c["author"]["login"]
+                            .as_str()
+                            .or_else(|| c["commit"]["author"]["name"].as_str())
+                            .unwrap_or("someone")
+                            .to_string(),
+                        date: c["commit"]["author"]["date"].as_str().unwrap_or_default().to_string(),
+                        url: c["html_url"].as_str().unwrap_or_default().to_string(),
+                    }
+                })
+                .filter(|c| !c.title.is_empty())
+                .take(CHANGELOG_LIST_LIMIT)
+                .collect()
+        })
+        .unwrap_or_default();
+    commits.truncate(CHANGELOG_LIST_LIMIT);
+
+    let log = LauncherChangelog {
+        from: base.clone(),
+        to: head.clone(),
+        published_at,
+        total,
+        commits,
+        url: format!("https://github.com/{REPO_ORG}/{REPO_NAME}/compare/{key}"),
+    };
+    if let Ok(mut cache) = CHANGELOG_CACHE.lock() {
+        cache.retain(|(k, _, _)| *k != key);
+        cache.push((key, std::time::Instant::now(), log.clone()));
+    }
+    Ok(log)
+}
+
+/// Launcher releases, newest first, as (tag with `v`, published time).
+async fn release_tags(state: &AppState, max: usize) -> Result<Vec<(String, String)>, String> {
+    let checker = gl_update::UpdateChecker::with_client(REPO_ORG, REPO_NAME, state.http.clone());
+    let releases = checker.recent_releases(max).await.map_err(|e| e.to_string())?;
+    Ok(releases
+        .into_iter()
+        .map(|r| (tag_with_v(&r.tag), r.published_at))
+        .collect())
+}
+
+/// The newest 100 commits on the default branch, one request for all versions.
+async fn recent_commits(http: &reqwest::Client) -> Result<Vec<ChangeCommit>, String> {
+    let url = format!("https://api.github.com/repos/{REPO_ORG}/{REPO_NAME}/commits?per_page=100");
+    let text = github_get(http, &url).await?;
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(value
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .map(|c| {
+                    let message = c["commit"]["message"].as_str().unwrap_or_default();
+                    ChangeCommit {
+                        sha: c["sha"].as_str().unwrap_or_default().chars().take(7).collect(),
+                        title: message.lines().next().unwrap_or_default().trim().to_string(),
+                        author: c["author"]["login"]
+                            .as_str()
+                            .or_else(|| c["commit"]["author"]["name"].as_str())
+                            .unwrap_or("someone")
+                            .to_string(),
+                        date: c["commit"]["author"]["date"].as_str().unwrap_or_default().to_string(),
+                        url: c["html_url"].as_str().unwrap_or_default().to_string(),
+                    }
+                })
+                .filter(|c| !c.title.is_empty())
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// One GitHub API GET. Errors carry GitHub's reason (rate limit, network).
+async fn github_get(http: &reqwest::Client, url: &str) -> Result<String, String> {
+    http.get(url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Could not read the changelog from GitHub: {e}"))?
+        .text()
+        .await
+        .map_err(|e| format!("Could not read the changelog from GitHub: {e}"))
+}
+
+/// The version history, newest first, built from two requests: the releases
+/// and the newest commits. A commit belongs to the release whose window
+/// (previous release time, this release time] it falls in. Cached for 30
+/// minutes; when GitHub refuses a request, the last good history is shown.
+async fn build_history(state: &AppState) -> Result<Vec<LauncherChangelog>, String> {
+    if let Ok(cache) = HISTORY_CACHE.lock() {
+        if let Some((at, list)) = cache.as_ref() {
+            if at.elapsed() < HISTORY_TTL {
+                return Ok(list.clone());
+            }
+        }
+    }
+    let fresh = async {
+        let tags = release_tags(state, HISTORY_LIMIT + 1).await?;
+        let commits = recent_commits(&state.http).await?;
+        let mut out = Vec::new();
+        for i in 0..HISTORY_LIMIT.min(tags.len().saturating_sub(1)) {
+            let (head, head_at) = &tags[i];
+            let (base, base_at) = &tags[i + 1];
+            let window: Vec<ChangeCommit> = commits
+                .iter()
+                .filter(|c| c.date.as_str() > base_at.as_str() && c.date.as_str() <= head_at.as_str())
+                .cloned()
+                .collect();
+            out.push(LauncherChangelog {
+                from: base.clone(),
+                to: head.clone(),
+                published_at: head_at.clone(),
+                total: window.len(),
+                commits: window.into_iter().take(CHANGELOG_LIST_LIMIT).collect(),
+                url: format!("https://github.com/{REPO_ORG}/{REPO_NAME}/compare/{base}...{head}"),
+            });
+        }
+        Ok::<_, String>(out)
+    }
+    .await;
+
+    match fresh {
+        Ok(list) => {
+            if let Ok(mut cache) = HISTORY_CACHE.lock() {
+                *cache = Some((std::time::Instant::now(), list.clone()));
+            }
+            if let Ok(mut stale) = HISTORY_STALE.lock() {
+                *stale = Some(list.clone());
+            }
+            Ok(list)
+        }
+        Err(e) => {
+            // Keep showing the last good history over an error.
+            if let Ok(stale) = HISTORY_STALE.lock() {
+                if let Some(list) = stale.as_ref() {
+                    return Ok(list.clone());
+                }
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Commits between two launcher releases, newest first. With no `to`, the
+/// newest version. A range that isn't in the history (for example the
+/// version of an update not published yet) is compared on GitHub directly.
+#[tauri::command]
+pub async fn launcher_changelog(
+    state: State<'_, AppState>,
+    from: Option<String>,
+    to: Option<String>,
+) -> Result<LauncherChangelog, String> {
+    let history = build_history(&state).await?;
+    let Some(want) = to.as_deref().map(tag_with_v) else {
+        return history
+            .into_iter()
+            .next()
+            .ok_or_else(|| "There are no launcher releases yet.".to_string());
+    };
+    if let Some(found) = history.iter().find(|h| h.to == want) {
+        return Ok(found.clone());
+    }
+    let base = match from {
+        Some(f) => tag_with_v(&f),
+        None => return Err(format!("{want} isn't in the release history.")),
+    };
+    let published = release_tags(&state, HISTORY_LIMIT + 1)
+        .await?
+        .into_iter()
+        .find(|(t, _)| *t == want)
+        .map(|(_, at)| at)
+        .unwrap_or_default();
+    fetch_range(state.http.clone(), base, want, published).await
+}
+
+/// Every recent launcher version with the commits it brought, newest first:
+/// the full changelog, one entry per version.
+#[tauri::command]
+pub async fn launcher_changelog_history(
+    state: State<'_, AppState>,
+) -> Result<Vec<LauncherChangelog>, String> {
+    build_history(&state).await
 }

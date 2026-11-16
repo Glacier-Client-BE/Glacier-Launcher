@@ -1,0 +1,2262 @@
+/* ============================================================================
+   Glacier Launcher — Revamp layer
+   ----------------------------------------------------------------------------
+   The visual language taken from the Glacier Revamp design boards
+   (design-pages/*): a 72px icon rail, a 60px per-view header, 16px-radius
+   surfaces, var(--bg-panel) cards over var(--bg), var(--accent) reserved for selection and
+   the single primary action, and 36px-high controls everywhere.
+
+   Loaded last (see main.ts) so it only ever overrides; nothing here needs to
+   mutate app.css. Sections:
+     1. tokens
+     2. shell: rail, view header, content column, footer/ticker
+     3. primitives: buttons, rows, cards, fields, toggles, segmented
+     4. home dashboard
+   ========================================================================= */
+
+/* ---------------------------------------------------------------- 1. tokens */
+
+:root {
+    --nav-rail-w: 72px;
+    --rail-item: 48px;
+    --view-header-h: 60px;
+
+    --bg-rail: var(--bg-inset);
+    --bg-item: var(--bg-panel);
+    --bg-item-hover: var(--bg-raised);
+    --bg-item-active: var(--bg-raised);
+
+
+
+    --accent-hover: #8ea0e0;
+    --accent-press: #5b6eb8;
+    --accent-bg: color-mix(in srgb, var(--accent) 14%, transparent);
+    --accent-glow: color-mix(in srgb, var(--accent) 20%, transparent);
+    --on-accent: var(--bg);
+    --text-on-accent: var(--bg);
+
+    --r-sm: 10px;
+    --r-md: 16px;
+    --r-lg: 20px;
+
+    --panel-gutter: 24px;
+    --panel-band: 8px;
+    --row-pad-y: 12px;
+    --row-pad-x: 16px;
+    --card-pad-y: 16px;
+    --card-pad-x: 16px;
+
+    --shadow-sm: none;
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.28);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.4);
+
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-md: 13px;
+    --fs-lg: 14px;
+    --fs-xl: 15px;
+}
+
+body {
+    background: var(--bg);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The window is laid out as rail + content column. The rail is drawn as a
+   fixed column on the left edge, so every other layer only needs the left
+   inset. */
+.window {
+    padding-left: var(--nav-rail-w);
+}
+
+.window-bg {
+    left: var(--nav-rail-w);
+}
+
+.drag-zone {
+    left: var(--nav-rail-w);
+}
+
+/* ------------------------------------------------------- 2. shell: the rail */
+
+.rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    width: var(--nav-rail-w);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 0 12px;
+    background: var(--bg-rail);
+    border-right: 1px solid var(--line);
+}
+
+.rail-logo {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    margin-bottom: 14px;
+    padding: 0;
+    border-radius: 13px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background var(--t), border-color var(--t);
+}
+
+.rail-logo img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.rail-logo:hover {
+    background: var(--bg-item-hover);
+    border-color: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.rail-item {
+    position: relative;
+    width: var(--rail-item);
+    height: var(--rail-item);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: background var(--t), color var(--t);
+}
+
+.rail-item svg {
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+}
+
+.rail-item:hover {
+    background: var(--bg-item);
+    color: var(--text);
+}
+
+.rail-item.on {
+    background: var(--bg-item-active);
+    color: var(--text);
+}
+
+/* The 4x24 accent bar ticks out of the rail's own edge, exactly as on the
+   boards. */
+.rail-item.on::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: 50%;
+    width: 4px;
+    height: 24px;
+    margin-top: -12px;
+    border-radius: 4px;
+    background: var(--accent);
+}
+
+.rail-spacer {
+    flex: 1;
+    min-height: 8px;
+}
+
+/* ------------------------------------------------- 2. shell: the view header
+
+   The top bar becomes the board's 60px header: current view name on the
+   left, window controls on the right, a hairline underneath on list views.
+   The branding block that used to live here moves into the rail logo. */
+
+.top-bar {
+    height: var(--view-header-h);
+    box-sizing: border-box;
+    gap: 10px;
+    padding: 0 16px 0 24px;
+    background: transparent;
+    border-bottom: 1px solid var(--line);
+    z-index: 95;
+}
+
+.top-bar.on-home {
+    border-bottom-color: transparent;
+}
+
+.branding {
+    display: none;
+}
+
+.view-title-block {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+}
+
+.view-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.view-title-meta {
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
+.top-bar-spacer {
+    flex: 1;
+}
+
+/* Header controls: 36px, radius 10, card surface. */
+.top-bar .search-trigger {
+    width: 40px;
+    height: 40px;
+}
+
+.top-bar .search-trigger,
+.top-bar .wnd-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+}
+
+.top-bar .search-trigger {
+    width: 40px;
+    height: 40px;
+}
+
+.top-bar .search-trigger:hover,
+.top-bar .wnd-btn:hover {
+    background: var(--bg-item-hover);
+    color: var(--text);
+}
+
+.top-bar .update-pill {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.top-bar .edition-switcher {
+    padding: 3px;
+    gap: 2px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--bg-inset) 70%, transparent);
+    border: 1px solid var(--line-strong);
+    height: 40px;
+    box-sizing: border-box;
+}
+
+.top-bar .edition-tab {
+    height: 32px;
+    padding: 0 12px 0 9px;
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    border: 0;
+    background: transparent;
+}
+
+.top-bar .edition-tab.active {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.top-bar .topbar-client-chip,
+.top-bar .topbar-client-chip-btn {
+    height: 40px;
+    box-sizing: border-box;
+    border-radius: 10px;
+}
+
+.top-bar .topbar-client-chip {
+    padding: 0 12px 0 10px;
+    background: color-mix(in srgb, var(--bg-inset) 70%, transparent);
+    border: 1px solid var(--line-strong);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.top-bar .setting-select {
+    height: 36px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+}
+
+.top-bar .window-controls {
+    margin-left: 4px;
+}
+
+.top-bar .wnd-btn {
+    background: transparent;
+    border-color: transparent;
+}
+
+.top-bar .wnd-btn:hover {
+    background: var(--line);
+}
+
+/* ------------------------------------------------ 2. shell: content column
+
+   Panels no longer dock as a floating sidebar over Home: they take the whole
+   content column under the header, exactly like every board. */
+
+.panel-overlay {
+    position: absolute;
+    inset: var(--view-header-h) 0 0 var(--nav-rail-w);
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: none;
+    animation: revamp-pane-in calc(0.18s * var(--anim-mult)) var(--ease-out);
+    /* The panel owns one narrow column on its left: the back button at the
+       top, then its section rail below. Panels that carry a section rail
+       (Settings, Mods, Utilities, …) widen it to the board's 232px list. */
+    --rail-w: 56px;
+    padding-left: var(--rail-w);
+}
+
+/* Settings-style panels: a permanent 232px section list, labels always on. */
+.panel-overlay:has(.settings-layout) {
+    --rail-w: 230px;
+}
+
+.panel-overlay:has(.settings-layout) .settings-nav-rail {
+    width: var(--rail-w);
+    padding: 20px 12px 12px;
+    gap: 2px;
+    background: transparent;
+    border-right: 0;
+    box-shadow: none;
+}
+
+.panel-overlay:has(.settings-layout) .settings-nav-rail:hover,
+.panel-overlay:has(.settings-layout) .settings-nav-rail:has(:focus-visible) {
+    width: var(--rail-w);
+    background: transparent;
+    border-right-color: transparent;
+    box-shadow: none;
+}
+
+.panel-overlay:has(.settings-layout) .settings-nav-btn {
+    justify-content: flex-start;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 500;
+    transition-delay: 0s;
+}
+
+.panel-overlay:has(.settings-layout) .settings-nav-btn i,
+.panel-overlay:has(.settings-layout) .settings-nav-btn img {
+    flex: 0 0 18px;
+    width: 18px;
+    font-size: 13px;
+}
+
+.panel-overlay:has(.settings-layout) .settings-nav-btn-count {
+    display: inline-block;
+    font-size: 11px;
+    color: var(--text-dim);
+    background: transparent;
+    padding: 0;
+}
+
+.panel-overlay:has(.settings-layout) .settings-nav-btn.active {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border-color: transparent;
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* The panel's left column is a solid surface with a hairline, not a shaded
+   overlay. */
+.panel-overlay::before {
+    background: transparent;
+    border-right: 1px solid var(--line);
+}
+
+/* The board's section list head: the panel name sits above the list. */
+
+:root[data-panel-side="left"] .panel-overlay {
+    left: 0;
+    right: 0;
+    border: 0;
+    box-shadow: none;
+    animation: revamp-pane-in calc(0.18s * var(--anim-mult)) var(--ease-out);
+}
+
+@keyframes revamp-pane-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.compact .panel-overlay {
+    inset: var(--view-header-h) 0 0 0;
+    width: auto;
+    border: 0;
+    background: var(--bg);
+}
+
+.panel-expand-btn {
+    display: none;
+}
+
+/* The panel's own left rail of tabs sits flush against the content edge. */
+.panel-overlay {
+    padding-left: 0;
+}
+
+/* With a real panel open, Home and the ticker are gone rather than faded. */
+.main-content.panel-open {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.window:has(.panel-overlay) .footer,
+.window:has(.panel-overlay) .news-strip {
+    display: none;
+}
+
+/* Footer: a slim status bar on Home only. */
+.footer {
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 16px 0 24px;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    z-index: 6;
+}
+
+.news-strip {
+    height: 32px;
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg-inset) 60%, transparent);
+}
+
+/* --------------------------------------------------------- 3. primitives */
+
+/* --- headers inside a panel ------------------------------------------- */
+
+.panel-header {
+    height: 52px;
+    box-sizing: border-box;
+    padding: 0 var(--panel-gutter);
+    border-bottom: 1px solid var(--line);
+    justify-content: flex-start;
+    gap: 12px;
+}
+
+.panel-header.has-back {
+    gap: 12px;
+}
+
+/* The 60px top header already names the view; a panel's own header is the
+   toolbar row beneath it (back, breadcrumb, actions). */
+.panel-overlay .panel-title {
+    display: none;
+}
+
+/* The back control sits in the panel's own left column. */
+.panel-header .panel-back-btn {
+    top: 8px;
+    left: calc(-1 * var(--rail-w) + 8px);
+    width: 36px;
+    height: 36px;
+}
+
+.panel-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* Muted line under the panel title (mockup header subline). */
+.panel-subtitle {
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.panel-overlay .panel-subtitle {
+    display: none;
+}
+
+.panel-title-underline {
+    display: none;
+}
+
+.panel-breadcrumb {
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+.panel-back-btn,
+.panel-icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-panel);
+    color: var(--text-muted);
+}
+
+.panel-back-btn:hover,
+.panel-icon-btn:not(:disabled):hover {
+    background: var(--bg-item-hover);
+    color: var(--text);
+}
+
+.panel-body {
+    padding: 16px var(--panel-gutter) 20px;
+    gap: 12px;
+}
+
+/* --- buttons ----------------------------------------------------------- */
+
+.btn-sm,
+.app-btn,
+button.btn-sm {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    gap: 8px;
+}
+
+.btn-sm:hover:not(:disabled) {
+    background: var(--bg-item-hover);
+}
+
+.btn-sm i {
+    font-size: 13px;
+}
+
+.btn-sm.btn-primary,
+.btn-primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
+}
+
+.btn-sm.btn-primary:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    color: var(--on-accent);
+}
+
+.btn-danger {
+    background: rgba(240, 71, 71, 0.14);
+    border: 1px solid rgba(240, 71, 71, 0.32);
+    color: #ff8a8a;
+}
+
+/* --- rows and cards ---------------------------------------------------- */
+
+.version-row,
+.setting-row,
+.client-card,
+.credits-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    box-shadow: none;
+    padding: var(--row-pad-y) var(--row-pad-x);
+}
+
+.version-row:hover,
+.setting-row:hover,
+.client-card:hover {
+    background: var(--bg-item-hover);
+    border-color: var(--line-strong);
+}
+
+/* The old left-accent hover bar is replaced by the board's ring/selection. */
+.version-row:hover {
+    border-left-width: 1px;
+    border-left-color: var(--line-strong);
+}
+
+.version-row.version-row-active,
+.client-card.client-active {
+    background: var(--bg-item-active);
+    border-color: var(--accent);
+}
+
+.version-row.error-row {
+    border-left-width: 1px;
+    border-left-color: rgba(240, 71, 71, 0.5);
+}
+
+.version-name {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.version-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+.setting-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.setting-hint {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.45;
+}
+
+.panel-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    padding: 2px 0 0;
+    margin-top: 4px;
+}
+
+.panel-section-label::after {
+    display: none;
+}
+
+.empty-state i {
+    font-size: 22px;
+    opacity: 0.45;
+}
+
+.empty-state span {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+/* --- fields ------------------------------------------------------------ */
+
+.setting-select,
+.panel-search-input,
+input[type="text"],
+input[type="search"],
+input[type="number"],
+textarea,
+select {
+    border-radius: 10px;
+}
+
+.panel-search-input {
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 34px 0 34px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.panel-search-input:focus {
+    background: var(--bg-panel);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.setting-select {
+    height: 36px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+/* --- toggles ----------------------------------------------------------- */
+
+.toggle {
+    width: 44px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--bg-item-hover);
+    box-shadow: none;
+}
+
+.toggle.on {
+    background: var(--accent);
+    box-shadow: none;
+}
+
+.toggle::after {
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    background: var(--text);
+    box-shadow: none;
+}
+
+.toggle.on::after {
+    transform: translateX(18px);
+}
+
+.toggle::before {
+    display: none;
+}
+
+/* --- segmented controls ------------------------------------------------ */
+
+.inst-seg,
+.panel-tabs,
+.mcv-channel-tabs,
+.sub-tabs,
+.seg {
+    padding: 4px;
+    gap: 4px;
+    border-radius: 12px;
+    background: var(--bg-inset);
+    border: 0;
+}
+
+.inst-seg > button,
+.mcv-channel-tab,
+.sub-tab {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.inst-seg > button.active,
+.inst-seg > button[aria-pressed="true"],
+.mcv-channel-tab.active,
+.sub-tab.active {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+/* --- panel tabs strip -------------------------------------------------- */
+
+.panel-tabs {
+    border-radius: 12px;
+}
+
+.panel-tab {
+    height: 32px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.panel-tab.active {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+/* --- modals ------------------------------------------------------------ */
+
+.modal-overlay {
+    background: rgba(5, 6, 12, 0.6);
+}
+
+.modal-box {
+    width: 480px;
+    max-width: calc(100% - 48px);
+    border-radius: var(--r-lg);
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.modal-header {
+    padding: 0;
+    border: 0;
+    justify-content: flex-start;
+    gap: 12px;
+}
+
+.modal-icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 12px;
+    background: var(--bg-item-active);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+
+.modal-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.modal-close-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-dim);
+}
+
+.modal-close-btn:hover {
+    background: var(--bg-item-hover);
+    color: var(--text);
+}
+
+.modal-body {
+    padding: 0;
+}
+
+.modal-footer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+/* --- drop zone (board: Drop zone) ------------------------------------- */
+
+.drop-zone-overlay {
+    inset: 24px;
+    border-radius: var(--r-lg);
+    border: 2px dashed var(--accent);
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    gap: 16px;
+    padding: 24px;
+    box-sizing: border-box;
+}
+
+.drop-zone-overlay .dz-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 16px;
+    background: var(--bg-item-active);
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+}
+
+.drop-zone-overlay .dz-icon i {
+    font-size: 36px;
+    color: var(--text-muted);
+}
+
+.drop-zone-overlay .dz-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.drop-zone-overlay .dz-sub {
+    font-size: 13px;
+    color: var(--text-dim);
+    text-align: center;
+}
+
+.drop-zone-overlay .dz-exts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    max-width: 640px;
+    margin-top: 8px;
+}
+
+.drop-zone-overlay .dz-ext {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--bg-item-active);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.drop-zone-overlay small {
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+/* --- tooltips ---------------------------------------------------------- */
+
+[data-tooltip]::after {
+    border-radius: 8px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+/* --- toasts (board: Toasts) -------------------------------------------- */
+
+.toast-container {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    align-items: stretch;
+    width: 380px;
+    max-width: calc(100vw - 48px);
+    gap: 8px;
+    transform: none;
+    z-index: 120;
+}
+
+.toast {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 16px;
+    padding: 12px 12px 12px 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    pointer-events: auto;
+    transform-origin: bottom right;
+}
+
+/* The board's toasts lead with a status dot, not a glyph. */
+.toast > i {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 999px;
+    background: var(--text-dim);
+    font-size: 0;
+    color: transparent;
+    overflow: hidden;
+}
+
+.toast.success > i {
+    background: var(--green);
+}
+
+.toast.error > i {
+    background: var(--red);
+}
+
+.toast.warning > i {
+    background: var(--orange);
+}
+
+.toast.info > i {
+    background: var(--accent);
+}
+
+.toast-action {
+    height: 32px;
+    margin-left: auto;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--bg-item-active);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.toast-action:hover {
+    background: var(--bg-raised);
+}
+
+/* --- notifications flyout (board: Notifications) ----------------------- */
+
+.notif-panel {
+    width: 380px;
+    max-height: 560px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg-panel);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.notif-panel-header {
+    height: 56px;
+    box-sizing: border-box;
+    padding: 0 8px 0 16px;
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--line);
+}
+
+.notif-clear-btn {
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 8px;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.notif-filter-tabs {
+    gap: 4px;
+    padding: 12px 8px 4px;
+    border-bottom: 0;
+}
+
+.notif-filter-tab {
+    flex: 0 0 auto;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.notif-filter-tab:hover {
+    color: var(--text);
+    background: var(--bg-item);
+}
+
+.notif-filter-tab.active {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--text);
+}
+
+.notif-panel-list {
+    padding: 4px 8px 12px;
+    max-height: 460px;
+}
+
+.notif-item {
+    border-radius: 10px;
+    padding: 8px;
+    gap: 12px;
+}
+
+.notif-item.unread {
+    background: transparent;
+}
+
+.notif-item.unread::before {
+    left: 0;
+    top: 18px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+.notif-item i:first-child {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--bg-item-active);
+    color: var(--text-muted);
+    font-size: 16px;
+}
+
+.notif-item-title {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.notif-item-msg {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.45;
+}
+
+.notif-item-time {
+    font-size: 11px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------ 4. home dashboard */
+
+.main-content {
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    padding: 0;
+}
+
+.main-content > .home-grid,
+.main-content > .home-skeleton {
+    width: 100%;
+}
+
+.home-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 20px;
+    padding: 8px 24px 20px;
+    overflow: hidden;
+    pointer-events: auto;
+    box-sizing: border-box;
+}
+
+.home-main,
+.home-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.home-main {
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.home-aside {
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.home-h1 {
+    margin: 4px 0 0;
+    font-family: var(--font-display);
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--text);
+}
+
+.home-hero-card {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+    border: 1px solid var(--line-strong);
+    overflow: hidden;
+    pointer-events: auto;
+}
+
+.home-hero-left {
+    position: relative;
+    width: 170px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 0;
+}
+
+.home-hero-right {
+    flex: 1;
+    min-width: 0;
+    padding: 20px 22px 20px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* The launch control keeps the board's single accent surface. */
+.home-hero-right .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.home-hero-right .btn-row .launch-btn {
+    flex: 1;
+    min-width: 148px;
+    height: 56px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.home-hero-right .btn-row .launch-btn:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.home-hero-right .btn-row .action-btn {
+    height: 36px;
+    border-radius: 10px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bg-item);
+    border: 1px solid var(--line-strong);
+    color: var(--text-muted);
+}
+
+.home-hero-right .btn-row .action-btn:hover:not(:disabled) {
+    background: var(--line-strong);
+    color: var(--text);
+}
+
+.home-hero-right .btn-row .action-btn.btn-sq {
+    width: auto;
+    min-width: 36px;
+}
+
+.home-card {
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+    border: 1px solid var(--line-strong);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.home-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.home-card-title .home-card-link {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    background: none;
+    border: 0;
+    cursor: pointer;
+    padding: 0;
+}
+
+.home-card-body {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+/* The onboarding checklist sits in the aside as one more card. */
+.onboarding-checklist-card {
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+    border: 1px solid var(--line-strong);
+    padding: 16px;
+    box-shadow: none;
+}
+
+.home-section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.home-section-head h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.home-section-head span {
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+.home-section-head .home-card-link {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    cursor: pointer;
+    padding: 0;
+}
+
+.home-worlds {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+}
+
+.home-world-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.home-world-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 48px;
+    padding: 0 12px;
+    border-radius: 10px;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.home-world-row:hover {
+    background: var(--bg-item);
+}
+
+.home-world-row strong {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.home-world-row .home-world-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+.home-world-row small {
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+.home-status {
+    font-size: 12px;
+    color: var(--text-dim);
+    pointer-events: auto;
+}
+
+.home-chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.home-chip {
+    height: 40px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+    border: 1px solid var(--line-strong);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.home-chip strong {
+    color: var(--text);
+}
+
+.home-chip-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--green);
+}
+
+/* The old centered-home artefacts no longer exist under this layout. */
+.pinned-panels-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pinned-panels-row .vcs-btn {
+    height: 32px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bg-item);
+    border: 1px solid var(--line-strong);
+}
+
+/* Skin stage shrinks to the board's 170px column instead of a full stage. */
+.home-hero-left .home-stage,
+.home-hero-left canvas {
+    width: 100%;
+}
+
+.home-hero-left .home-figure {
+    --fig-h: clamp(110px, 15vh, 158px);
+}
+
+.home-hero-left .home-skin-hide,
+.home-hero-left .home-skin-toggle {
+    display: none;
+}
+
+/* ============================================================================
+   5. Design-system primitives (design6-* boards)
+   Reusable by every view: .btn (+ -primary/-secondary/-ghost/-danger),
+   .btn-link, .icon-btn-ghost sizing, .kbd, .tabular, extra tokens.
+   ========================================================================= */
+
+:root {
+    --link: #8ea0e0;
+    --accent-text: #b3c0ef;
+    --scrim: rgba(5, 6, 12, 0.6);
+    --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.5);
+    --shadow-toast: 0 16px 40px rgba(0, 0, 0, 0.45);
+    --r-ctl: 10px;
+    --r-card: 16px;
+    --r-modal: 20px;
+}
+
+.btn {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font: 600 13px var(--font-body);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--t), color var(--t);
+}
+
+.btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.btn-secondary {
+    background: var(--bg-raised);
+    color: var(--text);
+}
+
+.btn-secondary:hover:not(:disabled) {
+    background: var(--bg-raised);
+}
+
+.btn-ghost {
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.btn-ghost:hover:not(:disabled) {
+    background: var(--bg-item);
+    color: var(--text);
+}
+
+/* Destructive: solid red with white text, as in "Quit anyway". */
+.btn-danger,
+.btn-sm.btn-danger,
+.lib-btn-danger {
+    background: var(--red);
+    border: 0;
+    color: #fff;
+}
+
+.btn-danger:hover:not(:disabled),
+.lib-btn-danger:hover:not(:disabled) {
+    background: #f35e5e;
+    color: #fff;
+}
+
+.btn-link {
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--link);
+    font: 500 12px var(--font-body);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    align-self: flex-start;
+}
+
+.btn-link:hover {
+    color: var(--accent-hover);
+    background: var(--bg-item);
+}
+
+.icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text-dim);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: none;
+}
+
+.icon-btn:hover:not(:disabled) {
+    background: var(--line);
+    color: var(--text);
+}
+
+.kbd,
+kbd.kbd,
+.search-footer-hint kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    min-width: 20px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border-radius: 4px;
+    background: transparent;
+    font: 400 11px var(--font-mono);
+    color: var(--text-muted);
+}
+
+.kbd-group {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+/* Search results: 40px rows, selected = accent wash (board: DlgSearch). */
+.search-dlg .client-card {
+    height: 40px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+}
+
+.search-dlg .client-card.client-active {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.search-dlg .client-card-icon {
+    background: transparent !important;
+    width: 16px;
+}
+
+/* Notification / dialog scrims are the board's single scrim colour. */
+.search-overlay {
+    background: var(--scrim);
+}
+
+/* --- tab strips: board's segmented control (radius 14 shell, 10 tabs) --- */
+.panel-tabs,
+.mcv-channel-tabs,
+.sub-tabs,
+.inst-seg {
+    border-radius: 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-inset);
+}
+
+.panel-tab,
+.mcv-channel-tab,
+.sub-tab,
+.inst-seg > button {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.panel-tab:hover:not(.active),
+.mcv-channel-tab:hover:not(.active),
+.sub-tab:hover:not(.active) {
+    color: var(--text);
+}
+
+/* Small two-option source toggles (Modpacks header): radius 10 / 8, 34px. */
+.seg {
+    padding: 2px;
+    gap: 2px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+}
+
+.seg > button {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+/* --- Home hero: instance picker on top, Launch full width, chips below --- */
+.home-hero-right .hic {
+    order: -1;
+}
+
+.home-hero-right .btn-row .launch-btn {
+    flex: 1 1 100%;
+    height: 56px;
+}
+
+.home-hero-right .btn-row {
+    row-gap: 10px;
+}
+
+/* --- Home hero: launch + 56px settings, labelled chips ------------------ */
+.home-hero-right .btn-row { column-gap: 10px; }
+.home-hero-right .btn-row .launch-btn { flex: 1 1 calc(100% - 66px); }
+.home-hero-right .btn-row .home-settings-btn {
+    width: 56px; height: 56px; padding: 0; flex: none;
+    background: var(--bg-item);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+}
+.home-hero-right .btn-row .home-chip-btn { display: inline-flex; align-items: center; gap: 8px; width: auto; }
+.home-more { position: relative; }
+.home-more-menu {
+    position: absolute; left: 0; top: 44px; z-index: 30; width: 180px; padding: 4px;
+    display: flex; flex-direction: column; gap: 2px; border-radius: 12px;
+    background: var(--bg-panel); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop);
+}
+.home-more-menu button {
+    height: 36px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border: 0;
+    border-radius: 8px; background: transparent; color: var(--text-muted);
+    font: 600 12px var(--font-body); cursor: pointer; text-align: left;
+}
+.home-more-menu button:hover { background: var(--bg-item); color: var(--text); }
+
+/* --- panel header slots (lead + actions + tab strips) ------------------- */
+.panel-header-lead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    color: var(--text-dim);
+}
+
+.panel-header-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Tab strip living in a header: label-only, no icons. */
+.panel-tabs.panel-tabs-header {
+    flex: none;
+    overflow: visible;
+    border-top: 0;
+}
+
+.panel-tabs.panel-tabs-header .panel-tab i {
+    display: none;
+}
+
+/* --- SubTabs strip (cross-panel nav) -------------------------------------
+   Matches the mockup segmented control: a dark inset track with a 3px inner
+   pad, 10px radii, 32px pills at 13px/600, and the accent-filled active pill.
+   Scoped to `.subtabs` so the other `.versions-client-switcher` users (pinned
+   row, Settings) keep their own look. */
+.versions-client-switcher.subtabs {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--bg-inset);
+    border: 1px solid var(--line-strong);
+}
+
+.versions-client-switcher.subtabs .vcs-btn {
+    height: 32px;
+    padding: 0 16px;
+    gap: 6px;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.versions-client-switcher.subtabs .vcs-btn i {
+    font-size: 13px;
+}
+
+.versions-client-switcher.subtabs .vcs-btn:hover {
+    background: var(--line);
+    color: var(--text);
+}
+
+.versions-client-switcher.subtabs .vcs-btn.active {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: none;
+}
+
+/* ============================================================================
+   6. Full-page views (no left column, no slide-over)
+   An opened view replaces Home in the content area: the rail stays, the top
+   bar names the page, and the page fades in (opacity/transform only).
+   ========================================================================= */
+.panel-overlay,
+.panel-overlay:has(.settings-layout) {
+    --rail-w: 0px;
+    padding-left: 0;
+}
+.panel-overlay:has(.settings-layout) { --sect-w: 232px; }
+.panel-overlay::before { display: none; }
+.panel-overlay .panel-header .panel-back-btn {
+    position: static;
+    order: -1;
+    flex: none;
+    margin: 0 12px 0 0;
+    width: 36px;
+    height: 36px;
+    left: auto;
+    top: auto;
+}
+.panel-overlay .panel-header.has-back { gap: 0; }
+.panel-overlay .settings-layout {
+    margin-left: 0;
+    padding-left: var(--sect-w, 0px);
+}
+.panel-overlay:has(.settings-layout) .settings-nav-rail,
+.panel-overlay:has(.settings-layout) .settings-nav-rail:hover,
+.panel-overlay:has(.settings-layout) .settings-nav-rail:has(:focus-visible) {
+    width: var(--sect-w);
+    padding-top: 16px;
+    border-right: 1px solid var(--line);
+}
+.top-bar .view-title-block { flex: none; }
+.top-bar .view-title { overflow: visible; }
+
+/* ============================================================================
+   7. Home, per the mockup: compact header, filled Launch, right column
+   ========================================================================= */
+.home-hero-right .btn-row .launch-btn.action-btn {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
+}
+.home-hero-right .btn-row .launch-btn.action-btn:hover:not(:disabled) {
+    background: var(--accent-hover);
+    color: var(--on-accent);
+}
+.home-hero-right .btn-row .launch-btn.action-btn svg { color: currentColor; }
+
+.home-hero-left { width: 190px; }
+.home-hero-left .home-figure { --fig-h: clamp(130px, 22vh, 190px); }
+.home-hero-left .home-tag { display: none; }
+
+/* Worlds & servers rows */
+.home-world-ico {
+    flex: none; width: 18px; height: 18px; border-radius: 4px;
+    border: 1.5px solid var(--text-dim); opacity: 0.7;
+}
+.home-world-when { margin-left: auto; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.home-section-head .home-card-link { text-decoration: underline; }
+
+/* Mods card */
+.home-card-title .home-manage { text-decoration: underline; color: var(--text-muted); }
+.home-mod-list { display: flex; flex-direction: column; gap: 10px; }
+.home-mod { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.home-mod.off { opacity: 0.55; }
+.home-mod-ico {
+    flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
+    background: var(--bg-item-active, var(--bg-raised)); color: var(--text-muted); font-size: 11px; font-weight: 600;
+}
+.home-mod-text { display: flex; flex-direction: column; min-width: 0; }
+.home-mod-text strong { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-mod-text small { font-size: 11px; color: var(--text-dim); }
+
+.home-aside { padding-bottom: 170px; }
+
+/* --- Header: compact, edition control + tools on the right --------------- */
+.top-bar { gap: 8px; }
+.top-bar .edition-switcher { height: 34px; border-radius: 10px; }
+.top-bar .edition-tab { height: 26px; padding: 0 10px 0 8px; font-size: 12px; border-radius: 8px; }
+.top-bar .edition-tab .chip-icon { width: 14px !important; height: 14px !important; }
+.top-bar .update-pill,
+.top-bar .search-trigger,
+.top-bar .setting-select { height: 32px; }
+.top-bar .search-trigger { width: 32px; }
+.top-bar .update-pill { padding: 0 10px; font-size: 12px; box-shadow: none; }
+.top-bar .topbar-client-chip,
+.top-bar .topbar-client-chip-btn { height: 32px; font-size: 12px; max-width: 150px; }
+.top-bar .topbar-client-chip { padding: 0 10px 0 8px; overflow: hidden; white-space: nowrap; }
+.top-bar .topbar-client-chip span { overflow: hidden; text-overflow: ellipsis; }
+.top-bar .view-title-meta { display: none; }
+
+/* --- Footer is no longer a strip: the account becomes a header chip and the
+   version / changelog chips sit in the right column ------------------------ */
+.window .footer {
+    position: absolute; inset: 0; height: auto; padding: 0; border: 0; background: transparent;
+    pointer-events: none; z-index: 96;
+}
+.window .footer > * { pointer-events: none; }
+.window .footer-profile-area,
+.window .footer .footer-right,
+.window .footer .footer-right > *,
+.window .footer .footer-notice { pointer-events: auto; }
+.window .footer-profile-area {
+    position: absolute; top: 14px; right: 148px; height: 32px; padding: 0 10px 0 3px; gap: 8px;
+    border-radius: 999px; box-sizing: border-box; max-width: 190px;
+}
+.window .footer-profile-area .avatar { width: 26px; height: 26px; }
+.window .footer-profile-area .user-info { flex: 0 1 auto; min-width: 0; }
+.window .footer-profile-area .username { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 110px; }
+.top-bar .footer-profile-area .user-handle,
+.top-bar .footer-profile-area .profile-switch-btn,
+#tb-account .user-handle,
+#tb-account .profile-switch-btn { display: none !important; }
+.footer-mc-version { height: 40px !important; padding: 0 14px !important; border-radius: 10px !important; font-weight: 600 !important; }
+.window .footer-profile-area:hover .profile-switch-btn,
+.window .footer-profile-area:focus-within .profile-switch-btn { display: flex; }
+.window .footer-profile-area:hover { overflow: visible; }
+.window .footer-profile-area .xbox-hover-card { top: calc(100% + 8px); bottom: auto; }
+.window .footer .footer-right {
+    position: absolute; right: 24px; bottom: 16px; width: 320px; margin: 0;
+    flex-wrap: wrap; justify-content: flex-start; gap: 8px;
+}
+.window.panel-open .footer .footer-right { margin-right: 0; }
+.news-strip { display: none; }
+.main-content { padding-bottom: 0; }
+
+.window .home-hero-left .home-stage { width: 100% !important; margin: 0 !important; }
+.window .home-hero-left .home-tag { display: none !important; }
+.window .home-hero-left .home-ground { width: 150px; margin-left: -75px; }
+.window .home-hero-left .home-spot { width: 200px; height: 200px; margin: -100px 0 0 -100px; }
+.home-hero-right { padding-top: 16px; padding-bottom: 16px; gap: 10px; }
+.top-bar .topbar-client-chip { flex: 0 1 auto; min-width: 96px; }
+.top-bar .topbar-client-chip { min-width: 0; }
+.window .footer-profile-area { max-width: 150px; right: 140px; }
+.window .footer-profile-area .username { max-width: 80px; }
+@media (max-width: 940px) {
+    .top-bar .edition-tab:not(.active) > span { display: none; }
+    .top-bar .edition-tab:not(.active) { padding: 0 8px; }
+}
+
+/* Settings-style layout: a real grid (section list | content), so views that
+   override padding/margins cannot break it. */
+.panel-overlay .settings-layout {
+    display: grid;
+    grid-template-columns: var(--sect-w, 0px) minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+}
+.panel-overlay:has(.settings-layout) .settings-nav-rail,
+.panel-overlay:has(.settings-layout) .settings-nav-rail:hover {
+    position: static;
+    width: auto;
+    min-height: 0;
+}
+.panel-overlay .settings-layout > .settings-content { min-width: 0; grid-column: 2; }
+.panel-search-wrap:has(> svg) > .panel-search-input { padding-left: 34px; }
+.panel-search-wrap > svg { color: var(--text-dim); pointer-events: none; }
+
+/* ============================================================================
+   8. Page header merged into the top bar
+   The panel's header row is lifted into the 60px top bar: back + subtitle/lead
+   beside the page title, page actions at the right, SubTabs as a segmented
+   control. The edition/client controls belong to Home and step aside.
+   ========================================================================= */
+.panel-overlay { overflow: visible; }
+.panel-overlay > .panel-body,
+.panel-overlay > .settings-layout { overflow: auto; }
+.top-bar:not(.on-home) .edition-switcher,
+.top-bar:not(.on-home) .update-pill,
+.top-bar:not(.on-home) > .setting-select { display: none; }
+
+/* --- Modals: a subtle fade + scale, no travel; gated by the Motion setting */
+.modal-box {
+    animation: pop-in calc(var(--dur-pop, 200ms) * var(--anim-mult, 1)) var(--ease-out);
+}
+.panel-search-wrap:has(> svg) > .panel-search-input,
+.panel-search-wrap:has(> svg) > input { padding-left: 36px !important; }
+.panel-search-wrap > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); }
+@media (max-width: 1180px) { .top-bar .search-trigger:has(> .fa-link) { display: none; } }
+
+.panel-overlay:has(.settings-layout) .settings-nav-rail { padding-top: 20px; }
+
+/* ============================================================================
+   9. Home pixel-match pass (values from design-home)
+   ========================================================================= */
+.top-bar { gap: 10px; }
+.top-bar .edition-switcher { height: 40px; border-radius: 14px; }
+.top-bar .edition-tab { height: 32px; padding: 0 12px 0 9px; font-size: 13px; border-radius: 11px; }
+.top-bar .edition-tab .chip-icon { width: 18px !important; height: 18px !important; }
+.top-bar .search-trigger { width: 40px; height: 40px; }
+.top-bar .update-pill { height: 36px; padding: 0 12px; }
+
+.home-hero-left { width: 170px; padding: 0; }
+.home-hero-right { padding: 20px 22px 20px 6px; gap: 14px; }
+.home-hero-right .btn-row { column-gap: 10px; row-gap: 10px; }
+.home-hero-right .btn-row .home-chip-btn { height: 36px; }
+
+.home-card { gap: 8px; }
+.home-card-title { margin-bottom: 0; }
+.home-mod-list { gap: 0; margin-top: 2px; }
+.home-mod { gap: 10px; height: 44px; }
+
+.home-world-rows { gap: 0; }
+.home-world-when { margin-left: 0; width: 64px; text-align: right; color: var(--text-dim); }
+.home-section-head .home-card-link { color: var(--text-muted); }
+
+/* ============================================================================
+   10. Shared fixes from the view passes
+   ========================================================================= */
+
+/* Segmented tabs: 30px, radius 9, selected = var(--bg-raised) (not accent). */
+.mcv-channel-tabs .mcv-channel-tab,
+.inst-seg button,
+.inst-seg > button {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.mcv-channel-tabs .mcv-channel-tab.active,
+.inst-seg button.active,
+.inst-seg > button.active,
+.inst-seg > button[aria-pressed="true"] {
+    background: var(--bg-raised);
+    color: var(--text);
+}
+
+/* Settings groups: one card with flat, hairline-separated rows. */
+.settings-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    overflow: hidden;
+}
+.settings-section > .panel-section-label,
+.settings-section > .settings-group-label {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 12px 16px 4px;
+    color: var(--text-dim);
+}
+.settings-section > .setting-row {
+    min-height: 48px;
+    padding: 8px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--line-strong);
+    border-radius: 0;
+    background: transparent;
+}
+.settings-section > .setting-row:last-child { border-bottom: 0; }
+.settings-section > .setting-row:hover { background: var(--bg-item); }
+
+.inst-bulk {
+    height: 52px;
+    flex-wrap: nowrap;
+    padding: 0 8px 0 16px;
+    border-radius: 16px;
+    background: var(--bg-raised);
+    border: 1px solid var(--line-strong);
+}
+
+input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border: 1.5px solid color-mix(in srgb, var(--text) 22%, transparent);
+}
+input[type="checkbox"]:checked::after {
+    left: 5px;
+    top: 1px;
+    width: 4px;
+    height: 9px;
+    border-color: var(--on-accent);
+}
+
+.lib-search {
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+}
+
+/* --- progress bars (mockups: 6px, pill, var(--accent) fill) ------------------ */
+.progress-bar-wrap { height: 6px; border-radius: 999px; background: var(--line-strong); }
+.progress-bar-fill { border-radius: 999px; background: var(--accent, var(--accent)); box-shadow: none; }
+
+/* ============================================================================
+   11. Header strips, Home right column, toasts
+   ========================================================================= */
+
+/* Home right column: Mods/Packs, What's new, then the chips, stacked. */
+.home-aside { padding-bottom: 20px; gap: 8px; }
+.home-aside > .home-card,
+.home-aside > .onboarding-checklist-card { margin-bottom: 8px; }
+.window .footer {
+    position: static;
+    inset: auto;
+    height: auto;
+    z-index: auto;
+    pointer-events: auto;
+}
+.window .footer > * { pointer-events: auto; }
+.window .footer .footer-right {
+    position: static;
+    width: 100%;
+    right: auto;
+    bottom: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+}
+.window .footer-profile-area { z-index: 96; }
+.window .footer .footer-notice { position: absolute; left: 96px; bottom: 20px; }
+
+/* Client chip now lives in the hero's chip row. */
+.home-hero-right .btn-row .topbar-client-chip {
+    height: 36px;
+    box-sizing: border-box;
+    max-width: none;
+    padding: 0 12px 0 10px;
+    border-radius: 10px;
+    background: var(--bg-item);
+    border: 1px solid var(--line-strong);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Toasts: their own bottom-left corner of the content area. */
+.window .toast-container.toast-container {
+    left: calc(var(--nav-rail-w) + 24px);
+    right: auto;
+    bottom: 20px;
+    transform: none;
+    align-items: flex-start;
+    width: 380px;
+}
+
+
+/* ============================================================================
+   12. Top bar: one flex row, three slots (left / centre / right)
+   Panels fill the slots through the `portal` action, never by absolute
+   positioning. The centre slot shrinks (min-width 0, labels ellipsize).
+   ========================================================================= */
+.top-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tb-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
+.tb-left > * { flex: none; }
+.tb-left > .view-title-block { flex: 0 1 auto; min-width: 0; }
+.tb-slot { display: contents; }
+#tb-lead { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
+#tb-lead:empty, #tb-back:empty, #tb-actions:empty, #tb-account:empty { display: none; }
+#tb-lead .panel-subtitle { display: block; font-size: 12px; color: var(--text-dim); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tb-lead .panel-header-lead { min-width: 0; }
+.tb-center {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    overflow: hidden;
+}
+.tb-center .edition-switcher { margin-left: auto; flex: none; }
+.tb-center .subtabs { min-width: 0; flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; }
+.tb-center .subtabs .vcs-btn { min-width: 0; flex: 0 1 auto; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-center .panel-tabs { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.tb-center .panel-tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-center:has(.subtabs) .panel-tabs-header { display: none; }
+.tb-right { display: flex; align-items: center; gap: 10px; flex: none; }
+#tb-actions { display: flex; align-items: center; gap: 8px; }
+#tb-actions .panel-header-actions { margin: 0; }
+.panel-overlay .panel-header:not(.panel-header-inline) { display: none; }
+.panel-overlay .panel-header-inline .panel-title { display: block; }
+.panel-overlay .panel-header-inline .panel-back-btn { position: static; }
+.top-bar .panel-back-btn { width: 40px; height: 40px; flex: none; }
+.top-bar #tb-account .footer-profile-area { position: static; inset: auto; max-width: 200px; height: 40px; border-radius: 10px; }
+.top-bar #tb-account .footer-profile-area .username { max-width: 130px; }
+@media (max-width: 1100px) { #tb-lead .panel-subtitle { display: none; } }
+
+/* Four-tab strips drop their icons so labels stay readable in the centre slot. */
+.tb-center .subtabs:has(.vcs-btn:nth-child(4)) .vcs-btn i,
+.tb-center .subtabs:has(.vcs-btn:nth-child(4)) .vcs-btn img { display: none; }
+
+/* Settings groups must not shrink inside the scrolling column. */
+.settings-section { flex: none; }
+
+/* Home pass vs mockup: hero hugs its content, compact account chip. */
+.home-main { justify-content: flex-start; }
+.home-hero-card { flex: none; }
+.home-hero-left { min-height: 0; }
+.top-bar .footer-profile-area .user-handle,
+.top-bar .footer-profile-area .profile-switch-btn,
+#tb-account .user-handle,
+#tb-account .profile-switch-btn { display: none !important; }
+.footer-mc-version { height: 40px !important; padding: 0 14px !important; border-radius: 10px !important; font-weight: 600 !important; }
+
+/* Home overlay pass @1280: Launch spans the row beside the settings square; chips drop to their own row. */
+.home-hero-right .btn-row .launch-btn { flex: 1 1 calc(100% - 66px) !important; max-width: none !important; height: 56px; }
+.home-hero-right .btn-row .home-settings-btn { flex: none; width: 56px; height: 56px; }
+.home-hero-right { padding: 20px 20px 20px 4px; gap: 12px; }
+.home-aside .footer-right, .home-aside .footer { width: 100%; }
+.home-aside .fcl { flex: 1 1 auto; }
+.home-aside .fcl .footer-mc-version { width: 100%; justify-content: flex-start; }
+.home-hero-right .btn-row .home-settings-btn { width: 56px !important; min-width: 56px; }
+.home-hero-right .btn-row .launch-btn .btn-label { font-size: 16px; font-weight: 600; }
+.home-aside .footer { padding: 0 !important; margin: 0 !important; background: none !important; border: 0 !important; }
+.home-aside .footer-right { display: flex !important; width: 100%; gap: 8px; margin: 0 !important; padding: 0 !important; }
+.home-aside .footer-right .fcl { flex: 1 1 auto !important; }
+.home-aside .footer-right .footer-mc-version { width: 100% !important; }
+/* Home world/server rows: real world icon (world_icon / icon.png) or server logo, block tile underneath as fallback. */
+.home-world-ico {
+    width: 36px !important; height: 36px !important; border: 0 !important; opacity: 1 !important;
+    border-radius: 8px !important; overflow: hidden; flex: none;
+    background: var(--bg-raised) url('/images/mc-logo.png') center / 20px no-repeat;
+}
+.home-world-ico.server { background-image: none; background-color: var(--bg-raised); }
+.home-world-ico img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
+
+/* Theme presets only override --bg/--bg-panel; derive the inset/raised/rail surfaces
+   from them so the rail, chips and raised rows follow every preset (default dark keeps its exact values). */
+:root[data-theme]:not([data-theme="dark"]):not([data-theme="light"]) {
+    --bg-inset: color-mix(in srgb, var(--bg) 75%, black);
+    --bg-rail: color-mix(in srgb, var(--bg) 75%, black);
+    --bg-raised: color-mix(in srgb, var(--bg-panel), white 7%);
+    --border-strong: color-mix(in srgb, var(--bg-panel), white 14%);
+}
+:root[data-theme="light"] {
+    --bg-inset: #eceef2;
+    --bg-rail: #ffffff;
+    --bg-raised: #e6e8ee;
+    --border-strong: #d4d7df;
+    --line: rgba(0, 0, 0, 0.08);
+    --line-strong: rgba(0, 0, 0, 0.12);
+    --text-muted: #3d4550;
+}
+
+/* Tooltips are rendered by lib/tooltip.ts (fixed, top z-index); the old ::after bubbles are off. */
+[data-tooltip]::after { content: none !important; display: none !important; }
+.home-changelog { margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.45; color: var(--text-muted); }
+.home-changelog li { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-changelog li::marker { color: var(--accent); }
+.home-whatsnew .home-board-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Top-bar controls must stay clickable on every panel: the window-drag strip sits
+   underneath them (it only needs the empty space). */
+.drag-zone { z-index: 0 !important; }
+.top-bar { z-index: 100 !important; }
+.top-bar button, .top-bar a, .top-bar input, .top-bar select, .top-bar [role="tab"],
+.top-bar .vcs-btn, .top-bar .panel-tab, .top-bar .edition-tab, .top-bar .subtabs,
+.top-bar .panel-tabs, .top-bar .setting-select { pointer-events: auto; position: relative; z-index: 1; }
+
+/* Notification popups (toasts) stay on the right edge, like the notifications flyout. */
+.window .toast-container.toast-container,
+.toast-container {
+    left: auto !important;
+    right: 24px !important;
+    bottom: 24px !important;
+    top: auto !important;
+    transform: none !important;
+    align-items: flex-end !important;
+}
+
+/* Z-order: tooltips are the top layer (lib/tooltip.ts, 2147483647); every dropdown,
+   menu and popover sits one step below them, above all panel content. */
+.tw-dropdown-menu, .cv-menu, .lib-menu, .lib-menu-backdrop, .more-menu, .more-menu-list,
+.vr-menu, .dl-menu, .bw-menu, .in-menu, .jm-more-menu, .pf-more-menu, .credits-more-menu,
+.home-more-menu, .horizon-menu, .footer-running-dropdown, .notif-panel, .nf,
+[role="menu"], [role="listbox"] {
+    z-index: 2147483646 !important;
+}
+.lib-menu-backdrop, .notif-backdrop, .nf-backdrop { z-index: 2147483645 !important; }

@@ -7,14 +7,21 @@
 //! *currently offered* updates — the live list in `wu.rs` shrinks as
 //! Microsoft stops offering older builds). Not a Microsoft endpoint.
 
+use std::time::Duration;
+
+use gl_download::TextCache;
+
 use crate::error::{BedrockError, Result};
 use crate::wu::{detect_channel, parse_version_from_package, WuVersion};
 
 pub const VERSION_DB_URL: &str =
     "https://raw.githubusercontent.com/ddf8196/mc-w10-versiondb-auto-update/master/versions.txt";
 
-/// Fetches and parses the community version database.
-pub async fn list_versions(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
+/// How long a cached copy of `versions.txt` is trusted before refetching. The
+/// file changes only when the maintainer adds builds, so a few hours is fine.
+pub const COMMUNITY_DB_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+
+async fn fetch_text(client: &reqwest::Client) -> Result<String> {
     let resp = client
         .get(VERSION_DB_URL)
         .send()
@@ -26,11 +33,38 @@ pub async fn list_versions(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
             resp.status()
         )));
     }
-    let text = resp
-        .text()
+    resp.text()
         .await
-        .map_err(|e| BedrockError::Wu(format!("community DB body read failed: {e}")))?;
-    Ok(parse_version_db(&text))
+        .map_err(|e| BedrockError::Wu(format!("community DB body read failed: {e}")))
+}
+
+/// Fetches and parses the community version database.
+pub async fn list_versions(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
+    Ok(parse_version_db(&fetch_text(client).await?))
+}
+
+/// Like [`list_versions`], but served from the on-disk cache while it is
+/// younger than [`COMMUNITY_DB_TTL`]. When the network fails, the last good
+/// copy is used even if expired, so the list still works offline.
+pub async fn list_versions_cached(
+    client: &reqwest::Client,
+    cache: &TextCache,
+) -> Result<Vec<WuVersion>> {
+    if let Some(body) = cache.get_fresh(VERSION_DB_URL, COMMUNITY_DB_TTL) {
+        return Ok(parse_version_db(&body));
+    }
+    match fetch_text(client).await {
+        Ok(text) => {
+            if let Err(e) = cache.store(VERSION_DB_URL, &text) {
+                tracing::warn!("community DB cache write failed: {e}");
+            }
+            Ok(parse_version_db(&text))
+        }
+        Err(e) => match cache.get_stale(VERSION_DB_URL) {
+            Some(body) => Ok(parse_version_db(&body)),
+            None => Err(e),
+        },
+    }
 }
 
 /// Parses `versions.txt`'s `<update-id> <package-name>` lines, without a

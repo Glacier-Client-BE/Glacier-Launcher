@@ -4,8 +4,21 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 
 const host = process.env.TAURI_DEV_HOST
 
+const SHIM = resolve(import.meta.dirname, 'src/dev/tauriCoreShim.ts')
+/** Dev only: route '@tauri-apps/api/core' through a shim so capture tooling can fake results. */
+const devInvokeShim = {
+  name: 'dev-invoke-shim',
+  apply: 'serve' as const,
+  enforce: 'pre' as const,
+  async resolveId(this: any, id: string, importer?: string) {
+    if (id !== '@tauri-apps/api/core' || !importer || importer.split('\\').join('/') === SHIM.split('\\').join('/')) return null
+    if (importer.includes('node_modules')) return null
+    return SHIM
+  },
+}
+
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [devInvokeShim, svelte()],
   clearScreen: false,
   build: {
     target: 'es2022',

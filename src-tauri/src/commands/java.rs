@@ -1,7 +1,9 @@
+use gl_download::DownloadRequest;
 use gl_java::{
     EffectiveLaunchConfig, GlobalJavaDefaults, InstanceSettings, JavaInstance, JavaVersion,
     ModLoaderKind,
 };
+use gl_modpack::models::ModpackPlan;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::state::AppState;
@@ -151,25 +153,107 @@ pub async fn import_java_instance_zip(
     state: State<'_, AppState>,
     zip_path: String,
 ) -> Result<JavaInstance, String> {
-    let svc = state
-        .java_instances
-        .lock()
-        .map_err(|_| "java instance service lock poisoned".to_string())?;
-
     let path = std::path::Path::new(&zip_path);
     let name = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Imported Instance".to_string());
 
-    let instance = svc.create(&name, "").map_err(|e| e.to_string())?;
-    if let Err(e) =
-        gl_java::modpack_transfer::import_modpack(path, std::path::Path::new(&instance.directory))
-    {
-        let _ = svc.delete(&instance.id);
-        return Err(e.to_string());
+    // The lock is only held to create (and, on failure, remove) the index
+    // entry — never across the extraction itself, which can run for a long
+    // time on a big pack and would otherwise freeze every other instance
+    // command (list, rename, launch...) until it finished.
+    let instance = {
+        let svc = state
+            .java_instances
+            .lock()
+            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        svc.create(&name, "").map_err(|e| e.to_string())?
+    };
+    let target = std::path::PathBuf::from(&instance.directory);
+    let source = path.to_path_buf();
+    let extracted = tauri::async_runtime::spawn_blocking(move || {
+        gl_java::modpack_transfer::import_modpack(&source, &target).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    if let Err(e) = extracted {
+        if let Ok(svc) = state.java_instances.lock() {
+            let _ = svc.delete(&instance.id);
+        }
+        return Err(e);
     }
     Ok(instance)
+}
+
+/// Imports a Modrinth `.mrpack` as a new instance: creates it, copies the
+/// pack's overrides, then downloads every file the pack lists. Port of
+/// `InstallMrpackFileAsync`. The pack's loader is read but not installed here,
+/// so the instance needs its loader set up before it can launch.
+#[tauri::command]
+pub async fn import_mrpack_file(state: State<'_, AppState>, zip_path: String) -> Result<JavaInstance, String> {
+    let path = std::path::PathBuf::from(&zip_path);
+    let plan: ModpackPlan = {
+        let p = path.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            gl_modpack::manifest::read_mrpack_plan(&p).map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())??
+    };
+
+    let instance = {
+        let svc = state
+            .java_instances
+            .lock()
+            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        svc.create(&plan.name, &plan.minecraft_version).map_err(|e| e.to_string())?
+    };
+    if let Err(e) = install_mrpack_contents(&state, &instance, &path, &plan).await {
+        if let Ok(svc) = state.java_instances.lock() {
+            let _ = svc.delete(&instance.id);
+        }
+        return Err(e);
+    }
+    Ok(instance)
+}
+
+async fn install_mrpack_contents(
+    state: &State<'_, AppState>,
+    instance: &JavaInstance,
+    path: &std::path::Path,
+    plan: &ModpackPlan,
+) -> Result<(), String> {
+    let target = std::path::PathBuf::from(&instance.directory);
+    let (src, dst) = (path.to_path_buf(), target.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        gl_modpack::manifest::extract_mrpack_overrides(&src, &dst).map(|_| ()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    // Submit every download first so they run in parallel, then wait for each.
+    let mut handles = Vec::new();
+    for file in &plan.files {
+        if file.url.is_empty() {
+            continue;
+        }
+        let rel = std::path::Path::new(&file.relative_path);
+        if !gl_modpack::manifest::is_plain_relative(rel) {
+            return Err(format!("Unsafe path in the modpack: {}", file.relative_path));
+        }
+        let dest = target.join(rel);
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let req = DownloadRequest::new(file.url.clone(), dest).with_label(file.relative_path.clone());
+        handles.push(state.downloads.submit(req));
+    }
+    for handle in handles {
+        handle.join().await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Imports the user's official `%APPDATA%\.minecraft` install into a new
@@ -180,21 +264,53 @@ pub async fn import_java_instance_zip(
 /// with no command wrapper reaching it.
 #[tauri::command]
 pub async fn import_official_minecraft(state: State<'_, AppState>) -> Result<JavaInstance, String> {
+    let instance = {
+        let svc = state
+            .java_instances
+            .lock()
+            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        svc.create("Official .minecraft", "")
+            .map_err(|e| e.to_string())?
+    };
+    let target = std::path::PathBuf::from(&instance.directory);
+    let copied = tauri::async_runtime::spawn_blocking(move || {
+        gl_java::modpack_transfer::import_official_minecraft(&target).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    if let Err(e) = copied {
+        if let Ok(svc) = state.java_instances.lock() {
+            let _ = svc.delete(&instance.id);
+        }
+        return Err(e);
+    }
+    Ok(instance)
+}
+
+/// Changes which Minecraft version an instance runs. A mod loader profile
+/// is built for one specific game version, so switching versions clears the
+/// instance's loader — the UI offers to reinstall it for the new version.
+#[tauri::command]
+pub async fn set_java_instance_version(
+    state: State<'_, AppState>,
+    id: String,
+    version_id: String,
+) -> Result<(), String> {
     let svc = state
         .java_instances
         .lock()
         .map_err(|_| "java instance service lock poisoned".to_string())?;
-
-    let instance = svc
-        .create("Official .minecraft", "")
-        .map_err(|e| e.to_string())?;
-    if let Err(e) = gl_java::modpack_transfer::import_official_minecraft(std::path::Path::new(
-        &instance.directory,
-    )) {
-        let _ = svc.delete(&instance.id);
-        return Err(e.to_string());
+    let current = svc
+        .get(&id)
+        .ok_or_else(|| format!("Java instance not found: {id}"))?;
+    if current.version_id == version_id {
+        return Ok(());
     }
-    Ok(instance)
+    svc.set_instance_version(&id, &version_id)
+        .map_err(|e| e.to_string())?;
+    svc.set_instance_loader(&id, None, None, None)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -313,6 +429,30 @@ pub async fn set_instance_pinned(
         .map_err(|e| e.to_string())
 }
 
+/// Copies the picked image into the instance folder as `icon.png`; returns its path.
+#[tauri::command]
+pub async fn set_instance_icon(
+    state: State<'_, AppState>,
+    id: String,
+    source_path: String,
+) -> Result<String, String> {
+    let svc = state
+        .java_instances
+        .lock()
+        .map_err(|_| "java instance service lock poisoned".to_string())?;
+    svc.set_instance_icon(&id, std::path::Path::new(&source_path))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn clear_instance_icon(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let svc = state
+        .java_instances
+        .lock()
+        .map_err(|_| "java instance service lock poisoned".to_string())?;
+    svc.clear_instance_icon(&id).map_err(|e| e.to_string())
+}
+
 /// Exports an instance's entire directory tree as a zip at `dest_path`
 /// (chosen by the frontend via the same `@tauri-apps/plugin-dialog` `save`
 /// flow used elsewhere). `zip` is already a workspace dependency (see
@@ -337,6 +477,35 @@ pub async fn export_java_instance(
         std::path::Path::new(&dest_path),
     )
     .map_err(|e| e.to_string())
+}
+
+/// Bundles an instance's mods, config and packs into a modpack-style zip under
+/// the launcher's `exports/` folder (port of `ExportModpackAsync`). Returns the
+/// zip's path so the UI can show where it went.
+#[tauri::command]
+pub async fn export_java_modpack(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let instance = {
+        let svc = state
+            .java_instances
+            .lock()
+            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        svc.get(&id)
+            .ok_or_else(|| format!("Java instance not found: {id}"))?
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs().to_string())
+        .unwrap_or_else(|_| "0".to_string());
+    let zip = gl_java::modpack_transfer::export_modpack(
+        &gl_settings::launcher_root(),
+        std::path::Path::new(&instance.directory),
+        &instance.id,
+        &instance.name,
+        &instance.version_id,
+        &stamp,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(zip.to_string_lossy().into_owned())
 }
 
 /// Returns an instance's per-instance settings overrides (not the resolved

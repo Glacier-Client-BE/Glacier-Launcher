@@ -67,9 +67,111 @@ fn strip_suffix_ci<'a>(s: &'a str, suffix: &str) -> Option<&'a str> {
     }
 }
 
-/// Fetches the archive's releases and turns their matching assets into
-/// version entries. Port of `GdkArchiveService.GetVersionsAsync`.
+/// LiteLDev's `minecraft-windows-gdk-version-db`, the same list CopperGolem
+/// reads. Tried in this order; the first reachable mirror wins. Direct GitHub
+/// raw is last because it is blocked in some regions.
+pub const HISTORICAL_URLS: [&str; 5] = [
+    "https://fastly.jsdelivr.net/gh/LiteLDev/minecraft-windows-gdk-version-db@main/historical_versions.json",
+    "https://cdn.jsdelivr.net/gh/LiteLDev/minecraft-windows-gdk-version-db@main/historical_versions.json",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/LiteLDev/minecraft-windows-gdk-version-db/refs/heads/main/historical_versions.json",
+    "https://ghproxy.cn/https://raw.githubusercontent.com/LiteLDev/minecraft-windows-gdk-version-db/refs/heads/main/historical_versions.json",
+    "https://raw.githubusercontent.com/LiteLDev/minecraft-windows-gdk-version-db/refs/heads/main/historical_versions.json",
+];
+
+/// Lists GDK builds from every source: the LiteLDev mirror list first (no API
+/// rate limit), then the GitHub archive. Either one may fail; the call only
+/// errors when both do. The merge in the caller keeps the later entry for a
+/// build that appears in both, so the archive's published SHA-256 wins.
 pub async fn list_versions(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
+    let mut out = match fetch_historical(client).await {
+        Ok(v) => v,
+        Err(_) => Vec::new(),
+    };
+    match fetch_archive_api(client).await {
+        Ok(v) => out.extend(v),
+        Err(e) if out.is_empty() => return Err(e),
+        Err(_) => {}
+    }
+    Ok(out)
+}
+
+async fn fetch_historical(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
+    let mut last = String::from("no mirror tried");
+    for url in HISTORICAL_URLS {
+        match client
+            .get(url)
+            .header("User-Agent", "GlacierLauncher")
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => match resp.text().await {
+                Ok(body) => return parse_historical(&body),
+                Err(e) => last = e.to_string(),
+            },
+            Ok(resp) => last = format!("HTTP {}", resp.status()),
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(BedrockError::Wu(format!(
+        "GDK version DB unreachable on all mirrors: {last}"
+    )))
+}
+
+/// Parses LiteLDev's `historical_versions.json`. Each entry carries a version
+/// label (e.g. `Release 1.21.100.2`) and direct CDN URLs. Entries without a
+/// four-part version or a URL are skipped.
+pub fn parse_historical(body: &str) -> Result<Vec<WuVersion>> {
+    let root: Value = serde_json::from_str(body)?;
+    let mut out = Vec::new();
+    for (key, channel) in [("releaseVersions", "Release"), ("previewVersions", "Preview")] {
+        let Some(entries) = root.get(key).and_then(Value::as_array) else {
+            continue;
+        };
+        for entry in entries {
+            let label = entry
+                .get("version")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let Some(number) = label.split_whitespace().last() else {
+                continue;
+            };
+            if !is_four_part_numeric(number) {
+                continue;
+            }
+            let Some(url) = entry
+                .get("urls")
+                .and_then(Value::as_array)
+                .and_then(|urls| urls.first())
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            out.push(WuVersion {
+                version: number.to_string(),
+                update_id: String::new(),
+                package_name: url.rsplit('/').next().unwrap_or_default().to_string(),
+                size_bytes: 0,
+                channel: channel.to_string(),
+                source: SOURCE.to_string(),
+                friendly_version: label.to_string(),
+                download_url: url.to_string(),
+                sha256: String::new(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn is_four_part_numeric(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() == 4
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The GitHub archive's releases API. Port of `GdkArchiveService.GetVersionsAsync`.
+async fn fetch_archive_api(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
     let body = client
         .get(API_URL)
         .header("User-Agent", "GlacierLauncher")

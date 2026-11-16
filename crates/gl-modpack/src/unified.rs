@@ -57,6 +57,12 @@ pub struct UnifiedVersion {
     /// Modrinth only; empty for CurseForge (its public API doesn't expose
     /// file hashes on the plain files endpoint used here).
     pub sha1: String,
+    /// Minecraft versions the file targets, when the source reports them.
+    #[serde(default)]
+    pub game_versions: Vec<String>,
+    /// Loaders the file targets (Modrinth only; empty for CurseForge).
+    #[serde(default)]
+    pub loaders: Vec<String>,
 }
 
 impl From<MrProject> for UnifiedMod {
@@ -135,19 +141,21 @@ pub async fn fetch_versions(
     project_id: &str,
 ) -> Result<Vec<UnifiedVersion>> {
     match provider {
-        Provider::Modrinth => {
-            let Some(v) = modrinth.get_latest_version(project_id).await? else {
-                return Ok(Vec::new());
-            };
-            Ok(vec![UnifiedVersion {
+        Provider::Modrinth => Ok(modrinth
+            .list_versions(project_id)
+            .await?
+            .into_iter()
+            .map(|v| UnifiedVersion {
                 version_id: v.id,
                 name: v.name,
                 file_name: v.file_name,
                 download_url: v.url,
                 size: v.size,
                 sha1: v.sha1,
-            }])
-        }
+                game_versions: v.game_versions,
+                loaders: v.loaders,
+            })
+            .collect()),
         Provider::CurseForge => {
             let Some(cf) = curseforge else {
                 return Err(crate::error::ModpackError::MissingApiKey);
@@ -165,6 +173,8 @@ pub async fn fetch_versions(
                     download_url: f.download_url,
                     size: f.file_length,
                     sha1: String::new(),
+                    game_versions: f.game_versions,
+                    loaders: Vec::new(),
                 })
                 .collect())
         }

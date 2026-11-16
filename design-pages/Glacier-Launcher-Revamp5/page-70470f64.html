@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Logs and crashes</title>
+<script src="./asset-92470b36.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 800;src:url("./asset-772a6efb.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 16px"><img src="./asset-0f2bd4d8.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 48px; height: 48px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -12px; width: 4px; height: 20px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.05)">
+      <strong style="font-size: 15px; font-weight: 600">Logs and crashes</strong>
+      <label style="position: relative; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #eaecf6; font-size: 13px; font-weight: 600">
+        <img src="./asset-37393d02.png" alt="" style="width: 18px; height: 18px">
+        <sc-raw-select aria-label="Instance" style="appearance: none; background: none; border: 0; color: #eaecf6; font: 600 13px 'Plus Jakarta Sans'; outline: none; cursor: pointer; padding-right: 4px"><option>Survival 1.21 · Fabric</option><option>Creative 1.20.6</option></sc-raw-select>
+        <svg width="12" height="12" sc-camel-view-box="0 0 24 24" fill="none" stroke="#9aa1b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+      </label>
+      <div style="flex: 1"></div>
+      <button aria-label="Open the live game console" title="Open the live game console" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: #121526; color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"></path></svg></button>
+      <button aria-label="Refresh" title="Refresh" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: #121526; color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg></button>
+      <button aria-label="Export logs for support" title="Export logs for support" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: #121526; color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M10 11h2M10 15h2M10 19h2"></path></svg></button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; padding: 16px 24px">
+      <div style="display: flex; flex-direction: column; gap: 12px; min-height: 0">
+        <span style="font-size: 12px; color: #9aa1b8; padding: 0 4px">{{countLabel}}</span>
+        <div style="display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden">
+          <sc-for list="{{files}}" as="f" hint-placeholder-count="6">
+            <button aria-pressed="{{f.on}}" style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; border: 0; background: {{f.bg}}; color: #eaecf6; text-align: left; cursor: pointer">
+              <span style="width: 32px; height: 32px; border-radius: 8px; flex: none; background: #1a1d33; color: #c3c8da; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"></path></svg></span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
+                <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums">{{f.when}} · {{f.size}}</span>
+              </span>
+              <sc-if value="{{f.crash}}" hint-placeholder-val="{{false}}"><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #f04747; flex: none"><span style="width: 6px; height: 6px; border-radius: 999px; background: #f04747"></span>Crash</span></sc-if>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+
+      <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); padding: 16px">
+        <div style="display: flex; align-items: center; gap: 12px; min-width: 0">
+          <img src="./asset-37393d02.png" alt="" style="width: 18px; height: 18px; flex: none">
+          <span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{openName}}</span>
+          <button aria-label="Share log" style="height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: transparent; color: #c3c8da; font: 600 12px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 6px; cursor: pointer; flex: none"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"></path></svg>Share</button>
+          <sc-if value="{{isCrash}}" hint-placeholder-val="{{false}}"><button aria-label="Explain this crash with AI" style="height: 36px; padding: 0 14px; border-radius: 10px; border: 0; background: #7289da; color: #0a0b14; font: 600 12px 'Plus Jakarta Sans'; display: flex; align-items: center; gap: 6px; cursor: pointer; flex: none"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"></path></svg>Explain with AI</button></sc-if>
+        </div>
+
+        <sc-if value="{{isCrash}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #1a1d33; color: #eaecf6; font-size: 13px; line-height: 1.5; flex: none">
+            <span style="width: 6px; height: 6px; border-radius: 999px; background: #f04747; margin-top: 7px; flex: none"></span>
+            <span>The crash is a missing model file for the cow entity, most likely from a resource pack. Disable the pack and relaunch to confirm.</span>
+          </div>
+        </sc-if>
+
+        <div aria-label="Log contents" style="flex: 1; min-height: 0; overflow: hidden; border-radius: 12px; background: #0c0d18; padding: 12px 16px; font-family: ui-monospace, Consolas, 'Cascadia Mono', monospace; font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums">
+          <sc-for list="{{lines}}" as="l" hint-placeholder-count="12">
+            <div style="white-space: pre-wrap; overflow-wrap: anywhere; color: {{l.c}}">{{l.t}}</div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: 'crash' }; }
+  renderVals() {
+    const s = this.state;
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const fileDefs = [
+      { id: 'crash', name: 'crash-2026-11-15_10.41.14-client.txt', when: 'Just now', size: '6.8 KB', crash: true },
+      { id: 'latest', name: 'latest.log', when: 'Today, 10:41', size: '212.4 KB', crash: false },
+      { id: 'd1', name: 'debug.log', when: 'Today, 09:12', size: '1.1 MB', crash: false },
+      { id: 'c2', name: 'crash-2026-11-10_08.47.22-client.txt', when: 'Nov 10', size: '5.2 KB', crash: true },
+      { id: 'p1', name: 'latest.log.gz', when: 'Nov 9', size: '48.0 KB', crash: false }
+    ];
+    const files = fileDefs.map(f => ({ ...f, on: s.open === f.id, bg: s.open === f.id ? '#1a1d33' : 'transparent', pick: () => this.setState({ open: f.id }) }));
+    const current = fileDefs.find(f => f.id === s.open) || fileDefs[0];
+    const raw = [
+      '[10:41:02] [main/INFO]: Loading Minecraft 1.21.11 with Fabric Loader 0.18.1',
+      '[10:41:03] [main/INFO]: Loading 142 mods',
+      '[10:41:04] [main/WARN]: Mod "Old Font Pack" declares an unknown key in fabric.mod.json',
+      '[10:41:08] [Render thread/DEBUG]: Creating resource reload with 18 packs',
+      '[10:41:12] [Render thread/INFO]: Stopping!',
+      '---- Minecraft Crash Report ----',
+      'Time: 2026-11-15 10:41:14',
+      'Description: Rendering entity in world',
+      'java.lang.NullPointerException: Cannot invoke "Model.render()" because "model" is null',
+      '    at net.minecraft.client.renderer.entity.EntityRenderer.render(EntityRenderer.java:88)',
+      '    at com.example.pack.EntityFixMixin.render(EntityFixMixin.java:41)',
+      'Caused by: java.io.FileNotFoundException: assets/example/models/entity/cow.json',
+      '[10:41:14] [Render thread/ERROR]: Game crashed: NullPointerException'
+    ];
+    const lines = raw.map(t => ({
+      t,
+      c: /\b(FATAL|ERROR)\b|Exception|Caused by:|crash/i.test(t) ? '#f04747' : /\bWARN(ING)?\b/.test(t) ? '#faa61a' : /\b(DEBUG|TRACE)\b/.test(t) ? '#9aa1b8' : '#c3c8da'
+    }));
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html', true),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html'),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      countLabel: fileDefs.length + ' files',
+      files,
+      openName: current.name,
+      isCrash: current.crash,
+      lines
+    };
+  }
+}
+</script>
+
+
+</body></html>

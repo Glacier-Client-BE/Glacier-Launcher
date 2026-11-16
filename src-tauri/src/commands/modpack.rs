@@ -116,6 +116,12 @@ pub struct ModpackInstallResult {
     pub instance_name: String,
     pub files_installed: usize,
     pub files_failed: usize,
+    /// The mod loader the pack was built for (`"fabric"`, `"forge"`, ...),
+    /// if any. Installing a loader needs the progress/event plumbing that
+    /// lives in `install_loader`, so the frontend chains that command right
+    /// after this one instead of the pack silently launching as vanilla.
+    pub loader: Option<String>,
+    pub loader_version: String,
 }
 
 fn scratch_dir(tag: &str) -> PathBuf {
@@ -272,6 +278,8 @@ pub async fn install_curseforge_modpack(
         instance_name: instance.name,
         files_installed: installed,
         files_failed: resolved_failures + download_failures,
+        loader: plan.loader.map(|l| l.as_str().to_string()),
+        loader_version: plan.loader_version.clone(),
     })
 }
 
@@ -369,6 +377,8 @@ pub async fn install_modrinth_modpack(
         instance_name: instance.name,
         files_installed: installed,
         files_failed: failed,
+        loader: plan.loader.map(|l| l.as_str().to_string()),
+        loader_version: plan.loader_version.clone(),
     })
 }
 
@@ -534,6 +544,8 @@ pub async fn update_modpack(
                 instance_name: instance.name,
                 files_installed: installed,
                 files_failed: failed,
+                loader: plan.loader.map(|l| l.as_str().to_string()),
+                loader_version: plan.loader_version.clone(),
             })
         }
         "curseforge" => {
@@ -612,6 +624,8 @@ pub async fn update_modpack(
                 instance_name: instance.name,
                 files_installed: installed,
                 files_failed: resolved_failures + download_failures,
+                loader: plan.loader.map(|l| l.as_str().to_string()),
+                loader_version: plan.loader_version.clone(),
             })
         }
         other => Err(format!("unknown pack source: {other}")),

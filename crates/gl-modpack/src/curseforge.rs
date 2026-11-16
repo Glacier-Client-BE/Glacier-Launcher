@@ -176,6 +176,8 @@ impl CurseForgeClient {
             download_url,
             file_length: length,
             display_name: file_name,
+            sha1: sha1_of(item),
+            game_versions: game_versions_of(item),
         }))
     }
 }
@@ -267,7 +269,31 @@ fn parse_file(item: &Value) -> Option<CfFile> {
         download_url,
         file_length,
         display_name,
+        sha1: sha1_of(item),
+        game_versions: game_versions_of(item),
     })
+}
+
+/// The file's SHA-1 from CurseForge's `hashes` list (algo 1), or empty.
+fn sha1_of(item: &Value) -> String {
+    item.get("hashes")
+        .and_then(Value::as_array)
+        .and_then(|hashes| {
+            hashes
+                .iter()
+                .find(|h| h.get("algo").and_then(Value::as_i64) == Some(1))
+        })
+        .and_then(|h| h.get("value"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+fn game_versions_of(item: &Value) -> Vec<String> {
+    item.get("gameVersions")
+        .and_then(Value::as_array)
+        .map(|versions| versions.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
 }
 
 /// Minimal percent-encoding for query parameters (avoids pulling in a full

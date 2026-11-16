@@ -1,0 +1,306 @@
+/* Cover cards, shared by every panel that lists things with a picture:
+   a wide image on top, an icon overlapping its lower-left corner, then the
+   text. Pair with lib/components/Cover.svelte.
+
+   Motion rules (weak GPUs): only transform, opacity, background-color and
+   border-color transition; no shadows, filters or will-change. */
+
+.cv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+    gap: 14px;
+}
+
+.cv-card {
+    --cv-tint: var(--accent);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-radius: var(--r-md);
+    background: var(--bg-item);
+    border: 1px solid var(--line-strong);
+    overflow: hidden;
+    transition: transform var(--t), border-color var(--t), background-color var(--t);
+}
+
+.cv-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--cv-tint) 55%, transparent);
+}
+
+.cv-card.is-active {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cv-card:hover {
+        transform: none;
+    }
+}
+
+.cv {
+    position: relative;
+    height: var(--cv-h, 96px);
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--bg-panel);
+}
+
+.cv.is-generated {
+    background:
+        radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--cv-tint) 55%, transparent), transparent 60%),
+        linear-gradient(135deg, color-mix(in srgb, var(--cv-tint) 22%, var(--bg-panel)), var(--bg-panel));
+}
+
+.cv-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cv-mark {
+    position: absolute;
+    top: 50%;
+    right: 16px;
+    width: 64px;
+    height: 64px;
+    margin-top: -32px;
+    object-fit: contain;
+    opacity: 0.16;
+}
+
+.cv-shade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.45), transparent 70%);
+}
+
+.cv-over {
+    position: absolute;
+    inset: 8px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.cv-over > * {
+    pointer-events: auto;
+}
+
+/* Small translucent pill laid over a cover (status, version, count). */
+.cv-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: var(--r-pill);
+    background: rgba(8, 9, 14, 0.62);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Round translucent icon button over a cover (menu, favourite). */
+.cv-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(8, 9, 14, 0.62);
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color var(--t);
+}
+
+.cv-btn:hover {
+    background: rgba(8, 9, 14, 0.82);
+}
+
+/* The card's identity icon, overlapping the cover's lower-left edge. */
+.cv-icon {
+    position: relative;
+    z-index: 1;
+    width: 52px;
+    height: 52px;
+    margin: -26px 0 0 14px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--r-sm);
+    background: var(--bg-panel);
+    border: 3px solid var(--bg-panel);
+    box-sizing: border-box;
+}
+
+.cv-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    image-rendering: auto;
+}
+
+.cv-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 8px 14px 14px;
+}
+
+.cv-title {
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cv-sub {
+    min-width: 0;
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cv-desc {
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-dim);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.cv-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.cv-actions > .btn-sm:first-child {
+    flex: 1;
+    justify-content: center;
+}
+
+/* Skeleton card matching the shape above. */
+.cv-card.is-skeleton .cv {
+    background: var(--bg-item-hover);
+}
+
+/* Card footer: one primary state/action on the left, tools on the right. */
+.cv-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+.cv-foot-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    min-width: 0;
+}
+.cv-select,
+.cv-selected,
+.cv-tool {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--r-pill);
+    border: 1px solid transparent;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--t), color var(--t), border-color var(--t);
+}
+.cv-select {
+    background: var(--bg-item-hover);
+    color: var(--text);
+    border-color: var(--line-strong);
+}
+.cv-select:hover:not(:disabled) {
+    background: var(--accent-bg);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.cv-select.is-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+.cv-select.is-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+.cv-select:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.cv-selected {
+    background: var(--accent-bg);
+    color: var(--accent-hover);
+    cursor: default;
+}
+.cv-selected.is-busy {
+    background: var(--bg-item-hover);
+    color: var(--text-dim);
+}
+.cv-tool {
+    position: relative;
+    background: transparent;
+    color: var(--text-dim);
+    padding: 0 10px;
+}
+.cv-tool:hover {
+    background: var(--bg-item-hover);
+    color: var(--text);
+}
+.cv-tool.is-accent {
+    color: var(--accent-hover);
+    background: var(--accent-bg);
+}
+.cv-tool.is-danger:hover {
+    background: var(--red-bg);
+    color: var(--red);
+}
+.cv-foot .lib-more {
+    margin-left: 0;
+}
+.cv-select:focus-visible,
+.cv-tool:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.cv-foot > .cv-select,
+.cv-foot > .cv-selected {
+    flex: 1;
+    min-width: 0;
+}
+.cv-foot-tools {
+    margin-left: 0;
+}

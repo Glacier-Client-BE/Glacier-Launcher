@@ -31,8 +31,14 @@ use tokio::process::Child;
 #[derive(Debug, Clone)]
 pub struct JavaLaunchRequest {
     pub version_id: String,
-    /// `.minecraft`-shaped directory for this instance (mirrors `MinecraftDir`).
+    /// `.minecraft`-shaped directory holding `versions/`, `libraries/` and
+    /// `assets/` (mirrors `MinecraftDir`). For Glacier-managed instances this
+    /// is the shared Java root every install command writes into.
     pub mc_dir: PathBuf,
+    /// The game's working directory (`--gameDir`): where saves, mods, config
+    /// and screenshots live. Equals `mc_dir` for a self-contained
+    /// `.minecraft`, or the instance's own folder for a managed instance.
+    pub game_dir: PathBuf,
     /// Explicit runtime path from Settings → Java Runtime, if set.
     pub explicit_java_path: Option<PathBuf>,
     /// Root under which bundled runtimes may already exist (`<mcDir>/runtime`).
@@ -141,7 +147,7 @@ pub async fn launch(req: JavaLaunchRequest) -> Result<LaunchedJava> {
     )?;
     let auth = req.auth.clone_for_log();
     let mut game_args =
-        jl::build_game_args(&profile, &req.mc_dir, &req.version_id, &auth, &req.options);
+        jl::build_game_args(&profile, &req.game_dir, &req.version_id, &auth, &req.options);
     game_args.extend(req.extra_game_args.iter().cloned());
 
     let command_line = sanitise(
@@ -161,7 +167,7 @@ pub async fn launch(req: JavaLaunchRequest) -> Result<LaunchedJava> {
         &classpath,
         &profile.main_class,
         &game_args,
-        &req.mc_dir,
+        &req.game_dir,
     )?;
 
     let pid = child

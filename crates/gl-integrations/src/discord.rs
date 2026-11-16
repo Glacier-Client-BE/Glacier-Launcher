@@ -4,6 +4,11 @@
 //! (named pipe on Windows, unix socket elsewhere) to the running Discord
 //! client via the `discord-rich-presence` crate rather than hand-rolling the
 //! Discord IPC protocol.
+//!
+//! The service is "enabled" once the user turns RPC on, and stays enabled
+//! even when Discord isn't running. Every presence update reconnects on demand,
+//! so Discord can be opened or restarted after the launcher without the
+//! user toggling RPC again.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -18,7 +23,8 @@ const APPLICATION_ID: &str = "1482726422094024779";
 /// Java).
 pub struct DiscordRpcService {
     client: Option<DiscordIpcClient>,
-    running: bool,
+    /// User wants RPC on. Stays true while Discord is closed so we can connect later.
+    enabled: bool,
 }
 
 impl Default for DiscordRpcService {
@@ -31,63 +37,40 @@ impl DiscordRpcService {
     pub fn new() -> Self {
         Self {
             client: None,
-            running: false,
+            enabled: false,
         }
     }
 
+    /// True while an IPC connection to Discord is open.
     pub fn is_running(&self) -> bool {
-        self.running
+        self.client.is_some()
     }
 
-    /// Connects to the local Discord client and sets the idle presence.
-    /// Mirrors `Start()` in the C# service: failures are swallowed (logged)
-    /// rather than propagated, since Discord may simply not be running.
-    pub fn start(&mut self) {
-        if self.running {
-            return;
+    /// Enables RPC and connects to the local Discord client, then sets the idle
+    /// presence. Returns an error when Discord isn't reachable, so the UI can
+    /// tell the user why nothing shows. RPC stays enabled either way and
+    /// reconnects on the next presence update.
+    pub fn start(&mut self) -> Result<(), String> {
+        self.enabled = true;
+        if self.client.is_some() {
+            return Ok(());
         }
-
-        let mut client = match DiscordIpcClient::new(APPLICATION_ID) {
-            Ok(c) => c,
-            Err(err) => {
-                warn!("[Discord RPC] failed to construct client: {err}");
-                return;
-            }
-        };
-
-        match client.connect() {
-            Ok(()) => {
-                self.client = Some(client);
-                self.running = true;
-                self.set_idle_presence();
-            }
-            Err(err) => {
-                warn!("[Discord RPC] {err}");
-            }
-        }
+        self.connect()?;
+        self.set_idle_presence();
+        Ok(())
     }
 
-    /// Clears the presence and closes the IPC connection. Mirrors `Stop()`.
+    /// Clears the presence, closes the IPC connection and disables RPC.
     pub fn stop(&mut self) {
-        if !self.running {
-            return;
-        }
+        self.enabled = false;
         if let Some(mut client) = self.client.take() {
             let _ = client.clear_activity();
             let _ = client.close();
         }
-        self.running = false;
     }
 
     /// Sets the "In the Launcher / Selecting a version" idle presence.
     pub fn set_idle_presence(&mut self) {
-        let Some(client) = self.client.as_mut() else {
-            return;
-        };
-        if !self.running {
-            return;
-        }
-
         let activity = Activity::new()
             .details("In the Launcher")
             .state("Selecting a version")
@@ -97,10 +80,7 @@ impl DiscordRpcService {
                     .large_text("Glacier Launcher"),
             )
             .timestamps(Timestamps::new().start(now_unix()));
-
-        if let Err(err) = client.set_activity(activity) {
-            warn!("[Discord RPC] failed to set idle presence: {err}");
-        }
+        self.push(activity);
     }
 
     /// Sets the "Playing Minecraft Bedrock" presence.
@@ -108,13 +88,6 @@ impl DiscordRpcService {
     /// `client_name` mirrors the C# switch over the Bedrock client variant
     /// (Flarial, OderSo, Custom DLL, Vanilla, default = Latite).
     pub fn set_in_game_presence(&mut self, version_tag: &str, client_name: Option<&str>) {
-        let Some(client) = self.client.as_mut() else {
-            return;
-        };
-        if !self.running {
-            return;
-        }
-
         let state = match client_name {
             Some("Flarial Client") => "Using Flarial".to_string(),
             Some("OderSo Client") => {
@@ -152,23 +125,13 @@ impl DiscordRpcService {
                     .small_text("Glacier Launcher"),
             )
             .timestamps(Timestamps::new().start(now_unix()));
-
-        if let Err(err) = client.set_activity(activity) {
-            warn!("[Discord RPC] failed to set in-game presence: {err}");
-        }
+        self.push(activity);
     }
 
     /// Sets the "Playing Minecraft Java" presence.
     ///
     /// `variant` mirrors the C# switch over Lunar / Badlion / default.
     pub fn set_java_in_game_presence(&mut self, version_id: &str, variant: Option<&str>) {
-        let Some(client) = self.client.as_mut() else {
-            return;
-        };
-        if !self.running {
-            return;
-        }
-
         let state = match variant {
             Some("Lunar") => {
                 if version_id.is_empty() {
@@ -207,9 +170,40 @@ impl DiscordRpcService {
                     .small_text("Glacier Launcher"),
             )
             .timestamps(Timestamps::new().start(now_unix()));
+        self.push(activity);
+    }
 
+    /// Opens the IPC connection if RPC is enabled and Discord is reachable.
+    fn connect(&mut self) -> Result<(), String> {
+        let mut client = DiscordIpcClient::new(APPLICATION_ID)
+            .map_err(|e| format!("failed to construct Discord client: {e}"))?;
+        client.connect().map_err(|e| {
+            format!("Discord isn't running or refused the connection ({e})")
+        })?;
+        self.client = Some(client);
+        Ok(())
+    }
+
+    /// Sends one activity. Does nothing when RPC is off. Connects on demand, so
+    /// Discord opened after the launcher still gets the presence. If the send
+    /// fails (Discord closed or restarted), the connection is dropped and the
+    /// next update reconnects.
+    fn push(&mut self, activity: Activity) {
+        if !self.enabled {
+            return;
+        }
+        if self.client.is_none() {
+            if let Err(err) = self.connect() {
+                warn!("[Discord RPC] {err}");
+                return;
+            }
+        }
+        let Some(client) = self.client.as_mut() else {
+            return;
+        };
         if let Err(err) = client.set_activity(activity) {
-            warn!("[Discord RPC] failed to set java in-game presence: {err}");
+            warn!("[Discord RPC] failed to set presence, will reconnect: {err}");
+            self.client = None;
         }
     }
 }

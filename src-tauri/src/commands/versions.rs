@@ -197,8 +197,12 @@ pub async fn list_vanilla_bedrock_versions(
 ) -> Result<Vec<WuVersion>, String> {
     use std::collections::HashMap;
 
-    let community = gl_bedrock::community_db::list_versions(&state.http).await;
-    let wu = gl_bedrock::wu::list_versions(&state.http).await;
+    let cache = gl_download::TextCache::new(gl_settings::launcher_root().join("cache"));
+    let community = gl_bedrock::community_db::list_versions_cached(&state.http, &cache).await;
+    let wu = match gl_bedrock::wu::client() {
+        Ok(client) => gl_bedrock::wu::list_versions(&client).await,
+        Err(e) => Err(gl_bedrock::BedrockError::Wu(format!("TLS setup failed: {e}"))),
+    };
     let gdk = gl_bedrock::gdk::list_versions(&state.http).await;
 
     let mut errors = Vec::new();
@@ -283,7 +287,8 @@ pub async fn download_vanilla_bedrock_version(
         };
         (version.download_url.clone(), sha)
     } else {
-        let resolved = gl_bedrock::wu::get_download_url(&state.http, &version.update_id)
+        let wu_client = gl_bedrock::wu::client().map_err(|e| e.to_string())?;
+        let resolved = gl_bedrock::wu::get_download_url(&wu_client, &version.update_id)
             .await
             .map_err(|e| e.to_string())?
             .ok_or_else(|| "Could not resolve a download URL for this version.".to_string())?;

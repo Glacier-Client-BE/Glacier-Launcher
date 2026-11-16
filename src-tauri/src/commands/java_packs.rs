@@ -35,6 +35,39 @@ fn instance_mods_dir(state: &State<'_, AppState>, instance_id: &str) -> Result<P
     Ok(svc.path_for_instance(instance_id, "mods"))
 }
 
+// ── Schematics ──────────────────────────────────────────────────────────────
+
+/// Files in the instance's `schematics` folder (Litematica and similar). A
+/// missing folder is an empty list. `modified_at` is left empty because the
+/// panel only counts these files.
+#[tauri::command]
+pub async fn list_java_schematics(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<Vec<JavaInstanceFile>, String> {
+    let dir = instance_mc_dir(&state, &instance_id)?.join("schematics");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        out.push(JavaInstanceFile {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            path: path.to_string_lossy().into_owned(),
+            kind: "schematic".to_string(),
+            size_bytes,
+            modified_at: String::new(),
+            is_disabled: false,
+        });
+    }
+    Ok(out)
+}
+
 // ── Resource packs / shader packs ───────────────────────────────────────────
 
 #[tauri::command]

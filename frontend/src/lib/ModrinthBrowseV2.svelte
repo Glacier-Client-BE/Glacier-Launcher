@@ -1,19 +1,11 @@
 <script lang="ts">
   import { t } from './i18nStore.svelte'
   /**
-   * Phase 8 — Modrinth browse v2. Uses the EXISTING
-   * `search_modrinth_projects`/`install_modrinth_mod` commands
-   * (`src-tauri/src/commands/java_mods.rs`) — there is no
-   * `get_modrinth_project_details`-equivalent command in this codebase, so
-   * the "detail sub-view" works from the search hit's own fields
-   * (title/description/author/downloads/category) and its gallery/full
-   * version list are rendered disabled-with-tooltip rather than faked.
-   *
-   * `search_modrinth_projects` only accepts `query`/`project_type`/`offset`
-   * — no loader/version/category facet params — so the sidebar's loader
-   * checkboxes, MC-version box, and category filter are applied
-   * client-side over the fetched page rather than sent to the backend.
-   * This is a deliberate scope call, called out in PARITY.md.
+   * Phase 8 — Modrinth browse v2. Uses `search_modrinth_projects`,
+   * `get_modrinth_project_details` and `install_modrinth_mod`
+   * (`src-tauri/src/commands/java_mods.rs`). The loader, Minecraft version,
+   * category and sort filters are sent to Modrinth as server-side facets.
+   * The detail view loads the project's gallery and full version list on demand.
    *
    * N5100 constraint: the result list only ever mounts a small window of
    * DOM nodes (visible slice + overscan) via manual scroll-position math,
@@ -24,6 +16,12 @@
   import { onMount } from 'svelte'
   import Spinner from './components/Spinner.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
+  import PanelHeader from './components/PanelHeader.svelte'
+  import { swr } from './ui/swr'
+  import { once, isBusy } from './ui/once'
+
+  const SEARCH_TTL_MS = 60_000
+  const DETAILS_TTL_MS = 10 * 60_000
 
   /** Mirrors `gl_modpack::models::MrProject` (Rust). */
   type MrProject = {
@@ -53,11 +51,6 @@
     onToast?.(message, kind)
   }
 
-  const MISSING_PROJECT_DETAILS =
-    'Unavailable: needs a get_modrinth_project_details-equivalent command (gallery + full version list)'
-  const MISSING_SERVER_SIDE_FACETS =
-    'Filtered client-side: search_modrinth_projects has no loader/version/category facet params yet'
-
   const LOADERS = ['fabric', 'forge', 'quilt', 'neoforge'] as const
   const SORTS = [
     { id: 'relevance', label: 'Relevance' },
@@ -86,11 +79,31 @@
     error = ''
     if (reset) offset = 0
     try {
-      const res = await invoke<{ projects: MrProject[]; total_count: number }>(
-        'search_modrinth_projects',
-        { query, projectType: 'mod', offset },
-      )
+      type SearchRes = { projects: MrProject[]; total_count: number }
+      const args = {
+        query,
+        projectType: 'mod',
+        offset,
+        loaders: [...selectedLoaders],
+        gameVersion: mcVersion.trim(),
+        category: category.trim(),
+        // "title" is not a Modrinth index; it is sorted on the client below.
+        sort: sort === 'title' ? 'relevance' : sort,
+      }
+      const fetcher = () => invoke<SearchRes>('search_modrinth_projects', args)
+      // First pages are cached per full filter set (query included); paging is always live.
+      const res = reset
+        ? await swr<SearchRes>('modrinth:search:' + JSON.stringify({ ...args, loaders: [...args.loaders].sort() }), fetcher, {
+            ttlMs: SEARCH_TTL_MS,
+            onUpdate: (fresh) => {
+              if (token !== searchToken || !fresh?.projects) return
+              results = fresh.projects
+              totalCount = fresh.total_count
+            },
+          })
+        : await fetcher()
       if (token !== searchToken) return
+      if (!res || !Array.isArray(res.projects)) throw new Error('Unexpected response from Modrinth')
       results = reset ? res.projects : [...results, ...res.projects]
       totalCount = res.total_count
     } catch (e) {
@@ -101,9 +114,12 @@
   }
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
-  function onQueryInput() {
+  function scheduleSearch() {
     clearTimeout(debounceTimer)
     debounceTimer = setTimeout(() => runSearch(true), 250)
+  }
+  function onQueryInput() {
+    scheduleSearch()
   }
 
   runSearch(true)
@@ -113,28 +129,20 @@
     if (s.has(l)) s.delete(l)
     else s.add(l)
     selectedLoaders = s
+    scheduleSearch()
   }
 
-  // Client-side filter + sort (see the module-level note on facet support).
+  // Sort: "title" is applied client-side; the other orders come from Modrinth.
   const filtered = $derived.by(() => {
-    let list = results
-    if (selectedLoaders.size > 0) {
-      list = list.filter((p) =>
-        [...selectedLoaders].some((l) => p.description.toLowerCase().includes(l) || p.title.toLowerCase().includes(l)),
-      )
-    }
-    if (category.trim()) {
-      const c = category.trim().toLowerCase()
-      list = list.filter((p) => (p.category_name ?? '').toLowerCase().includes(c))
-    }
-    const sorted = [...list]
+    const sorted = [...results]
     if (sort === 'downloads') sorted.sort((a, b) => b.downloads - a.downloads)
     else if (sort === 'title') sorted.sort((a, b) => a.title.localeCompare(b.title))
     return sorted
   })
 
   // ---- windowed rendering (N5100: cap DOM nodes for an unbounded list) ----
-  const ROW_HEIGHT = 84
+  // 72px row + 8px gap = 80, matching .modrinth-v2-card in the style block.
+  const ROW_HEIGHT = 80
   const OVERSCAN = 4
   let viewportEl: HTMLDivElement | undefined
   let viewportHeight = $state(600)
@@ -173,6 +181,49 @@
 
   // -- detail sub-view --------------------------------------------------
   let detailProject = $state<MrProject | null>(null)
+
+  /** Mirrors `gl_modpack::models::MrProjectDetails` (Rust). */
+  type MrProjectDetails = {
+    gallery: { url: string; title?: string | null; description?: string | null }[]
+    versions: {
+      name: string
+      version_number: string
+      game_versions: string[]
+      loaders: string[]
+      date_published: string
+      downloads: number
+    }[]
+  }
+
+  /** Which extra section the detail dialog shows; loaded on first open. */
+  let detailView = $state<'gallery' | 'versions' | null>(null)
+  let details = $state<MrProjectDetails | null>(null)
+  let detailsLoading = $state(false)
+  let detailsError = $state('')
+
+  async function showDetails(view: 'gallery' | 'versions') {
+    if (!detailProject) return
+    detailView = view
+    if (details || detailsLoading) return
+    detailsLoading = true
+    detailsError = ''
+    try {
+      const pid = detailProject.id
+      const d = await swr<MrProjectDetails>('modrinth:details:' + pid, () => invoke<MrProjectDetails>('get_modrinth_project_details', { projectId: pid }), { ttlMs: DETAILS_TTL_MS })
+      if (detailProject?.id === pid) details = d
+    } catch (e) {
+      detailsError = String(e)
+    } finally {
+      detailsLoading = false
+    }
+  }
+
+  function closeDetail() {
+    detailProject = null
+    detailView = null
+    details = null
+    detailsError = ''
+  }
   let installing = $state(false)
 
   onMount(() => {
@@ -189,6 +240,9 @@
       toast('Pick an instance first.', 'error')
       return
     }
+    await once('mr-install:' + instanceId + ':' + p.id, () => installInner(p))
+  }
+  async function installInner(p: MrProject) {
     installing = true
     try {
       const res = await invoke<{ file_name: string; dependency_warnings: { title: string; installed: boolean }[] }>(
@@ -209,120 +263,389 @@
 </script>
 
 <style>
-  /* Each row is windowed at ROW_HEIGHT (84px) = 76px card + 8px gap. */
+  /* Board: result rows on the left, a 320px column of 16px filter cards
+     on the right, one 44px search field, one accent action per row at most. */
+  .modrinth-v2 {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+    padding: 16px 24px;
+    box-sizing: border-box;
+    font-variant-numeric: tabular-nums;
+  }
+  .modrinth-v2-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+  }
+  .modrinth-v2-search {
+    height: 44px;
+    box-sizing: border-box;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text-dim);
+  }
+  .modrinth-v2-search:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .modrinth-v2-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    background: none;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+  .modrinth-v2-search input::placeholder {
+    color: var(--text-dim);
+  }
+  .modrinth-v2-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  /* 72 row + 8 margin = 80, matching ROW_HEIGHT in the script. */
   .modrinth-v2-card {
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
-    height: 76px;
+    height: 72px;
     margin-bottom: 8px;
-    padding: var(--card-pad-y) var(--card-pad-x);
-    background: var(--bg-item);
-    border: none;
-    border-radius: var(--r-md);
-    box-shadow: var(--shadow-sm);
+    padding: 0 12px 0 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
     color: var(--text);
-    text-align: left;
-    font-family: inherit;
-    cursor: pointer;
-    transition: background var(--t);
+    transition: background-color var(--t), border-color var(--t);
   }
   .modrinth-v2-card:hover {
-    background: var(--bg-item-hover);
-  }
-  .modrinth-v2-card:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    background: var(--bg-raised);
+    border-color: var(--line-strong);
   }
   .modrinth-v2-icon {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     flex-shrink: 0;
-    border-radius: var(--r-sm);
+    border-radius: 10px;
     object-fit: cover;
-    background: var(--bg-inset);
-  }
-  .modrinth-v2-icon-lg {
-    width: 64px;
-    height: 64px;
-    border-radius: var(--r-md);
-    object-fit: cover;
-    background: var(--bg-inset);
+    background: var(--bg-raised);
   }
   .modrinth-v2-card-body {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
+    min-width: 0;
+  }
+  .modrinth-v2-card-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
   }
   .modrinth-v2-card-title {
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .modrinth-v2-pill {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 7px;
+    border: 0;
+    background: var(--bg-item);
+    color: var(--text-dim);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-transform: capitalize;
   }
   .modrinth-v2-card-desc {
-    font-size: 12px;
-    color: var(--text-dim);
+    font-size: 13px;
+    color: var(--text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .modrinth-v2-card-meta {
     display: flex;
-    gap: 10px;
-    font-size: 11px;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .modrinth-v2-card-meta span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .modrinth-v2-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .modrinth-v2-btn {
+    height: 32px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 0;
+    background: var(--line-strong);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--t), opacity var(--t);
+  }
+  .modrinth-v2-btn:hover:not(:disabled) {
+    background: var(--bg-item-hover);
+  }
+  .modrinth-v2-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .modrinth-v2-more {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .modrinth-v2-more:hover {
+    background: var(--line);
+    color: var(--text);
+  }
+  .modrinth-v2-btn:focus-visible,
+  .modrinth-v2-more:focus-visible,
+  .modrinth-v2-chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Right column: a stack of 16px cards, 12px apart (contract rule 6). */
+  .modrinth-v2-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .modrinth-v2-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    flex: none;
+  }
+  .modrinth-v2-panel h3 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--text-dim);
   }
+  .modrinth-v2-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .modrinth-v2-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .modrinth-v2-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .modrinth-v2-chip {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: capitalize;
+    cursor: pointer;
+    transition: background-color var(--t), border-color var(--t), color var(--t);
+  }
+  .modrinth-v2-chip:hover {
+    background: var(--bg-item);
+    color: var(--text);
+  }
+  .modrinth-v2-chip.on,
+  .modrinth-v2-chip[aria-pressed='true'] {
+    background: var(--line-strong);
+    border-color: color-mix(in srgb, var(--text) 16%, transparent);
+    color: var(--text);
+  }
+  .modrinth-v2-more-filters summary {
+    height: 36px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+  .modrinth-v2-more-filters summary:hover {
+    background: var(--bg-item);
+    color: var(--text);
+  }
+  .modrinth-v2-more-filters[open] summary {
+    margin-bottom: 0;
+  }
+  .modrinth-v2-more-filters .modrinth-v2-group + .wizard-field,
+  .modrinth-v2-more-filters .wizard-field + .wizard-field {
+    margin-top: 0;
+  }
+  .modrinth-v2-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+    max-height: 260px;
+    overflow: auto;
+  }
+  .modrinth-v2-gallery figure {
+    margin: 0;
+  }
+  .modrinth-v2-gallery img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 10px;
+    background: var(--bg-raised);
+  }
+  .modrinth-v2-gallery figcaption {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-dim);
+  }
+  .modrinth-v2-versions {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 260px;
+    overflow: auto;
+    font-size: 12px;
+  }
+  .modrinth-v2-versions li {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 8px 0;
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--line);
+  }
+  .modrinth-v2-icon-lg {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: var(--bg-raised);
+  }
+  .mod-icon-fallback {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: var(--bg-raised);
+    color: var(--text-muted);
+  }
+  .mod-icon-fallback-lg {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+  }
+  .modrinth-v2-error {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .modrinth-v2-error .error-text {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .modrinth-v2-icon-svg {
+    flex: none;
+    display: block;
+  }
+  .modrinth-v2-card { height: 104px; box-sizing: border-box; gap: 14px; padding: 14px; border-radius: 16px; align-items: flex-start; }
+  .modrinth-v2-icon { width: 72px; height: 72px; flex: none; border-radius: 10px; background: var(--bg-raised); }
+  .modrinth-v2-card-title { font-size: 16px; }
+  .modrinth-v2-actions { align-self: stretch; }
+  .modrinth-v2-btn { padding: 0 16px; border-radius: 10px; font-weight: 600; font-size: 12px; }
+  .modrinth-v2-chip[aria-pressed='true'] { background: var(--line-strong); border-color: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
 </style>
 
-<div class="modrinth-v2">
-  <div class="modrinth-v2-sidebar">
-    <h3>{t('x.filters')}</h3>
-    <div class="modrinth-v2-filter-group">
-      <span class="wizard-hint">{t('x.loader')}</span>
-      {#each LOADERS as l}
-        <label class="modrinth-v2-checkbox" data-tooltip={MISSING_SERVER_SIDE_FACETS}>
-          <input type="checkbox" checked={selectedLoaders.has(l)} onchange={() => toggleLoader(l)} />
-          {l}
-        </label>
-      {/each}
-    </div>
-    <label class="wizard-field">
-      <span>{t('x.mcVersion')}</span>
-      <input class="setting-input" bind:value={mcVersion} placeholder="e.g. 1.21.1" data-tooltip={MISSING_SERVER_SIDE_FACETS} />
-    </label>
-    <label class="wizard-field">
-      <span>{t('label.category')}</span>
-      <input class="setting-input" bind:value={category} placeholder="e.g. adventure" />
-    </label>
-    <label class="wizard-field">
-      <span>{t('x.sort')}</span>
-      <select class="setting-select" bind:value={sort}>
-        {#each SORTS as s}
-          <option value={s.id}>{s.label}</option>
-        {/each}
-      </select>
-    </label>
-  </div>
+<PanelHeader title="" {onBack} />
 
+<div class="modrinth-v2">
   <div class="modrinth-v2-main">
-    <div class="modrinth-v2-search-row">
+    <label class="modrinth-v2-search">
+      <svg class="modrinth-v2-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input
-        class="setting-input"
         aria-label={t('ph.searchModrinthMods')}
         placeholder={t('ph.searchModrinthMods')}
         bind:value={query}
         oninput={onQueryInput}
       />
-      {#if onBack}<button class="btn-sm" onclick={onBack}>{t('common.close')}</button>{/if}
-    </div>
+    </label>
 
-    {#if error}<p class="error-text">{error}</p>{/if}
+    {#if error}
+      <div class="modrinth-v2-error">
+        <p class="error-text">{error}</p>
+        <button type="button" class="modrinth-v2-btn" onclick={() => runSearch(true)}>{t('common.retry')}</button>
+      </div>
+    {/if}
 
     <div
       class="modrinth-v2-viewport"
@@ -332,17 +655,43 @@
       <div class="modrinth-v2-spacer" style="height:{totalHeight}px;">
         <div class="modrinth-v2-window" style="transform:translateY({topPad}px);">
           {#each visibleSlice as p (p.id)}
-            <button type="button" class="modrinth-v2-card" onclick={() => (detailProject = p)}>
-              <img class="modrinth-v2-icon" src={p.icon_url || '/vendor/img/placeholder-mod.png'} alt="" loading="lazy" />
+            <div class="modrinth-v2-card">
+              {#if p.icon_url}
+                <img class="modrinth-v2-icon" src={p.icon_url} alt="" loading="lazy" />
+              {:else}
+                <span class="mod-icon-fallback" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+                </span>
+              {/if}
               <div class="modrinth-v2-card-body">
-                <div class="modrinth-v2-card-title">{p.title}</div>
-                <div class="modrinth-v2-card-desc">{p.description}</div>
+                <div class="modrinth-v2-card-top">
+                  <div class="modrinth-v2-card-title" title={p.title}>{p.title}</div>
+                  <span class="modrinth-v2-pill">{p.project_type}</span>
+                </div>
+                <div class="modrinth-v2-card-desc" title={p.description}>{p.description}</div>
                 <div class="modrinth-v2-card-meta">
+                  <span>Modrinth</span>
                   <span>{p.author}</span>
                   <span>{p.downloads.toLocaleString()} downloads</span>
                 </div>
               </div>
-            </button>
+              <div class="modrinth-v2-actions">
+                <button
+                  type="button"
+                  class="modrinth-v2-btn"
+                  onclick={() => install(p)}
+                  disabled={installing || !instanceId || isBusy('mr-install:' + instanceId + ':' + p.id)}
+                >Install</button>
+                <button
+                  type="button"
+                  class="modrinth-v2-more"
+                  aria-label="More actions"
+                  onclick={() => { details = null; detailView = null; detailsError = ''; detailProject = p }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.75" fill="currentColor"/><circle cx="12" cy="12" r="1.75" fill="currentColor"/><circle cx="19" cy="12" r="1.75" fill="currentColor"/></svg>
+                </button>
+              </div>
+            </div>
           {/each}
         </div>
       </div>
@@ -350,25 +699,76 @@
         <ListSkeleton rows={4} />
       {/if}
       {#if !loading && filtered.length === 0}
-        <div class="empty-state"><p>{t('x.noResults')}</p></div>
+        <div class="empty-state">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <span>{t('x.noResults')}</span>
+          <small>Try a different search, or change the filters on the right.</small>
+        </div>
       {/if}
     </div>
   </div>
+
+  <aside class="modrinth-v2-sidebar">
+    <div class="modrinth-v2-panel">
+      <h3>{t('x.filters')}</h3>
+      <div class="modrinth-v2-group">
+        <span class="modrinth-v2-label">{t('x.loader')}</span>
+        <div class="modrinth-v2-chips">
+          {#each LOADERS.slice(0, 3) as l (l)}
+            <button type="button" class="modrinth-v2-chip" aria-pressed={selectedLoaders.has(l)} onclick={() => toggleLoader(l)}>{l}</button>
+          {/each}
+        </div>
+      </div>
+      <label class="modrinth-v2-group">
+        <span class="modrinth-v2-label">{t('x.sort')}</span>
+        <select class="setting-select" bind:value={sort} onchange={scheduleSearch}>
+          {#each SORTS as s (s.id)}
+            <option value={s.id}>{s.label}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
+    <details class="modrinth-v2-more-filters modrinth-v2-panel">
+      <summary>More filters</summary>
+      <div class="modrinth-v2-group">
+        <span class="modrinth-v2-label">{t('x.loader')}</span>
+        <div class="modrinth-v2-chips">
+          {#each LOADERS.slice(3) as l (l)}
+            <button type="button" class="modrinth-v2-chip" aria-pressed={selectedLoaders.has(l)} onclick={() => toggleLoader(l)}>{l}</button>
+          {/each}
+        </div>
+      </div>
+      <label class="wizard-field">
+        <span>{t('x.mcVersion')}</span>
+        <input class="setting-input" bind:value={mcVersion} oninput={scheduleSearch} placeholder="e.g. 1.21.1" />
+      </label>
+      <label class="wizard-field">
+        <span>{t('label.category')}</span>
+        <input class="setting-input" bind:value={category} oninput={scheduleSearch} placeholder="e.g. adventure" />
+      </label>
+    </details>
+  </aside>
 </div>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && detailProject) detailProject = null }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && detailProject) closeDetail() }} />
 
 {#if detailProject}
-  <div class="wizard-overlay" role="presentation" onclick={(e) => e.target === e.currentTarget && (detailProject = null)}>
+  <div class="wizard-overlay" role="presentation" onclick={(e) => e.target === e.currentTarget && closeDetail()}>
     <div class="wizard-card modrinth-v2-detail">
       <div class="wizard-head">
         <h2>{detailProject.title}</h2>
-        <button class="panel-icon-btn" onclick={() => (detailProject = null)} aria-label={t('tt.close')}>
-          <i class="fa-solid fa-xmark"></i>
+        <button class="panel-icon-btn" onclick={closeDetail} aria-label={t('tt.close')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
       <div class="wizard-body">
-        <img class="modrinth-v2-icon-lg" src={detailProject.icon_url || '/vendor/img/placeholder-mod.png'} alt="" />
+        {#if detailProject.icon_url}
+          <img class="modrinth-v2-icon-lg" src={detailProject.icon_url} alt="" />
+        {:else}
+          <span class="mod-icon-fallback mod-icon-fallback-lg" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+          </span>
+        {/if}
         <p>{detailProject.description}</p>
         <div class="wizard-review">
           <div><strong>{t('x.author')}</strong><span>{detailProject.author}</span></div>
@@ -376,25 +776,54 @@
           <div><strong>{t('x.type')}</strong><span>{detailProject.project_type}</span></div>
           {#if detailProject.category_name}<div><strong>{t('label.category')}</strong><span>{detailProject.category_name}</span></div>{/if}
         </div>
-        <button
-          class="btn-sm"
-          disabled
-          data-tooltip={MISSING_PROJECT_DETAILS}
-        >
-          <i class="fa-solid fa-images"></i> Gallery
+        <button class="btn-sm" class:active={detailView === 'gallery'} onclick={() => showDetails('gallery')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 3-3 4 4"/></svg>
+          Gallery
         </button>
-        <button
-          class="btn-sm"
-          disabled
-          data-tooltip={MISSING_PROJECT_DETAILS}
-        >
-          <i class="fa-solid fa-code-branch"></i> All versions
+        <button class="btn-sm" class:active={detailView === 'versions'} onclick={() => showDetails('versions')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 4v12M6 16a2 2 0 1 0 0 .01M18 6a2 2 0 1 0 0 .01M18 8c0 5-12 3-12 8"/></svg>
+          All versions
         </button>
+        {#if detailView}
+          {#if detailsLoading}
+            <div class="wizard-hint"><Spinner size={14} /> Loading…</div>
+          {:else if detailsError}
+            <div class="wizard-hint">{detailsError}</div>
+          {:else if details && detailView === 'gallery'}
+            {#if details.gallery.length === 0}
+              <div class="wizard-hint">This project has no gallery images</div>
+            {:else}
+              <div class="modrinth-v2-gallery">
+                {#each details.gallery as img (img.url)}
+                  <figure>
+                    <img src={img.url} alt={img.title ?? ''} loading="lazy" />
+                    {#if img.title}<figcaption>{img.title}</figcaption>{/if}
+                  </figure>
+                {/each}
+              </div>
+            {/if}
+          {:else if details && detailView === 'versions'}
+            {#if details.versions.length === 0}
+              <div class="wizard-hint">No versions published</div>
+            {:else}
+              <ul class="modrinth-v2-versions">
+                {#each details.versions as v (v.version_number + v.name)}
+                  <li>
+                    <strong>{v.version_number}</strong>
+                    <span>{v.game_versions.slice(0, 3).join(', ')}{v.game_versions.length > 3 ? '…' : ''}</span>
+                    <span>{v.loaders.join(', ')}</span>
+                    <span>{v.date_published.slice(0, 10)}</span>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          {/if}
+        {/if}
       </div>
       <div class="wizard-footer">
-        <button class="btn-sm" onclick={() => (detailProject = null)}>{t('common.close')}</button>
-        <button class="btn-sm btn-primary" onclick={() => detailProject && install(detailProject)} disabled={installing || !instanceId}>
-          {#if installing}<Spinner size={14} />{:else}<i class="fa-solid fa-download"></i>{/if} Install latest
+        <button class="btn-sm" onclick={closeDetail}>{t('common.close')}</button>
+        <button class="btn-sm btn-primary" onclick={() => detailProject && install(detailProject)} disabled={installing || !instanceId || isBusy('mr-install:' + instanceId + ':' + detailProject.id)}>
+          {#if installing}<Spinner size={14} />{:else}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M4 20h16"/></svg>{/if} Install latest
         </button>
       </div>
     </div>

@@ -1,0 +1,166 @@
+/*
+ * Styles shared by the Horizon panels. They reuse the launcher's own panel
+ * patterns (cover cards, client cards, setting rows, the settings rail); the
+ * rules here only cover what those patterns get from a parent component in
+ * the Java/Settings panels. Everything hangs off `.horizon-view`, the class
+ * on each Horizon panel body, so nothing leaks into other panels.
+ */
+
+.drop-hot {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+
+/* ---- Grouped setting rows, as the Settings panel draws them ---- */
+
+.horizon-view .settings-section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+.horizon-view .settings-section + .settings-section {
+  margin-top: 16px;
+}
+.horizon-view .settings-section > * {
+  width: 100%;
+  min-width: 0;
+}
+.horizon-view .settings-section > :not(.setting-row):not(.settings-group-label):not(.panel-section-label) {
+  margin-top: 8px;
+}
+.horizon-view .setting-row {
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 12px 16px;
+  gap: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-top-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-item);
+}
+.horizon-view .setting-row:hover {
+  background: var(--bg-item-hover);
+}
+.horizon-view .setting-row:not(.setting-row + .setting-row) {
+  border-top-width: 1px;
+  border-top-left-radius: var(--r-sm);
+  border-top-right-radius: var(--r-sm);
+}
+.horizon-view .setting-row:not(:has(+ .setting-row)) {
+  border-bottom-left-radius: var(--r-sm);
+  border-bottom-right-radius: var(--r-sm);
+}
+.horizon-view .setting-meta {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.horizon-view .setting-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+.horizon-view .setting-hint {
+  display: block;
+  margin-top: 2px;
+  max-width: 65ch;
+  font-size: 11px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  color: var(--text-dim);
+}
+.horizon-view .setting-row > :not(.setting-meta) {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.horizon-view .setting-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.horizon-view .setting-row .setting-input.horizon-wide {
+  width: min(360px, 100%);
+}
+.horizon-view .setting-row textarea.setting-input {
+  height: auto;
+  min-height: 64px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  resize: vertical;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.horizon-view .setting-hint.is-error {
+  color: var(--red);
+}
+.horizon-view .setting-hint.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Cover cards and lists ---- */
+
+.horizon-view .cv-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.horizon-view .horizon-notes {
+  white-space: pre-wrap;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: var(--bg-item);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.horizon-view .horizon-notes b {
+  color: var(--text);
+}
+.horizon-view .horizon-console {
+  margin: 0;
+  padding: 12px 14px;
+  min-height: 160px;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  border-radius: var(--r-sm);
+  background: var(--bg-item);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* Sections keep their natural height; the panel body scrolls instead of
+   squeezing (and clipping) them. */
+.horizon-view > * {
+  flex-shrink: 0;
+}
+.horizon-view .setting-meta .setting-hint {
+  padding: 0;
+}
+
+.horizon-view .setting-actions .btn-sm {
+  flex: none;
+  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}

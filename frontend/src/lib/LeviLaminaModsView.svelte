@@ -19,6 +19,10 @@
   import ViewModeToggle from './components/ViewModeToggle.svelte'
   import { loadViewMode, saveViewMode, type ViewMode } from './viewMode'
   import ListSkeleton from './components/ListSkeleton.svelte'
+  import { swr, peek } from './ui/swr'
+  import { once } from './ui/once'
+  import { deferDelete } from './ui/undo'
+  import Cover from './components/Cover.svelte'
 
   let { onBack, onToast }: { onBack?: () => void; onToast?: (m: string, kind?: string) => void } =
     $props()
@@ -49,24 +53,49 @@
    */
   let levModsInstallingRepo = $state('')
   let installed = $state<Record<string, boolean>>({})
+  /** Key of the mod whose removal is waiting for a second click. */
+  let confirmRemoveKey = $state('')
+  /** Rows rendered so far; grows by 100 per "Show more" click. */
+  let levModsLimit = $state(100)
 
   function key(m: LeviLaminaMod) {
     return `${m.repo_owner}/${m.repo_name}`
   }
 
+  /** Flat neutral cover tile (no hue-per-name colour washes). */
+  function modTint(_name: string): string {
+    return 'var(--bg-raised)'
+  }
+
   /** Port of `LevModsSearchAsync`. */
+  const LEV_KEY = 'levilamina-mods'
+  function filterLev(all: LeviLaminaMod[]): LeviLaminaMod[] {
+    const q = levModsQuery.trim().toLowerCase()
+    return q
+      ? all.filter(
+          (m) => m.name.toLowerCase().includes(q) || m.description.toLowerCase().includes(q),
+        )
+      : all
+  }
+
   async function levModsSearchAsync() {
     levModsSearching = true
     levModsError = ''
+    levModsLimit = 100
     try {
-      const all = await invoke<LeviLaminaMod[]>('fetch_levilamina_mods')
-      const q = levModsQuery.trim().toLowerCase()
-      levModsResults = q
-        ? all.filter(
-            (m) =>
-              m.name.toLowerCase().includes(q) || m.description.toLowerCase().includes(q),
-          )
-        : all
+      // Cached listing paints instantly (no skeleton) and is revalidated in the background.
+      const cached = peek<LeviLaminaMod[]>(LEV_KEY)
+      if (cached) {
+        levModsResults = filterLev(cached)
+        levModsSearching = false
+      }
+      const all = await swr<LeviLaminaMod[]>(LEV_KEY, () => invoke<LeviLaminaMod[]>('fetch_levilamina_mods'), {
+        ttlMs: 60_000,
+        onUpdate: (fresh) => {
+          levModsResults = filterLev(fresh)
+        },
+      })
+      levModsResults = filterLev(all)
       for (const m of levModsResults) {
         installed[key(m)] = await invoke<boolean>('levilamina_mod_installed', {
           repoOwner: m.repo_owner,
@@ -91,32 +120,40 @@
   /** Port of `HandleLevModInstall` — same toast texts. */
   async function handleLevModInstall(m: LeviLaminaMod) {
     if (levModsInstallingRepo) return
-    levModsInstallingRepo = m.repo_name
-    try {
-      await invoke('download_levilamina_mod', {
-        repoOwner: m.repo_owner,
-        repoName: m.repo_name,
-        latestVersion: m.latest_version,
-        modName: m.name,
-      })
-      installed[key(m)] = true
-      onToast?.(t('toast.nameInstalledExcl', { name: m.name }), 'success')
-    } catch (e) {
-      onToast?.(t('toast.installFailed', { error: String(e) }), 'error')
-    } finally {
-      levModsInstallingRepo = ''
-    }
+    await once('lev-install:' + key(m), async () => {
+      levModsInstallingRepo = m.repo_name
+      try {
+        await invoke('download_levilamina_mod', {
+          repoOwner: m.repo_owner,
+          repoName: m.repo_name,
+          latestVersion: m.latest_version,
+          modName: m.name,
+        })
+        installed[key(m)] = true
+        onToast?.(t('toast.nameInstalledExcl', { name: m.name }), 'success')
+      } catch (e) {
+        onToast?.(t('toast.installFailed', { error: String(e) }), 'error')
+      } finally {
+        levModsInstallingRepo = ''
+      }
+    })
   }
 
-  /** Port of `HandleLevModDelete`. */
-  async function handleLevModDelete(m: LeviLaminaMod) {
-    try {
-      await invoke('delete_levilamina_mod', { repoOwner: m.repo_owner, repoName: m.repo_name })
-      installed[key(m)] = false
-      onToast?.(t('toast.nameRemoved', { name: m.name }), 'info')
-    } catch (e) {
-      onToast?.(String(e), 'error')
-    }
+  /** Port of `HandleLevModDelete` — row flips to "not installed" at once; the files go after the Undo window. */
+  function handleLevModDelete(m: LeviLaminaMod) {
+    confirmRemoveKey = ''
+    deferDelete({
+      label: t('toast.nameRemoved', { name: m.name }),
+      hide: () => {
+        installed[key(m)] = false
+      },
+      restore: () => {
+        installed[key(m)] = true
+      },
+      commit: async () => {
+        await invoke('delete_levilamina_mod', { repoOwner: m.repo_owner, repoName: m.repo_name })
+      },
+    })
   }
 
   /**
@@ -152,17 +189,30 @@
 </script>
 
 <style>
-  .lev-list:not(.grid-view) {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
+  .lev-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 16px; }
+  .lev-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .lev-aside { margin: 16px 24px 16px 0; display: flex; flex-direction: column; gap: 12px; align-self: start; min-width: 0; }
+  .lev-aside-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .lev-aside-card strong { font-size: 13px; font-weight: 600; }
+  .lev-aside-card p { margin: 0; color: var(--text-dim); font-size: 12px; line-height: 1.6; }
+  .lev-aside-dl { display: flex; flex-direction: column; gap: 8px; }
+  .lev-aside-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lev-search { height: 44px; margin: 16px 0 0 24px; padding: 0 16px; border-radius: 12px; background: var(--bg-panel); border: 1px solid var(--line-strong); display: flex; align-items: center; gap: 10px; }
+  .lev-search .panel-search-input { flex: 1; min-width: 0; width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+  .lev-body { padding: 12px 0 16px 24px; gap: 12px; }
+  .lev-count { margin: 10px 0 0 24px; font-size: 12px; color: var(--text-dim); }
+  .lev-install { height: 28px; padding: 0 12px; gap: 6px; background: var(--bg-inset); border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); box-shadow: none; }
+  .lev-body .cv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cv-card { overflow: hidden; }
+  .lev-list:not(.grid-view) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .lev-list:not(.grid-view) { align-content: start; }
   .lev-card {
     margin: 0;
   }
   .lev-avatar-wrap {
-    padding: 3px;
-    border-radius: var(--r-sm);
+    width: 48px; height: 48px; flex: none; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 12px; background: var(--bg-raised);
     overflow: hidden;
   }
   .lev-avatar {
@@ -170,12 +220,36 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: 0;
   }
   .lev-fallback-icon {
-    font-size: 18px;
-    color: var(--accent);
+    color: var(--text-muted);
   }
+  .lev-card, .cv-card {
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    box-shadow: none;
+  }
+  .lev-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .lev-card .client-card-name { font-size: 15px; }
+  .lev-card .client-card-meta { gap: 4px; }
+  .lev-card .client-card-actions { gap: 8px; }
+  .cv-title, .client-card-name { font-size: 14px; font-weight: 600; color: var(--text); }
+  .cv-sub, .client-card-sub { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .cv-desc, .client-card-desc { font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+  .lev-dim { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  .lib-more {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    border: 0;
+    box-shadow: none;
+  }
+  .lib-more.is-danger { background: transparent; color: var(--text-dim); }
+  .lev-more { padding: 16px 0; }
   .lev-name {
     min-width: 0;
     white-space: nowrap;
@@ -206,27 +280,75 @@
     gap: 6px;
     margin-bottom: 6px;
   }
+  .lev-more {
+    display: flex;
+    justify-content: center;
+    padding: 12px 0;
+  }
 </style>
 
-<PanelHeader title={t('panel.leviLaminaMods')} {onBack}>
-  {#snippet extraActions()}
+{#snippet headerActions()}
+  <button
+    type="button"
+    class="panel-icon-btn {levModsSearching ? 'spinning' : ''}"
+    disabled={levModsSearching}
+    onclick={levModsSearchAsync}
+    onmousedown={(e) => e.stopPropagation()}
+    data-tooltip={t('tt.refresh')}
+    aria-label={t('tt.refresh')}
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>
+  </button>
+  <ViewModeToggle mode={levModsViewMode} onChange={setLevModsViewMode} />
+{/snippet}
+<PanelHeader title={t('panel.leviLaminaMods')} {onBack} extraActions={headerActions} />
+
+{#snippet modActions(m: LeviLaminaMod)}
+  {#if levModsInstallingRepo === m.repo_name}
+    <InlineProgress progress={progressFor(m)} />
+  {:else if installed[key(m)]}
+    {#if confirmRemoveKey === key(m)}
+      <button
+        type="button"
+        class="lib-more is-danger"
+        data-tooltip={t('tt.confirmDelete')}
+        aria-label={t('tt.confirmDelete')}
+        onclick={() => handleLevModDelete(m)}
+        onmousedown={(e) => e.stopPropagation()}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+      </button>
+    {:else}
+      <button
+        type="button"
+        class="lib-more is-danger"
+        data-tooltip={t('tt.remove')}
+        aria-label={t('tt.remove')}
+        onclick={() => (confirmRemoveKey = key(m))}
+        onmousedown={(e) => e.stopPropagation()}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+      </button>
+    {/if}
+  {:else}
     <button
       type="button"
-      class="panel-icon-btn {levModsSearching ? 'spinning' : ''}"
-      disabled={levModsSearching}
-      onclick={levModsSearchAsync}
+      class="btn-sm btn-primary lev-install"
+      data-tooltip={t('tt.install')}
+      aria-label={t('tt.install')}
+      onclick={() => handleLevModInstall(m)}
       onmousedown={(e) => e.stopPropagation()}
-      data-tooltip={t('tt.refresh')}
-      aria-label={t('tt.refresh')}
     >
-      <i class="fa-solid fa-rotate"></i>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"/></svg>
+      Install
     </button>
-    <ViewModeToggle mode={levModsViewMode} onChange={setLevModsViewMode} />
-  {/snippet}
-</PanelHeader>
+  {/if}
+{/snippet}
 
-<div class="panel-search-wrap">
-  <i class="fa-solid fa-magnifying-glass"></i>
+<div class="lev-layout">
+<div class="lev-main">
+<div class="panel-search-wrap lev-search">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
   <input
     class="panel-search-input"
     aria-label={t('ph.searchLevilamina')}
@@ -236,33 +358,80 @@
     onkeydown={(e) => e.stopPropagation()}
   />
 </div>
+{#if levModsResults.length > 0 && !levModsSearching}
+  <div class="lev-count">{levModsResults.length} mods from the LeviLamina catalog</div>
+{/if}
 
-<div class="panel-body">
+<div class="panel-body lev-body">
   {#if levModsSearching}
-    <ListSkeleton rows={4} />
+    {#if levModsViewMode === 'grid'}
+      <div class="cv-grid">
+        {#each Array(6) as _, i (i)}
+          <div class="cv-card is-skeleton">
+            <div class="cv"></div>
+            <div class="cv-body">
+              <div class="skeleton-block skeleton-line"></div>
+              <div class="skeleton-block skeleton-line skeleton-line-sm"></div>
+            </div>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <ListSkeleton rows={4} />
+    {/if}
   {:else if levModsError && levModsResults.length === 0}
     <div class="lev-error-block">
-      <span class="error-text"><i class="fa-solid fa-triangle-exclamation"></i> {levModsError}</span>
+      <span class="error-text"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg> {levModsError}</span>
       <button
         class="btn-sm"
         onclick={levModsSearchAsync}
         onmousedown={(e) => e.stopPropagation()}
       >
-        <i class="fa-solid fa-rotate"></i> {t('common.retry')}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg> {t('common.retry')}
       </button>
     </div>
   {:else if levModsResults.length === 0}
     <div class="empty-state">
-      <i class="fa-solid fa-box-open"></i>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg>
       <span>{t('empty.noModsFound')}</span>
       <small>{t('empty.tryDifferentSearchTerm')}</small>
     </div>
   {:else}
     {#if levModsError}
-      <span class="error-text lev-inline-error"><i class="fa-solid fa-triangle-exclamation"></i> {levModsError}</span>
+      <span class="error-text lev-inline-error"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg> {levModsError}</span>
     {/if}
-    <div class="version-list lev-list {levModsViewMode === 'grid' ? 'grid-view' : ''}">
-    {#each levModsResults as m (key(m))}
+    {#if levModsViewMode === 'grid'}
+    <div class="cv-grid">
+    {#each levModsResults.slice(0, levModsLimit) as m (key(m))}
+      {@const tint = modTint(m.name)}
+      <article class="cv-card" style="--cv-tint:{tint}">
+        <Cover {tint} mark="/images/clients/levi-lamina.png" height={96} />
+        <div class="cv-icon" aria-hidden="true">
+          {#if m.avatar_url}
+            <img src={m.avatar_url} loading="lazy" decoding="async" alt="" />
+          {:else}
+            <svg class="lev-fallback-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"/></svg>
+          {/if}
+        </div>
+        <div class="cv-body">
+          <div class="cv-title" title={m.name}>{m.name}</div>
+          <div class="cv-sub" title={`v${m.latest_version}`}>
+            <span class="lev-dim">v{m.latest_version}</span>
+            <span class="lev-dim"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg> {m.stars}</span>
+          </div>
+          {#if m.description}
+            <p class="cv-desc">{m.description}</p>
+          {/if}
+          <div class="cv-actions">
+            {@render modActions(m)}
+          </div>
+        </div>
+      </article>
+    {/each}
+    </div>
+    {:else}
+    <div class="version-list lev-list">
+    {#each levModsResults.slice(0, levModsLimit) as m (key(m))}
       <div class="client-card lev-card">
         <div class="client-card-header">
           <div class="client-card-icon lev-avatar-wrap">
@@ -275,40 +444,18 @@
                 alt=""
               />
             {:else}
-              <i class="fa-solid fa-puzzle-piece lev-fallback-icon"></i>
+              <svg class="lev-fallback-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"/></svg>
             {/if}
           </div>
-          <div class="client-card-meta">
+          <div class="client-card-meta" title={m.name}>
             <span class="client-card-name lev-name">{m.name}</span>
             <span class="client-card-sub lev-sub">
               <span class="lev-dim">v{m.latest_version}</span>
-              <span class="lev-dim"><i class="fa-solid fa-star"></i> {m.stars}</span>
+              <span class="lev-dim"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg> {m.stars}</span>
             </span>
           </div>
           <div class="client-card-actions">
-            {#if levModsInstallingRepo === m.repo_name}
-              <InlineProgress progress={progressFor(m)} />
-            {:else if installed[key(m)]}
-              <button
-                class="icon-btn icon-btn-ghost"
-                data-tooltip={t('tt.remove')}
-                aria-label={t('tt.remove')}
-                onclick={() => handleLevModDelete(m)}
-                onmousedown={(e) => e.stopPropagation()}
-              >
-                <i class="fa-solid fa-trash"></i>
-              </button>
-            {:else}
-              <button
-                class="icon-btn"
-                data-tooltip={t('tt.install')}
-                aria-label={t('tt.install')}
-                onclick={() => handleLevModInstall(m)}
-                onmousedown={(e) => e.stopPropagation()}
-              >
-                <i class="fa-solid fa-download"></i>
-              </button>
-            {/if}
+            {@render modActions(m)}
           </div>
         </div>
         {#if m.description}
@@ -317,5 +464,32 @@
       </div>
     {/each}
     </div>
+    {/if}
+    {#if levModsResults.length > levModsLimit}
+      <div class="lev-more">
+        <button type="button" class="btn-sm" onclick={() => (levModsLimit += 100)}>
+          Show more ({levModsResults.length - levModsLimit} left)
+        </button>
+      </div>
+    {/if}
   {/if}
+</div>
+</div>
+
+<aside class="lev-aside" aria-label="Downloads">
+  {#if levModsInstallingRepo}
+    {@const cur = levModsResults.find((m) => m.repo_name === levModsInstallingRepo)}
+    <div class="lev-aside-card">
+      <strong>Downloading</strong>
+      <div class="lev-aside-dl">
+        <span class="lev-aside-name">{cur ? cur.name : levModsInstallingRepo}</span>
+        {#if cur}<InlineProgress progress={progressFor(cur)} />{/if}
+      </div>
+    </div>
+  {/if}
+  <div class="lev-aside-card">
+    <strong>Removing a mod</strong>
+    <p>The mod leaves the list at once. Its files are deleted when the undo window closes, so a mistake can still be reverted.</p>
+  </div>
+</aside>
 </div>

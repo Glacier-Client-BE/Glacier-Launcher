@@ -206,11 +206,34 @@ pub async fn search_modrinth_projects(
     query: String,
     project_type: Option<String>,
     offset: u32,
+    loaders: Option<Vec<String>>,
+    game_version: Option<String>,
+    category: Option<String>,
+    sort: Option<String>,
 ) -> Result<gl_modpack::models::MrSearchResult, String> {
     let client = ModrinthClient::new(state.http.clone());
     let facet = project_type.unwrap_or_else(|| "mod".to_string());
+    let filters = gl_modpack::modrinth::SearchFilters {
+        loaders: loaders.unwrap_or_default(),
+        game_version: game_version.unwrap_or_default(),
+        category: category.unwrap_or_default(),
+        sort: sort.unwrap_or_default(),
+    };
     client
-        .search(&query, &facet, 20, offset)
+        .search_filtered(&query, &facet, &filters, 20, offset)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Gallery and full version list for the project detail view.
+#[tauri::command]
+pub async fn get_modrinth_project_details(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<gl_modpack::models::MrProjectDetails, String> {
+    let client = ModrinthClient::new(state.http.clone());
+    client
+        .project_details(&project_id)
         .await
         .map_err(|e| e.to_string())
 }

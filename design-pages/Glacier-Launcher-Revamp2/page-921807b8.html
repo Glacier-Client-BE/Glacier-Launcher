@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Glacier Add-ons</title>
+<script src="./asset-8196fb4b.javascript"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>@font-face{font-family:"Plus Jakarta Sans";font-weight:400 600;src:url("./asset-4cf2ea81.woff2") format("woff2")}</style>
+<style>
+body{margin:0;background:#0a0b14}
+a{color:#8ea0e0}a:hover{color:#b3c0ef}
+</style>
+</helmet>
+<div style="position: relative; height: 800px; overflow: hidden; display: flex; background: #0a0b14; color: #eaecf6; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px">
+  <nav aria-label="Main" style="width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 0; background: #0c0d18; border-right: 1px solid rgba(255,255,255,.06)">
+    <a href="Main.dc.html" aria-label="Home" style="width: 44px; height: 44px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; margin-bottom: 12px"><img src="./asset-b5c2f2b4.png" alt="" style="width: 28px; height: 28px"></a>
+    <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+      <a href="{{r.href}}" aria-label="{{r.label}}" style="position: relative; width: 44px; height: 44px; margin-top: {{r.mt}}; border-radius: 12px; background: {{r.bg}}; color: {{r.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><sc-if value="{{r.on}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: -14px; width: 4px; height: 20px; border-radius: 4px; background: #7289da"></span></sc-if></a>
+    </sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; border-bottom: 1px solid rgba(255,255,255,.06)">
+      <strong style="font-size: 15px; font-weight: 600">Add-ons</strong>
+      <span style="color: #9aa1b8">for</span>
+      <span style="height: 36px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #121526; border: 1px solid rgba(255,255,255,.08); font-weight: 500; font-size: 13px"><img src="./asset-cf1c29dd.png" alt="" style="width: 18px; height: 18px">Bedrock</span>
+      <div style="flex: 1"></div>
+      <div role="tablist" aria-label="Bedrock packs" style="display: flex; padding: 3px; gap: 2px; border-radius: 12px; background: #0c0d18; border: 1px solid rgba(255,255,255,.07)">
+        <button role="tab" aria-selected="true" style="height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: #7289da; color: #0a0b14; font: 600 13px 'Plus Jakarta Sans'; cursor: pointer">Add-ons</button>
+        <button role="tab" aria-selected="false" style="height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #c3c8da; font: 500 13px 'Plus Jakarta Sans'; cursor: pointer">Client library</button>
+      </div>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 192px minmax(0, 1fr); gap: 20px; padding: 16px 24px">
+      <nav aria-label="Add-on categories" style="display: flex; flex-direction: column; gap: 4px; align-self: start">
+        <sc-for list="{{cats}}" as="c" hint-placeholder-count="5">
+          <button sc-camel-on-click="{{c.pick}}" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 10px; border: 0; background: {{c.bg}}; color: {{c.fg}}; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; font-size: 14px; font-weight: {{c.w}}; text-align: left; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.d}}"></path></svg><span>{{c.label}}</span></button>
+        </sc-for>
+      </nav>
+
+      <div style="display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0">
+        <div style="display: flex; gap: 12px; align-items: center">
+          <label style="flex: 1; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #9aa1b8"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input aria-label="Search CurseForge" placeholder="Search CurseForge" style="flex: 1; min-width: 0; background: none; border: 0; color: #eaecf6; font: inherit; outline: none"></label>
+          <button aria-label="Refresh" style="width: 44px; height: 44px; flex: none; border-radius: 12px; background: #121526; border: 1px solid rgba(255,255,255,.08); color: #c3c8da; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"></path></svg></button>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 10px">
+          <strong style="font-size: 15px; font-weight: 600">Popular in {{caption}}</strong>
+          <span style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9aa1b8"><img src="./asset-5f4064fd.svgxml" alt="" style="width: 14px; height: 14px">Results from CurseForge</span>
+        </div>
+
+        <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-content: start; overflow: hidden">
+          <sc-for list="{{items}}" as="i" hint-placeholder-count="6">
+            <article style="display: flex; flex-direction: column; min-width: 0; border-radius: 16px; background: #121526; border: 1px solid rgba(255,255,255,.06); overflow: hidden">
+              <div style="height: 72px; flex: none; padding: 12px 16px; box-sizing: border-box; display: flex; align-items: flex-end; background: #1a1d33">
+                <span style="width: 40px; height: 40px; border-radius: 10px; background: #0a0b14; color: #c3c8da; border: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px">{{i.ini}}</span>
+              </div>
+              <div style="flex: 1; min-width: 0; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 8px">
+                <strong style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.name}}</strong>
+                <span style="font-size: 12px; color: #9aa1b8; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.by}} · {{i.dl}} downloads</span>
+                <p style="margin: 0; color: #c3c8da; font-size: 12px; line-height: 1.5">{{i.desc}}</p>
+                <div style="margin-top: auto; padding-top: 8px; display: flex; flex-direction: column; gap: 8px">
+                  <sc-if value="{{i.busy}}" hint-placeholder-val="{{false}}">
+                    <div style="height: 6px; border-radius: 999px; background: #0c0d18; overflow: hidden"><span style="display: block; height: 100%; width: {{i.pw}}; border-radius: 999px; background: #7289da"></span></div>
+                  </sc-if>
+                  <button style="height: 36px; border-radius: 10px; border: 0; background: {{i.bbg}}; color: {{i.bfg}}; font: 600 12px 'Plus Jakarta Sans'; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"></path></svg>{{i.cta}}</button>
+                </div>
+              </div>
+            </article>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { cat: 'Add-ons' }; }
+  renderVals() {
+    const s = this.state;
+    const rr = (label, d, href, on, mt) => ({ label, d, href, on: !!on, mt: mt || '0', bg: on ? '#1a1d33' : 'transparent', fg: on ? '#eaecf6' : '#9aa1b8' });
+    const cats = [
+      ['Add-ons', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'],
+      ['Maps', 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14'],
+      ['Skins', 'M8 3l-5 3 2 4 2-1v11h10V9l2 1 2-4-5-3-2 2h-2z'],
+      ['Texture Packs', 'M4 4h11v11H4zM9 9h11v11H9z'],
+      ['Scripts', 'M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16']
+    ];
+    const ghost = { bbg: '#1a1d33', bfg: '#eaecf6' };
+    const base = { cta: 'Install', busy: false, pw: '0%', ...ghost };
+    const items = [
+      { ...base, ini: 'EM', name: 'Ember Mobs Expansion', by: 'PixelFern', desc: 'Fourteen fire-themed mobs with Nether spawn rules and drops.', dl: '2.4M', bbg: '#7289da', bfg: '#0a0b14' },
+      { ...base, ini: 'HU', name: 'Hide UI Plus', by: 'northbyte', desc: 'Toggle HUD elements with one tap, saved per world.', dl: '890K' },
+      { ...base, ini: 'KF', name: 'Kelp Farms', by: 'Mossline', desc: 'Automated kelp harvesting blocks with a clear install progress bar.', dl: '412K', busy: true, pw: '42%', cta: 'Installing', bfg: '#c3c8da' },
+      { ...base, ini: 'GE', name: 'Glide Elytra Pack', by: 'skyline_dev', desc: 'Smoother elytra flight physics with a boost ring set.', dl: '1.1M' },
+      { ...base, ini: 'QB', name: 'Quickbar Crafting', by: 'lumen.works', desc: 'Craft from nearby chests straight from the hotbar.', dl: '306K' },
+      { ...base, ini: 'WW', name: 'Warden Warnings', by: 'Ashgrove', desc: 'Sound and chat alerts before a Warden spawns nearby.', dl: '158K' }
+    ];
+    return {
+      rail: [
+        rr('Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', 'Main.dc.html'),
+        rr('Instances', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', 'Instances.dc.html'),
+        rr('Mods & content', 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z', 'Mods.dc.html', true),
+        rr('Clients', 'M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M14 4c3 0 6 3 6 6l-7 7-6-6z', 'Clients.dc.html'),
+        rr('Skins', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'Skins.dc.html'),
+        rr('Downloads', 'M12 3v12m-5-5l5 5 5-5M4 20h16', 'Downloads.dc.html', false, 'auto'),
+        rr('Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', 'Settings.dc.html')
+      ],
+      cats: cats.map(([label, d]) => ({ label, d, pick: () => this.setState({ cat: label }), bg: s.cat === label ? 'rgba(114,137,218,.16)' : 'transparent', fg: s.cat === label ? '#eaecf6' : '#9aa1b8', w: s.cat === label ? 600 : 500 })),
+      caption: s.cat,
+      items
+    };
+  }
+}
+</script>
+
+
+</body></html>
