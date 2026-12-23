@@ -55752,7 +55752,7 @@
       "node_kind": "heading",
       "norm_label": "1. where things stand (before phase 1)",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L72"
+      "source_location": "L103"
     },
     {
       "id": "docs_plan_2_1_2_what_is_broken",
@@ -55764,7 +55764,7 @@
       "node_kind": "heading",
       "norm_label": "2. what is broken",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L85"
+      "source_location": "L116"
     },
     {
       "id": "docs_plan_2_1_3_what_looks_wrong_screen_by_screen",
@@ -55776,7 +55776,7 @@
       "node_kind": "heading",
       "norm_label": "3. what looks wrong, screen by screen",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L116"
+      "source_location": "L147"
     },
     {
       "id": "docs_plan_2_1_3b_every_screen_must_be_reachable",
@@ -55788,7 +55788,7 @@
       "node_kind": "heading",
       "norm_label": "3b. every screen must be reachable",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L143"
+      "source_location": "L174"
     },
     {
       "id": "docs_plan_2_1_3c_backend_work_that_has_no_button_yet",
@@ -55800,7 +55800,7 @@
       "node_kind": "heading",
       "norm_label": "3c. backend work that has no button yet",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L173"
+      "source_location": "L204"
     },
     {
       "id": "docs_plan_2_1_4_new_features_taken_from_the_competition",
@@ -55812,7 +55812,7 @@
       "node_kind": "heading",
       "norm_label": "4. new features, taken from the competition",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L179"
+      "source_location": "L210"
     },
     {
       "id": "docs_plan_2_1_5_phases",
@@ -55824,7 +55824,7 @@
       "node_kind": "heading",
       "norm_label": "5. phases",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L205"
+      "source_location": "L236"
     },
     {
       "id": "docs_plan_2_1_6_who_does_what",
@@ -55836,7 +55836,7 @@
       "node_kind": "heading",
       "norm_label": "6. who does what",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L241"
+      "source_location": "L272"
     },
     {
       "id": "docs_plan_2_1_7_needs_you_nothing_here_blocks_phases_1_3",
@@ -55848,7 +55848,7 @@
       "node_kind": "heading",
       "norm_label": "7. needs you (nothing here blocks phases 1-3)",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L253"
+      "source_location": "L284"
     },
     {
       "id": "docs_plan_2_1_8_limits_of_this_audit",
@@ -55860,7 +55860,7 @@
       "node_kind": "heading",
       "norm_label": "8. limits of this audit",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L261"
+      "source_location": "L292"
     },
     {
       "id": "docs_plan_2_1_core_features_that_do_not_work",
@@ -55872,7 +55872,7 @@
       "node_kind": "heading",
       "norm_label": "core features that do not work",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L100"
+      "source_location": "L131"
     },
     {
       "id": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
@@ -55896,7 +55896,7 @@
       "node_kind": "heading",
       "norm_label": "phase 1: one codebase",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L209"
+      "source_location": "L240"
     },
     {
       "id": "docs_plan_2_1_phase_2_safe",
@@ -55908,7 +55908,7 @@
       "node_kind": "heading",
       "norm_label": "phase 2: safe",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L218"
+      "source_location": "L249"
     },
     {
       "id": "docs_plan_2_1_phase_3_works",
@@ -55920,7 +55920,7 @@
       "node_kind": "heading",
       "norm_label": "phase 3: works",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L222"
+      "source_location": "L253"
     },
     {
       "id": "docs_plan_2_1_phase_4_looks_finished",
@@ -55932,7 +55932,7 @@
       "node_kind": "heading",
       "norm_label": "phase 4: looks finished",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L226"
+      "source_location": "L257"
     },
     {
       "id": "docs_plan_2_1_phase_5_most_complete",
@@ -55944,7 +55944,7 @@
       "node_kind": "heading",
       "norm_label": "phase 5: most complete",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L231"
+      "source_location": "L262"
     },
     {
       "id": "docs_plan_2_1_phase_6_release_2_1_0",
@@ -55956,7 +55956,7 @@
       "node_kind": "heading",
       "norm_label": "phase 6: release 2.1.0",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L234"
+      "source_location": "L265"
     },
     {
       "id": "docs_plan_2_1_security_and_data_loss",
@@ -55968,7 +55968,7 @@
       "node_kind": "heading",
       "norm_label": "security and data loss",
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L89"
+      "source_location": "L120"
     },
     {
       "id": "crates_gl_win32chrome_src_lib",
@@ -198924,24 +198924,24 @@
     },
     {
       "source": "docs_plan_2_1_2_what_is_broken",
-      "target": "docs_plan_2_1_core_features_that_do_not_work",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L100",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_2_what_is_broken",
       "target": "docs_plan_2_1_security_and_data_loss",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L89",
+      "source_location": "L120",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_2_what_is_broken",
+      "target": "docs_plan_2_1_core_features_that_do_not_work",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L131",
       "weight": 1.0
     },
     {
@@ -198952,7 +198952,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L209",
+      "source_location": "L240",
       "weight": 1.0
     },
     {
@@ -198963,7 +198963,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L218",
+      "source_location": "L249",
       "weight": 1.0
     },
     {
@@ -198974,7 +198974,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L222",
+      "source_location": "L253",
       "weight": 1.0
     },
     {
@@ -198985,7 +198985,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L226",
+      "source_location": "L257",
       "weight": 1.0
     },
     {
@@ -198996,7 +198996,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L231",
+      "source_location": "L262",
       "weight": 1.0
     },
     {
@@ -199007,95 +199007,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L234",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_3_what_looks_wrong_screen_by_screen",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L116",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_3b_every_screen_must_be_reachable",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L143",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_3c_backend_work_that_has_no_button_yet",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L173",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_4_new_features_taken_from_the_competition",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L179",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_5_phases",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L205",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_6_who_does_what",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L241",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_7_needs_you_nothing_here_blocks_phases_1_3",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L253",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_8_limits_of_this_audit",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L261",
+      "source_location": "L265",
       "weight": 1.0
     },
     {
@@ -199106,7 +199018,106 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L72",
+      "source_location": "L103",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_2_what_is_broken",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L116",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_3_what_looks_wrong_screen_by_screen",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L147",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_3b_every_screen_must_be_reachable",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L174",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_3c_backend_work_that_has_no_button_yet",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L204",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_4_new_features_taken_from_the_competition",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L210",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_5_phases",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L236",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_6_who_does_what",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L272",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_7_needs_you_nothing_here_blocks_phases_1_3",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L284",
+      "weight": 1.0
+    },
+    {
+      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
+      "target": "docs_plan_2_1_8_limits_of_this_audit",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "docs/PLAN-2.1.md",
+      "source_location": "L292",
       "weight": 1.0
     },
     {
@@ -199118,17 +199129,6 @@
       "confidence_score": 1.0,
       "source_file": "docs/PLAN-2.1.md",
       "source_location": "L8",
-      "weight": 1.0
-    },
-    {
-      "source": "docs_plan_2_1_glacier_launcher_2_1_master_plan",
-      "target": "docs_plan_2_1_2_what_is_broken",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "docs/PLAN-2.1.md",
-      "source_location": "L85",
       "weight": 1.0
     },
     {
@@ -229202,7 +229202,7 @@
       "confidence_score": 0.85,
       "context": "argument",
       "source_file": "frontend/src/lib/LeviLaminaModsView.svelte",
-      "source_location": "L455",
+      "source_location": "L459",
       "weight": 1.0
     },
     {

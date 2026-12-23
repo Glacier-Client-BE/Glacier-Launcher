@@ -354,9 +354,9 @@
     "semantic_hash": "f727abbeb5548be0544fbc9c41719e0c"
   },
   "crates/gl-java/src/install_service.rs": {
-    "mtime": 1798030116.0696332,
-    "seen": 1798030345.433989,
-    "ast_hash": "084a809aa505d9992884c231ec75a3b2",
+    "mtime": 1798034236.8749218,
+    "seen": 1798034851.0590503,
+    "ast_hash": "c08a584df6e66fa0809ec458775fcae9",
     "semantic_hash": ""
   },
   "crates/gl-java/src/instance_service.rs": {
@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "crates/gl-java/src/runtime_download.rs": {
-    "mtime": 1798030575.5320787,
-    "seen": 1798031452.6098287,
-    "ast_hash": "2dbc4f2790954630376ae74275606e3a",
+    "mtime": 1798034213.0955348,
+    "seen": 1798034851.0750597,
+    "ast_hash": "0789190e9435c15a135992a3f48e0352",
     "semantic_hash": ""
   },
   "crates/gl-java/src/util.rs": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/curseforge.rs": {
-    "mtime": 1798016211.7321794,
-    "seen": 1798027896.9646714,
-    "ast_hash": "830f4bb2e618089f8f71a34da926745d",
+    "mtime": 1798034152.1121614,
+    "seen": 1798034851.0750597,
+    "ast_hash": "04f1a1d6d38475b925927cb4edb5016e",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/error.rs": {
@@ -480,9 +480,9 @@
     "semantic_hash": "7b2cbe05659c2002db2dc42cc84e1846"
   },
   "crates/gl-modpack/src/lib.rs": {
-    "mtime": 1798016211.7480612,
-    "seen": 1798027896.9646714,
-    "ast_hash": "c02019cd76c176c366a96d9cd03c68d1",
+    "mtime": 1798034152.143119,
+    "seen": 1798034851.0908988,
+    "ast_hash": "248ce118ccb7a2e99cf45a7b3c57c63f",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/loaders.rs": {
@@ -504,9 +504,9 @@
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/modrinth.rs": {
-    "mtime": 1798016211.7797544,
-    "seen": 1798027896.9646714,
-    "ast_hash": "f1659ded8246137ae54745bb76a35d33",
+    "mtime": 1798034235.1922586,
+    "seen": 1798034851.0908988,
+    "ast_hash": "bf895ea1c23031fe13061288c54d5b02",
     "semantic_hash": ""
   },
   "crates/gl-nbt/Cargo.toml": {
@@ -696,9 +696,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/ClientsView.svelte": {
-    "mtime": 1798030007.0850494,
-    "seen": 1798030345.4818497,
-    "ast_hash": "9bd8e2d6e6dcb15c105c87b6f5353b40",
+    "mtime": 1798034149.9389763,
+    "seen": 1798034851.1224837,
+    "ast_hash": "99e30e3903d6ea9e8fba344946da8a58",
     "semantic_hash": ""
   },
   "frontend/src/lib/CreditsView.svelte": {
@@ -732,9 +732,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/JavaModsView.svelte": {
-    "mtime": 1798030163.9854045,
-    "seen": 1798030345.4818497,
-    "ast_hash": "42d72b35bfaee6d087a4eaa3b5057259",
+    "mtime": 1798034235.1848521,
+    "seen": 1798034851.1224837,
+    "ast_hash": "b5f932f19cbb2ff4bd3f08328be99248",
     "semantic_hash": ""
   },
   "frontend/src/lib/JavaScreenshotsView.svelte": {
@@ -1098,9 +1098,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_mods.rs": {
-    "mtime": 1798015274.2530074,
-    "seen": 1798027897.0283287,
-    "ast_hash": "8edbf23fd94c052370e32508c706401e",
+    "mtime": 1798034153.315518,
+    "seen": 1798034851.2006886,
+    "ast_hash": "534e8770bd5740ba9ed24ca66a4aa04e",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_screenshots.rs": {
@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launch.rs": {
-    "mtime": 1798030427.1265328,
-    "seen": 1798031452.7130122,
-    "ast_hash": "ddc39d1c9b1b3e94285cb972ed46bb54",
+    "mtime": 1798034149.9225197,
+    "seen": 1798034851.2026777,
+    "ast_hash": "99622a4fcb5330268efabc9b06e8efd5",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launchers.rs": {
@@ -1152,9 +1152,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/modpack.rs": {
-    "mtime": 1798024328.2101307,
-    "seen": 1798027897.0283287,
-    "ast_hash": "c020c9a34f692a0babb23201e09af879",
+    "mtime": 1798034238.4885643,
+    "seen": 1798034851.2056828,
+    "ast_hash": "ce78560c09e708f6e13d98274c774602",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/notifications.rs": {
@@ -1608,9 +1608,9 @@
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/dependencies.rs": {
-    "mtime": 1798015274.1482449,
-    "seen": 1798027896.9646714,
-    "ast_hash": "b47ffaad300995c853984f9489f525bd",
+    "mtime": 1798034149.9066298,
+    "seen": 1798034851.0750597,
+    "ast_hash": "6f11079fdd9863ac119b186fba18121b",
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/export/curseforge.rs": {
@@ -1638,9 +1638,9 @@
     "semantic_hash": ""
   },
   "crates/gl-modpack/src/unified.rs": {
-    "mtime": 1794777314.6797822,
-    "seen": 1794778372.4442422,
-    "ast_hash": "03b027156652282a85c92cb8298ab8b1",
+    "mtime": 1798034152.2556043,
+    "seen": 1798034851.0908988,
+    "ast_hash": "162c8bd3eb75bc78aa38cceeb1a47077",
     "semantic_hash": ""
   },
   "crates/gl-modpack/tests/export_roundtrip.rs": {
@@ -1722,9 +1722,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_packs.rs": {
-    "mtime": 1798023754.4686227,
-    "seen": 1798027897.0283287,
-    "ast_hash": "63fb8115c1df9b3658bc63e26405a225",
+    "mtime": 1798034153.3258,
+    "seen": 1798034851.2006886,
+    "ast_hash": "2dc9687077dc44f510aea9a5c0174aff",
     "semantic_hash": ""
   },
   "crates/gl-java/src/import/pipeline.rs": {
@@ -2448,9 +2448,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/auto_update.rs": {
-    "mtime": 1798016212.162007,
-    "seen": 1798027897.0283287,
-    "ast_hash": "1bff954047643ac8c098a8ca41a30800",
+    "mtime": 1798034152.8922763,
+    "seen": 1798034851.1912837,
+    "ast_hash": "9b9ecf9491092929fec18e28504692f3",
     "semantic_hash": ""
   },
   "src-tauri/installer/make_art.py": {
@@ -2586,9 +2586,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/horizon_registry.rs": {
-    "mtime": 1798030811.5255933,
-    "seen": 1798031452.7130122,
-    "ast_hash": "78fafd74060a7b3001257c0f0fb4902e",
+    "mtime": 1798034212.4770894,
+    "seen": 1798034851.1986885,
+    "ast_hash": "a83c4cec5f51db090d3f7e400b3505a0",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/horizon_servers.rs": {
@@ -4506,9 +4506,9 @@
     "semantic_hash": ""
   },
   "scripts/reachability.mjs": {
-    "mtime": 1798033056.9098892,
-    "seen": 1798033820.8482242,
-    "ast_hash": "0cf30c4008e0341da2dd20e20b29edb2",
+    "mtime": 1798034149.9434414,
+    "seen": 1798034851.1872706,
+    "ast_hash": "302c5c74d4d9dfd9885e7395e9892c29",
     "semantic_hash": ""
   },
   "src-tauri/src/cli.rs": {
@@ -4524,9 +4524,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN-2.1.md": {
-    "mtime": 1798033763.4727788,
-    "seen": 1798033820.975563,
-    "ast_hash": "2eef38909f729d1578f1f3ab739177e1",
+    "mtime": 1798034792.893219,
+    "seen": 1798034851.3061268,
+    "ast_hash": "1134a19f4abe62c77c0e60a5dee457ce",
     "semantic_hash": ""
   },
   "crates/gl-java/src/java_resolve.rs": {
@@ -4539,6 +4539,12 @@
     "mtime": 1798030570.7745686,
     "seen": 1798031452.680853,
     "ast_hash": "95bd0ee11ea8305e699344b4db2867ad",
+    "semantic_hash": ""
+  },
+  "crates/gl-modpack/src/target.rs": {
+    "mtime": 1798034149.4346406,
+    "seen": 1798034851.0908988,
+    "ast_hash": "8684069c67bcb58147242277aed44c1a",
     "semantic_hash": ""
   }
 }

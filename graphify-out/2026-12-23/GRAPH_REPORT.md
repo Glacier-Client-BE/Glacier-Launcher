@@ -1,7 +1,7 @@
 # Graph Report - MinecraftLauncher  (2026-12-23)
 
 ## Corpus Check
-- 395 files · ~1,601,728 words
+- 395 files · ~1,602,353 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
