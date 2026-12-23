@@ -74,4 +74,5 @@ jobs:
       # svelte-check reads the .svelte files; plain tsc skips them.
       - run: npx svelte-check --tsconfig ./tsconfig.app.json --threshold error
       - run: node ../scripts/reachability.mjs --static
+      - run: npm test
       - run: npm run build

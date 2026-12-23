@@ -166,15 +166,16 @@ pub async fn login_discord(state: State<'_, AppState>) -> Result<DiscordProfile,
         format!("https://cdn.discordapp.com/avatars/{user_id}/{avatar_hash}.png")
     };
 
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
-    settings.discord_logged_in = true;
-    settings.discord_user_id = user_id;
-    settings.discord_username = username.clone();
-    settings.discord_avatar = avatar_url.clone();
-    settings.discord_token = access_token;
-    settings.discord_refresh_token = refresh_token;
-    settings.discord_token_expiry = expiry;
-    gl_settings::save(&settings).map_err(|e| e.to_string())?;
+    gl_settings::update(|s| {
+        s.discord_logged_in = true;
+        s.discord_user_id = user_id;
+        s.discord_username = username.clone();
+        s.discord_avatar = avatar_url.clone();
+        s.discord_token = access_token;
+        s.discord_refresh_token = refresh_token;
+        s.discord_token_expiry = expiry;
+    })
+    .map_err(|e| e.to_string())?;
 
     Ok(DiscordProfile {
         username,
@@ -216,7 +217,7 @@ fn discord_token_fields(token_json: &serde_json::Value) -> (String, String) {
 pub async fn refresh_discord_profile(
     state: State<'_, AppState>,
 ) -> Result<Option<DiscordProfile>, String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let settings = gl_settings::load().map_err(|e| e.to_string())?;
     if !settings.discord_logged_in {
         return Ok(None);
     }
@@ -229,6 +230,7 @@ pub async fn refresh_discord_profile(
         .map(|s| s as i64)
         .unwrap_or(0);
     let expired = expiry <= now;
+    let mut access_token = settings.discord_token.clone();
 
     if expired {
         if settings.discord_refresh_token.is_empty() {
@@ -263,17 +265,23 @@ pub async fn refresh_discord_profile(
             );
         }
         let (refresh, expiry) = discord_token_fields(&token_json);
-        settings.discord_token = access;
-        if !refresh.is_empty() {
-            settings.discord_refresh_token = refresh;
-        }
-        settings.discord_token_expiry = expiry;
+        // Saved before anything else can fail: the old refresh token is spent
+        // now, so losing the new one would sign the user out.
+        gl_settings::update(|s| {
+            s.discord_token = access.clone();
+            if !refresh.is_empty() {
+                s.discord_refresh_token = refresh;
+            }
+            s.discord_token_expiry = expiry;
+        })
+        .map_err(|e| e.to_string())?;
+        access_token = access;
     }
 
     let user_json: serde_json::Value = state
         .http
         .get("https://discord.com/api/users/@me")
-        .bearer_auth(&settings.discord_token)
+        .bearer_auth(&access_token)
         .send()
         .await
         .map_err(|e| format!("Discord profile fetch failed: {e}"))?
@@ -302,10 +310,15 @@ pub async fn refresh_discord_profile(
         format!("https://cdn.discordapp.com/avatars/{user_id}/{avatar_hash}.png")
     };
 
-    settings.discord_user_id = user_id;
-    settings.discord_username = username.clone();
-    settings.discord_avatar = avatar_url.clone();
-    gl_settings::save(&settings).map_err(|e| e.to_string())?;
+    gl_settings::update(|s| {
+        // Signed out while this was loading: don't bring the profile back.
+        if s.discord_logged_in {
+            s.discord_user_id = user_id;
+            s.discord_username = username.clone();
+            s.discord_avatar = avatar_url.clone();
+        }
+    })
+    .map_err(|e| e.to_string())?;
 
     Ok(Some(DiscordProfile {
         username,
@@ -683,13 +696,17 @@ async fn accept_oauth_code(listener: &TcpListener) -> Result<(String, String), S
 /// Discord fields and stops Rich Presence if it was running.
 #[tauri::command]
 pub async fn logout_discord(state: State<'_, AppState>) -> Result<(), String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
-    settings.discord_logged_in = false;
-    settings.discord_user_id = String::new();
-    settings.discord_username = String::new();
-    settings.discord_avatar = String::new();
-    settings.discord_token = String::new();
-    gl_settings::save(&settings).map_err(|e| e.to_string())?;
+    gl_settings::update(|s| {
+        s.discord_logged_in = false;
+        s.discord_user_id = String::new();
+        s.discord_username = String::new();
+        s.discord_avatar = String::new();
+        s.discord_token = String::new();
+        // Without this the next start would quietly sign back in.
+        s.discord_refresh_token = String::new();
+        s.discord_token_expiry = Default::default();
+    })
+    .map_err(|e| e.to_string())?;
 
     if let Ok(mut svc) = state.discord.lock() {
         svc.stop();

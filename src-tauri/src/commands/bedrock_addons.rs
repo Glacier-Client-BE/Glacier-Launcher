@@ -454,7 +454,7 @@ pub async fn install_bedrock_addon(
     } else {
         resolved.file_name.clone()
     };
-    let archive_path = scratch.join(&file_name);
+    let archive_path = scratch.join(super::safe_file_name(&file_name)?);
 
     let req = DownloadRequest::new(resolved.download_url.clone(), archive_path.clone())
         .with_label(resolved.display_name.clone());

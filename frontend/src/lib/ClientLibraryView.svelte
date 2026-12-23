@@ -153,18 +153,9 @@
 
   /** Port of `IsClientDownloadInstalled` (Home.ClientLibrary.cs:75), pre-resolved. */
   async function refreshInstalled() {
-    // Probes run concurrently; sequential awaits made N*M IPC round-trips
-    // block the panel on the N5100 for no benefit.
     const downloads = _clPacks.flatMap((p) => p.downloads)
-    const results = await Promise.all(
-      downloads.map((d) =>
-        invoke<boolean>('is_client_library_download_installed', { instanceDir, download: d })
-          .then((yes) => (yes ? d.repo_path : null))
-          // a probe failure just means "not installed"
-          .catch(() => null),
-      ),
-    )
-    _clInstalled = new Set(results.filter((r): r is string => r !== null))
+    // A failure just means "not installed".
+    _clInstalled = new Set(await invoke<string[]>('installed_client_library_downloads', { instanceDir, downloads }).catch(() => []))
   }
 
 

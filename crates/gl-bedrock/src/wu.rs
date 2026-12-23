@@ -690,23 +690,68 @@ fn run_powershell(script: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-/// Unregisters the currently-installed vanilla Bedrock package (release and
-/// preview), mirroring `VanillaVersionService.UnregisterCurrentAsync`. A
-/// "no such package" failure is treated as success — there's nothing to
-/// unregister.
-pub fn unregister_current() -> Result<()> {
-    match run_powershell(
-        "Get-AppxPackage -Name Microsoft.MinecraftUWP,Microsoft.MinecraftWindowsBeta | Remove-AppxPackage",
-    ) {
-        Ok(_) => Ok(()),
-        Err(BedrockError::Wu(msg))
-            if msg.to_ascii_lowercase().contains("not found")
-                || msg.to_ascii_lowercase().contains("no package") =>
-        {
-            Ok(())
-        }
-        Err(e) => Err(BedrockError::Wu(format!("Failed to unregister current version: {e}"))),
+/// The `Identity Name` of an extracted build: `Microsoft.MinecraftUWP` for a
+/// release, `Microsoft.MinecraftWindowsBeta` for a preview.
+fn package_name(manifest: &str) -> Option<&str> {
+    let identity = &manifest[manifest.find("<Identity")?..];
+    let identity = &identity[..identity.find('>')?];
+    let name = &identity[identity.find(" Name=\"")? + 7..];
+    let name = &name[..name.find('"')?];
+    ["Microsoft.MinecraftUWP", "Microsoft.MinecraftWindowsBeta"]
+        .into_iter()
+        .find(|known| known.eq_ignore_ascii_case(name))
+}
+
+/// Makes the extracted build at `manifest_path` the installed one.
+///
+/// Windows can't register it while another build of the same package is
+/// installed, so that one has to go first. Everything that can be checked is
+/// therefore checked before anything is removed, only that channel is touched
+/// (switching the release keeps Preview installed), and if registering fails,
+/// a previous build Glacier had registered is put back.
+pub fn switch_to_build(manifest_path: &Path) -> Result<()> {
+    let manifest = std::fs::read_to_string(manifest_path).ctx(manifest_path)?;
+    let name = package_name(&manifest).ok_or_else(|| {
+        BedrockError::Wu(
+            "This download is damaged: its manifest names no Minecraft package.".into(),
+        )
+    })?;
+
+    // `True|C:\...` for a build registered from a folder, `False|...` for one
+    // from the Store, nothing when not installed. A failed query stops here.
+    let previous = run_powershell(&format!(
+        "$ErrorActionPreference='Stop'; Get-AppxPackage -Name {name} | Select-Object -First 1 | ForEach-Object {{ '{{0}}|{{1}}' -f $_.IsDevelopmentMode, $_.InstallLocation }}"
+    ))?;
+    let previous = previous.split_once('|').map(|(dev, dir)| {
+        (
+            dev.eq_ignore_ascii_case("true"),
+            Path::new(dir.trim()).join("AppxManifest.xml"),
+        )
+    });
+
+    if previous.is_some() {
+        run_powershell(&format!(
+            "$ErrorActionPreference='Stop'; Get-AppxPackage -Name {name} | Remove-AppxPackage"
+        ))
+        .map_err(|e| {
+            BedrockError::Wu(format!(
+                "Windows could not remove the installed version, so nothing was changed: {e}"
+            ))
+        })?;
     }
+
+    let Err(failed) = register_version(manifest_path) else {
+        return Ok(());
+    };
+    Err(BedrockError::Wu(match previous {
+        Some((true, old)) if register_version(&old).is_ok() => {
+            format!("{failed} The version you had before is installed again.")
+        }
+        Some(_) => format!(
+            "{failed} Minecraft is not installed right now. Use \"Install latest from Microsoft Store\" on this page to get it back."
+        ),
+        None => failed.to_string(),
+    }))
 }
 
 /// Registers a downloaded, extracted vanilla Bedrock build in developer
@@ -717,7 +762,7 @@ pub fn unregister_current() -> Result<()> {
 pub fn register_version(manifest_path: &Path) -> Result<()> {
     let escaped = manifest_path.to_string_lossy().replace('\'', "''");
     run_powershell(&format!(
-        "Add-AppxPackage -Register '{escaped}' -DevelopmentMode"
+        "$ErrorActionPreference='Stop'; Add-AppxPackage -Register '{escaped}' -DevelopmentMode"
     ))
     .map(|_| ())
     .map_err(|e| BedrockError::Wu(format!("Failed to register version: {e}")))
@@ -726,6 +771,23 @@ pub fn register_version(manifest_path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_channel_from_a_manifest_and_refuses_other_packages() {
+        let manifest = |name: &str| {
+            format!("<?xml?><Package IgnorableNamespaces=\"uap\">\n  <Identity Name=\"{name}\" Version=\"1.0\" />")
+        };
+        assert_eq!(
+            package_name(&manifest("Microsoft.MinecraftUWP")),
+            Some("Microsoft.MinecraftUWP")
+        );
+        assert_eq!(
+            package_name(&manifest("Microsoft.MinecraftWindowsBeta")),
+            Some("Microsoft.MinecraftWindowsBeta")
+        );
+        assert_eq!(package_name(&manifest("Evil'; Remove-Item C:")), None);
+        assert_eq!(package_name("<Package/>"), None);
+    }
 
     #[test]
     fn escapes_ampersands_for_xml_embedding() {

@@ -32,7 +32,8 @@
   import PanelHeader from './components/PanelHeader.svelte'
   import SkinViewer from './components/SkinViewer.svelte'
   import Toggle from './components/Toggle.svelte'
-  import type { LauncherSettings, JavaInstance } from './settings'
+  import type { LauncherSettings, JavaInstance, SignInResult } from './settings'
+  import { signInPatch } from './settings'
   import ListSkeleton from './components/ListSkeleton.svelte'
   import { once, isBusy } from './ui/once'
 
@@ -173,14 +174,6 @@
     bio: string
   }
   type MinecraftProfile = { uuid: string; name: string; skin_url: string }
-  type SignInResult = {
-    xbox_profile: XboxProfile
-    minecraft_profile: MinecraftProfile
-    minecraft_access_token: string
-    minecraft_access_token_expiry_unix: number
-    live_refresh_token: string | null
-  }
-
   /** The original's `OpenXboxModal` opens a sign-in modal that has no port in
    *  the rewrite; the modal's only action is `XboxSignIn`, so this button runs
    *  that directly. Field-for-field the same settings writes as
@@ -191,21 +184,7 @@
   async function openXboxModalInner() {
     try {
       const r = await invoke<SignInResult>('sign_in')
-      onChange({
-        ...settings,
-        XboxGamertag: r.xbox_profile.gamertag,
-        XboxXuid: r.xbox_profile.xuid,
-        XboxGamerPictureUrl: r.xbox_profile.gamer_picture_url,
-        XboxGamerscore: r.xbox_profile.gamerscore,
-        XboxAccountTier: r.xbox_profile.account_tier,
-        XboxBio: r.xbox_profile.bio,
-        XboxLiveRefreshToken: r.live_refresh_token ?? settings.XboxLiveRefreshToken,
-        JavaUsername: r.minecraft_profile.name,
-        JavaUuid: r.minecraft_profile.uuid,
-        JavaAccessToken: r.minecraft_access_token,
-        JavaAccessTokenExpiry: new Date(r.minecraft_access_token_expiry_unix * 1000).toISOString(),
-        JavaSkinUrl: r.minecraft_profile.skin_url,
-      })
+      onChange({ ...settings, ...signInPatch(settings, r) })
       toast(`Signed in as ${r.xbox_profile.gamertag}`, 'success')
     } catch (e) {
       toast(String(e), 'error')

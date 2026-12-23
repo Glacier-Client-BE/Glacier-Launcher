@@ -1,3 +1,9 @@
+<script module lang="ts">
+  // Outside the component: the footer is rebuilt on every visit to Home, and
+  // this is meant to happen once per launch.
+  let discordRefreshed = false
+</script>
+
 <script lang="ts">
   import { t } from './i18nStore.svelte'
   import { invoke } from '@tauri-apps/api/core'
@@ -53,17 +59,17 @@
 
   /// Installed Bedrock build for the `.footer-mc-version` chip.
   type InstalledBedrockVersion = { installed: boolean; display_version: string; is_preview: boolean }
-  let mcVersion = $state<InstalledBedrockVersion>({
-    installed: false,
-    display_version: '',
-    is_preview: false,
-  })
+  /** null until the first answer: "not installed" must never be a guess. */
+  let mcVersion = $state<InstalledBedrockVersion | null>(null)
+  const mcLabel = $derived(
+    !mcVersion ? '…' : mcVersion.installed ? `${mcVersion.is_preview ? 'Preview ' : ''}${mcVersion.display_version}` : t('x.notInstalled'),
+  )
 
   async function loadMcVersion() {
     try {
       mcVersion = await invoke<InstalledBedrockVersion>('installed_bedrock_version')
     } catch (err) {
-      mcVersion = { installed: false, display_version: '', is_preview: false }
+      mcVersion = null
       showNotice(`Could not read Minecraft version: ${errorText(err)}`)
     }
   }
@@ -188,7 +194,6 @@
 
   // Once per launch: renew the Discord token if it expired and pull the current
   // avatar/username, so the footer picture doesn't go stale after ~7 days.
-  let discordRefreshed = false
   $effect(() => {
     if (discordRefreshed || !settings.DiscordLoggedIn) return
     discordRefreshed = true
@@ -480,22 +485,16 @@
     <button
       type="button"
       class="footer-mc-version"
-      class:footer-mc-version-missing={!mcVersion.installed}
+      class:footer-mc-version-missing={mcVersion?.installed === false}
       onclick={() => onOpenMcVersions?.()}
       onmousedown={(e) => e.stopPropagation()}
-      aria-label={mcVersion.installed
-        ? `Minecraft Bedrock ${mcVersion.is_preview ? 'Preview ' : ''}${mcVersion.display_version}, manage versions`
-        : 'Minecraft Bedrock not installed, open versions'}
-      data-tooltip={mcVersion.installed
-        ? mcVersion.is_preview
-          ? 'Minecraft Preview — click to manage versions'
-          : 'Minecraft Bedrock — click to manage versions'
-        : t('tt.minecraftBedrockNotDetectedClickInstall')}
+      aria-label={`Minecraft Bedrock ${mcLabel}, manage versions`}
+      data-tooltip={mcVersion?.installed === false
+        ? t('tt.minecraftBedrockNotDetectedClickInstall')
+        : `Minecraft ${mcVersion?.is_preview ? 'Preview' : 'Bedrock'} — click to manage versions`}
     >
       <img class="chip-img" src="/images/mc-logo.png" alt="" width="14" height="14" decoding="async" />
-      <span class="footer-mc-text" title={mcVersion.installed ? `${mcVersion.is_preview ? 'Preview ' : ''}${mcVersion.display_version}` : t('x.notInstalled')}>
-        {#if mcVersion.installed}{mcVersion.is_preview ? 'Preview ' : ''}{mcVersion.display_version}{:else}{t('x.notInstalled')}{/if}
-      </span>
+      <span class="footer-mc-text" title={mcLabel}>{mcLabel}</span>
     </button>
     </div>
     {/if}

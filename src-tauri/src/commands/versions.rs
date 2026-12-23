@@ -41,10 +41,12 @@ pub async fn list_latite_versions(
         .map_err(|e| e.to_string())
 }
 
-/// Whether a specific Latite release tag has already been downloaded.
+/// Which of these Latite releases are downloaded.
 #[tauri::command(async)]
-pub fn latite_version_installed(state: State<'_, AppState>, tag: String) -> bool {
-    latite_dll_path(&state, &tag).is_file()
+pub fn installed_latite_versions(state: State<'_, AppState>, tags: Vec<String>) -> Vec<String> {
+    tags.into_iter()
+        .filter(|tag| latite_dll_path(&state, tag).is_file())
+        .collect()
 }
 
 /// Downloads a specific Latite release's `.dll` asset. Mirrors
@@ -255,13 +257,18 @@ fn merge_key(v: &WuVersion) -> String {
     format!("{}|{}", v.version.to_lowercase(), v.channel.to_lowercase())
 }
 
-/// Whether a given vanilla Bedrock build has already been downloaded and
-/// extracted locally.
+/// The vanilla Bedrock builds that are downloaded and extracted. One call for
+/// the whole list: asking per version took 830 calls to open one screen.
 #[tauri::command(async)]
-pub fn vanilla_bedrock_version_installed(version: String) -> bool {
-    vanilla_bedrock_version_dir(&version)
-        .join("AppxManifest.xml")
-        .is_file()
+pub fn installed_vanilla_bedrock_versions() -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(vanilla_bedrock_versions_dir()) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|e| e.path().join("AppxManifest.xml").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect()
 }
 
 /// Downloads and extracts a vanilla Bedrock build's `.appx` package.
@@ -302,7 +309,7 @@ pub async fn download_vanilla_bedrock_version(
     ensure_disk_space(&versions_dir, version.size_bytes as i64)?;
 
     let temp_file = versions_dir.join(format!("{}.appx.tmp", version.version));
-    let version_dir = vanilla_bedrock_version_dir(&version.version);
+    let version_dir = vanilla_bedrock_version_dir(super::safe_file_name(&version.version)?);
 
     let mut req = gl_download::DownloadRequest::new(&url, &temp_file)
         .with_label(format!("Bedrock {}", version.version));
@@ -343,36 +350,47 @@ pub async fn download_vanilla_bedrock_version(
 /// `VanillaVersionService.DeleteVersion`.
 #[tauri::command(async)]
 pub fn delete_vanilla_bedrock_version(version: String) -> Result<(), String> {
-    let dir = vanilla_bedrock_version_dir(&version);
+    let dir = vanilla_bedrock_version_dir(super::safe_file_name(&version)?);
     if dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
 
-/// Unregisters whatever vanilla Bedrock build is currently registered and
-/// registers the given downloaded version in its place. Mirrors
-/// `VanillaVersionService.SwitchVersionAsync`, minus its Developer Mode
-/// precondition check (registering an unsigned/sideloaded package requires
-/// Windows Developer Mode; that toggle isn't ported to this build, so
-/// `Add-AppxPackage -DevelopmentMode` is left to surface its own error here
-/// if it's off). The caller is responsible for persisting
-/// `ActiveVanillaVersion` via `set_settings` on success.
+/// Makes a downloaded Bedrock build the installed one. The window saves
+/// `ActiveVanillaVersion` afterwards.
 #[tauri::command(async)]
 pub fn switch_vanilla_bedrock_version(version: String) -> Result<(), String> {
-    let manifest = vanilla_bedrock_version_dir(&version).join("AppxManifest.xml");
+    let manifest =
+        vanilla_bedrock_version_dir(super::safe_file_name(&version)?).join("AppxManifest.xml");
     if !manifest.is_file() {
         return Err("Version not downloaded. Download it first.".into());
     }
+    if gl_settings::load()
+        .map_err(|e| e.to_string())?
+        .backup_before_version_switch
+    {
+        super::bedrock::snapshot_live_before("Pre-version-switch")?;
+    }
+    switch_installed_build(&manifest)
+}
 
-    gl_bedrock::wu::unregister_current().map_err(|e| e.to_string())?;
-    gl_bedrock::wu::register_version(&manifest).map_err(|e| e.to_string())
+/// Checks everything Windows would refuse later, then switches. The installed
+/// game is removed on the way, so no check may come after that.
+pub(crate) fn switch_installed_build(manifest: &std::path::Path) -> Result<(), String> {
+    if super::launch::is_bedrock_game_running() {
+        return Err("Close Minecraft first, then switch versions.".into());
+    }
+    if !super::system::developer_mode_on() {
+        return Err("Windows needs Developer Mode for this. Turn it on in Windows Settings > System > For developers, then try again. Nothing was changed.".into());
+    }
+    gl_bedrock::wu::switch_to_build(manifest).map_err(|e| e.to_string())
 }
 
 /// The installed Minecraft Bedrock build for the footer's version chip.
-#[tauri::command]
-pub async fn installed_bedrock_version() -> gl_launch::bedrock::InstalledBedrockVersion {
-    gl_launch::bedrock::installed_version().await
+#[tauri::command(async)]
+pub fn installed_bedrock_version() -> gl_launch::bedrock::InstalledBedrockVersion {
+    gl_launch::bedrock::installed_version()
 }
 
 /// Remote changelog text file. Sections are `[bedrock]`, `[java]` or

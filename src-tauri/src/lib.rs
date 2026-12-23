@@ -26,7 +26,7 @@ pub fn run() {
         }))
         .invoke_handler(tauri::generate_handler![
             commands::settings::get_settings,
-            commands::settings::set_settings,
+            commands::settings::patch_settings,
             commands::java::list_java_versions,
             commands::java::list_java_instances,
             commands::java::create_java_instance,
@@ -200,7 +200,6 @@ pub fn run() {
             commands::clients::download_oderso_client,
             commands::clients::delete_oderso_client,
             commands::clients::active_oderso_dll,
-            commands::clients::oderso_dll_installed,
             commands::clients::download_oderso_dll,
             commands::clients::set_active_oderso_dll,
             commands::clients::delete_oderso_dll,
@@ -238,13 +237,15 @@ pub fn run() {
             commands::shaders::list_stock_shader_materials,
             commands::shaders::open_shaders_materials_folder,
             commands::versions::list_latite_versions,
-            commands::versions::latite_version_installed,
             commands::versions::download_latite_version,
             commands::versions::delete_latite_version,
             commands::versions::latite_version_dll_path,
             commands::versions::list_vanilla_bedrock_versions,
             commands::versions::list_version_release_notes,
-            commands::versions::vanilla_bedrock_version_installed,
+            commands::versions::installed_vanilla_bedrock_versions,
+            commands::versions::installed_latite_versions,
+            commands::clients::installed_oderso_dlls,
+            commands::client_library::installed_client_library_downloads,
             commands::versions::installed_bedrock_version,
             commands::versions::download_vanilla_bedrock_version,
             commands::versions::delete_vanilla_bedrock_version,
@@ -402,7 +403,6 @@ pub fn run() {
             commands::client_library::client_library_site_url,
             commands::client_library::get_client_library_packs,
             commands::client_library::client_library_versions,
-            commands::client_library::is_client_library_download_installed,
             commands::client_library::install_client_library_download,
             commands::client_library::uninstall_client_library_download,
             commands::downloads::list_downloads,
@@ -414,7 +414,6 @@ pub fn run() {
             commands::downloads::pause_download,
             commands::downloads::resume_download,
             commands::downloads::sweep_old_downloads,
-            commands::update::resume_pending_launcher_update,
             commands::launcher_import::detect_external_launchers,
             commands::launcher_import::scan_launcher_instances,
             commands::launcher_import::preview_import,
@@ -521,14 +520,6 @@ pub fn run() {
                 }
             }
 
-            // Mirrors `AutoUpdateService.TryResumePendingUpdate` being called
-            // at startup before any UI is shown: if a prior
-            // `install_launcher_update` call downloaded the installer but
-            // failed to spawn it, retry here. On success this exits the app
-            // immediately (the installer takes over), so nothing after this
-            // point runs in that case.
-            let _ = commands::update::resume_pending_launcher_update(app.handle().clone());
-
             // Mirrors the `minWidth`/`minHeight` in tauri.conf.json. Kept as
             // a hard floor here too because the borderless custom resize
             // hit-testing (`install_resize_hittest`) manipulates the HWND
@@ -628,7 +619,7 @@ pub fn run() {
                         if suppress_save.swap(false, std::sync::atomic::Ordering::SeqCst) {
                             return;
                         }
-                        if let Ok(mut settings) = gl_settings::load() {
+                        if let Ok(settings) = gl_settings::load() {
                             if settings.remember_window_size {
                                 let scale = tray_close_window.scale_factor().unwrap_or(1.0);
                                 let logical = size.to_logical::<f64>(scale);
@@ -639,9 +630,10 @@ pub fn run() {
                                 {
                                     return;
                                 }
-                                settings.window_width = logical.width;
-                                settings.window_height = logical.height;
-                                let _ = gl_settings::save(&settings);
+                                let _ = gl_settings::update(|s| {
+                                    s.window_width = logical.width;
+                                    s.window_height = logical.height;
+                                });
                             }
                         }
                     }
@@ -655,6 +647,7 @@ pub fn run() {
             }
 
             setup_tray(app.handle())?;
+            commands::settings::forward_changes(app.handle().clone());
 
             Ok(())
         })

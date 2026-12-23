@@ -16,5 +16,8 @@ gl-java = { path = "../gl-java" }
 gl-injection = { path = "../gl-injection" }
 gl-clients = { path = "../gl-clients" }
 
+[target."cfg(windows)".dependencies]
+winreg = "0.52"
+
 [dev-dependencies]
 tempfile = "3"

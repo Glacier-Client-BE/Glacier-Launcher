@@ -11,10 +11,11 @@ pub mod notifications;
 pub mod themes;
 pub mod user_error;
 
-use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 pub use notifications::{AppNotification, NotificationService};
 pub use themes::{ThemeDefinition, ThemeService};
@@ -611,16 +612,25 @@ impl Default for LauncherSettings {
 /// In-memory copy of the settings file. `load()` is called from many hot
 /// paths (skin/token lookups, launch, downloads), so it serves this copy
 /// instead of re-reading and re-parsing `settings.json` on every call.
-/// `save()` writes through to disk first and only then updates the copy, so
-/// a failed write never leaves the cache ahead of the file. The lock is held
-/// across the disk read/write so the cache and file cannot diverge under
-/// concurrent load/save.
+/// Every change writes through to disk first and only then updates the copy,
+/// so a failed write never leaves the cache ahead of the file. The lock is
+/// held across read, change and write: two changes can never overwrite each
+/// other.
 static CACHE: Mutex<Option<LauncherSettings>> = Mutex::new(None);
+
+type Observer = Box<dyn Fn(&LauncherSettings) + Send + Sync>;
+static OBSERVER: OnceLock<Observer> = OnceLock::new();
 
 fn lock_cache() -> MutexGuard<'static, Option<LauncherSettings>> {
     CACHE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Registers the one listener told about every saved change (the app uses it
+/// to keep the window's copy current). Later calls are ignored.
+pub fn on_change(observer: impl Fn(&LauncherSettings) + Send + Sync + 'static) {
+    let _ = OBSERVER.set(Box::new(observer));
 }
 
 /// Load settings, migrating from the legacy flat (no-envelope, PascalCase)
@@ -631,31 +641,240 @@ pub fn load() -> gl_persistence::Result<LauncherSettings> {
     if let Some(settings) = cache.as_ref() {
         return Ok(settings.clone());
     }
-    let settings = load_from_disk()?;
+    let settings = load_from_disk(&settings_path(), &legacy_settings_path())?;
     *cache = Some(settings.clone());
     Ok(settings)
 }
 
-fn load_from_disk() -> gl_persistence::Result<LauncherSettings> {
-    if let Some(envelope) = gl_persistence::load::<LauncherSettings>(&settings_path())? {
-        return Ok(envelope.data);
+/// Changes settings: reads the current values, applies `change`, saves. This
+/// and [`merge_patch`] are the only ways to write settings on purpose. There
+/// is no "save this whole object", because an object read earlier silently
+/// undoes whatever was saved since.
+pub fn update(
+    change: impl FnOnce(&mut LauncherSettings),
+) -> gl_persistence::Result<LauncherSettings> {
+    try_update(|settings| {
+        change(settings);
+        Ok(())
+    })
+}
+
+/// Merges the given PascalCase keys into the settings and leaves every other
+/// key alone. An unknown key or a value of the wrong type fails the whole
+/// patch, so a malformed one can never turn into defaults.
+pub fn merge_patch(patch: Map<String, Value>) -> gl_persistence::Result<LauncherSettings> {
+    try_update(|settings| {
+        *settings = patched(settings, patch, UnknownKeys::Reject)?;
+        Ok(())
+    })
+}
+
+/// The settings with an exported file or a saved profile merged in. Nothing is
+/// saved: the caller shows and saves the result, so it can be undone.
+///
+/// Keys this version doesn't know are skipped. Keys that belong to an account
+/// are ignored even when the file has them: files written by older versions
+/// carry tokens that have long expired, possibly someone else's.
+pub fn with_import(file: Map<String, Value>) -> gl_persistence::Result<LauncherSettings> {
+    let file = file
+        .into_iter()
+        .filter(|(key, _)| !is_account_key(key))
+        .collect();
+    patched(&load()?, file, UnknownKeys::Skip)
+}
+
+/// Default preferences for this user: accounts, keys, saved servers and the
+/// selected instances are the user's data, not preferences, so they stay.
+/// Nothing is saved, as in [`with_import`].
+pub fn with_defaults() -> gl_persistence::Result<LauncherSettings> {
+    defaults_for(&load()?)
+}
+
+fn defaults_for(current: &LauncherSettings) -> gl_persistence::Result<LauncherSettings> {
+    let Value::Object(all) = serde_json::to_value(current)? else {
+        unreachable!("settings serialize to an object");
+    };
+    let keep = all
+        .into_iter()
+        .filter(|(key, _)| is_account_key(key) || USER_DATA_KEYS.contains(&key.as_str()))
+        .collect();
+    patched(&LauncherSettings::default(), keep, UnknownKeys::Reject)
+}
+
+/// Not account data, but still nothing a reset should throw away.
+const USER_DATA_KEYS: &[&str] = &[
+    "SavedServers",
+    "StarredModIds",
+    "BedrockFavoriteScreenshots",
+    "JavaActiveInstanceId",
+    "BedrockActiveInstanceId",
+    "OnboardingCompleted",
+];
+
+fn try_update(
+    change: impl FnOnce(&mut LauncherSettings) -> gl_persistence::Result<()>,
+) -> gl_persistence::Result<LauncherSettings> {
+    let next = {
+        let mut cache = lock_cache();
+        let current = match cache.as_ref() {
+            Some(settings) => settings.clone(),
+            None => load_from_disk(&settings_path(), &legacy_settings_path())?,
+        };
+        let mut next = current.clone();
+        change(&mut next)?;
+        if next == current {
+            *cache = Some(current);
+            return Ok(next);
+        }
+        write_to_disk(&settings_path(), &next)?;
+        *cache = Some(next.clone());
+        next
+    };
+    // Outside the lock, so a listener may read settings.
+    if let Some(observer) = OBSERVER.get() {
+        observer(&next);
+    }
+    Ok(next)
+}
+
+#[derive(PartialEq)]
+enum UnknownKeys {
+    Reject,
+    Skip,
+}
+
+fn patched(
+    current: &LauncherSettings,
+    patch: Map<String, Value>,
+    unknown: UnknownKeys,
+) -> gl_persistence::Result<LauncherSettings> {
+    let Value::Object(mut all) = serde_json::to_value(current)? else {
+        unreachable!("settings serialize to an object");
+    };
+    for (key, value) in patch {
+        if let Some(slot) = all.get_mut(&key) {
+            *slot = value;
+        } else if unknown == UnknownKeys::Reject {
+            return Err(<serde_json::Error as serde::de::Error>::custom(format!(
+                "unknown setting '{key}'"
+            ))
+            .into());
+        }
+    }
+    Ok(serde_json::from_value(Value::Object(all))?)
+}
+
+/// True for a key that holds something a stranger could sign in with. Matches
+/// by name, so a secret added later is covered without being listed here.
+fn is_secret_key(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    ["token", "apikey", "secret", "password", "credential"]
+        .iter()
+        .any(|word| key.contains(word))
+}
+
+/// True for every key that says who is signed in, secrets included.
+fn is_account_key(key: &str) -> bool {
+    is_secret_key(key)
+        || ["Xbox", "DiscordUser", "DiscordAvatar", "DiscordLoggedIn"]
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+        || [
+            "JavaAccounts",
+            "ActiveJavaAccountId",
+            "JavaUsername",
+            "JavaUuid",
+            "JavaSkinUrl",
+        ]
+        .contains(&key)
+}
+
+/// The settings as a file the user may keep or pass on: preferences only,
+/// nothing about who is signed in.
+pub fn exportable(settings: &LauncherSettings) -> gl_persistence::Result<Map<String, Value>> {
+    let Value::Object(mut all) = serde_json::to_value(settings)? else {
+        unreachable!("settings serialize to an object");
+    };
+    all.retain(|key, _| !is_account_key(key));
+    Ok(all)
+}
+
+/// Text settings that help reproduce a bug and say nothing about the person.
+const SUPPORT_TEXT_KEYS: &[&str] = &[
+    "Edition",
+    "SelectedClient",
+    "LastUsedVersion",
+    "AccentColor",
+    "ThemePreset",
+    "FontFamily",
+    "Language",
+    "JavaActiveVersion",
+    "JavaCustomJvmArgs",
+    "ActiveVanillaVersion",
+    "LastSeenChangelogVersion",
+];
+
+/// The settings for a support bundle that a stranger will read. An allowlist:
+/// switches and numbers, the texts above, and only the length of any list. A
+/// text setting added later stays out until someone adds it on purpose.
+pub fn for_support(settings: &LauncherSettings) -> gl_persistence::Result<Map<String, Value>> {
+    let Value::Object(all) = serde_json::to_value(settings)? else {
+        unreachable!("settings serialize to an object");
+    };
+    Ok(all
+        .into_iter()
+        .filter_map(|(key, value)| {
+            if is_account_key(&key) {
+                return None;
+            }
+            match value {
+                Value::Bool(_) | Value::Number(_) => Some((key, value)),
+                Value::Array(items) => Some((key, Value::String(format!("{} items", items.len())))),
+                Value::String(_) if SUPPORT_TEXT_KEYS.contains(&key.as_str()) => Some((key, value)),
+                _ => None,
+            }
+        })
+        .collect())
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    path.with_extension("json.bak")
+}
+
+fn load_from_disk(path: &Path, legacy_path: &Path) -> gl_persistence::Result<LauncherSettings> {
+    let backup = backup_path(path);
+    match gl_persistence::load::<LauncherSettings>(path) {
+        Ok(Some(envelope)) => {
+            // Known good, so it becomes the copy to fall back on. Best effort.
+            let _ = gl_persistence::save(&backup, SETTINGS_SCHEMA_VERSION, &envelope.data);
+            return Ok(envelope.data);
+        }
+        // Never written yet, or deleted on purpose to start over.
+        Ok(None) => {}
+        // Unreadable JSON was moved aside as `.corrupt`; use the last good copy.
+        Err(gl_persistence::PersistError::Json(_)) => {
+            if let Ok(Some(envelope)) = gl_persistence::load::<LauncherSettings>(&backup) {
+                write_to_disk(path, &envelope.data)?;
+                return Ok(envelope.data);
+            }
+        }
+        // A locked file must not look like "no settings", or the next change
+        // would overwrite the real ones.
+        Err(e) => return Err(e),
     }
 
     // No new-format file yet - try the legacy flat file written by the
     // C# JsonStore-backed SettingsService.
-    let legacy_path = legacy_settings_path();
-    match std::fs::read_to_string(&legacy_path) {
+    match std::fs::read_to_string(legacy_path) {
         Ok(contents) => match serde_json::from_str::<LauncherSettings>(&contents) {
             Ok(settings) => {
                 // Persist immediately in the new envelope format; never
-                // touch/delete the original legacy file. Written directly
-                // (not via `save`) because the caller already holds the
-                // cache lock.
-                write_to_disk(&settings)?;
+                // touch/delete the original legacy file.
+                write_to_disk(path, &settings)?;
                 Ok(settings)
             }
             Err(e) => {
-                gl_persistence::quarantine_corrupt(&legacy_path);
+                gl_persistence::quarantine_corrupt(legacy_path);
                 Err(e.into())
             }
         },
@@ -664,15 +883,8 @@ fn load_from_disk() -> gl_persistence::Result<LauncherSettings> {
     }
 }
 
-fn write_to_disk(settings: &LauncherSettings) -> gl_persistence::Result<()> {
-    gl_persistence::save(&settings_path(), SETTINGS_SCHEMA_VERSION, settings)
-}
-
-pub fn save(settings: &LauncherSettings) -> gl_persistence::Result<()> {
-    let mut cache = lock_cache();
-    write_to_disk(settings)?;
-    *cache = Some(settings.clone());
-    Ok(())
+fn write_to_disk(path: &Path, settings: &LauncherSettings) -> gl_persistence::Result<()> {
+    gl_persistence::save(path, SETTINGS_SCHEMA_VERSION, settings)
 }
 
 fn default_true_setting() -> bool {
@@ -724,5 +936,126 @@ mod tests {
         assert_eq!(settings.recently_launched, vec!["1.20.1", "1.19.4"]);
         // Fields absent from the legacy JSON fall back to defaults.
         assert_eq!(settings.accent_color, "#7289da");
+    }
+
+    fn obj(json: Value) -> Map<String, Value> {
+        match json {
+            Value::Object(map) => map,
+            other => panic!("not an object: {other}"),
+        }
+    }
+
+    fn signed_in() -> LauncherSettings {
+        LauncherSettings {
+            java_access_token: "JAVA-SECRET".into(),
+            discord_token: "DISCORD-SECRET".into(),
+            discord_refresh_token: "DISCORD-REFRESH-SECRET".into(),
+            xbox_live_refresh_token: "XBOX-SECRET".into(),
+            curse_forge_api_key: "CF-SECRET".into(),
+            gemini_api_key: "GEMINI-SECRET".into(),
+            xbox_gamertag: "RealPerson".into(),
+            java_accounts: vec![JavaAccount {
+                refresh_token: "ACCOUNT-SECRET".into(),
+                minecraft_access_token: "ACCOUNT-MC-SECRET".into(),
+                username: "RealPerson".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_patch_changes_only_the_keys_it_names() {
+        let before = signed_in();
+        let after = patched(
+            &before,
+            obj(serde_json::json!({ "Edition": "java" })),
+            UnknownKeys::Reject,
+        )
+        .unwrap();
+        assert_eq!(after.edition, "java");
+        assert_eq!(
+            LauncherSettings {
+                edition: before.edition.clone(),
+                ..after
+            },
+            before
+        );
+    }
+
+    #[test]
+    fn a_malformed_patch_fails_instead_of_resetting_anything() {
+        let before = signed_in();
+        for bad in [
+            serde_json::json!({ "NoSuchSetting": 1 }),
+            serde_json::json!({ "Edition": null }),
+            serde_json::json!({ "JavaAccounts": "gone" }),
+        ] {
+            assert!(patched(&before, obj(bad), UnknownKeys::Reject).is_err());
+        }
+    }
+
+    #[test]
+    fn exports_and_support_bundles_hold_no_secret() {
+        let settings = signed_in();
+        let export = serde_json::to_string(&exportable(&settings).unwrap()).unwrap();
+        let support = serde_json::to_string(&for_support(&settings).unwrap()).unwrap();
+        assert!(!export.contains("SECRET"), "{export}");
+        assert!(!export.contains("RealPerson"), "{export}");
+        assert!(!support.contains("SECRET"), "{support}");
+        assert!(!support.contains("RealPerson"), "{support}");
+        assert!(support.contains("\"Edition\""));
+    }
+
+    #[test]
+    fn importing_an_export_keeps_the_accounts_on_this_pc() {
+        let here = signed_in();
+        let mut file = exportable(&LauncherSettings {
+            edition: "java".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        file.insert("SettingFromTheFuture".into(), Value::Bool(true));
+        file.retain(|key, _| !is_account_key(key));
+        let after = patched(&here, file, UnknownKeys::Skip).unwrap();
+        assert_eq!(after.edition, "java");
+        assert_eq!(after.java_access_token, "JAVA-SECRET");
+        assert_eq!(after.java_accounts, here.java_accounts);
+    }
+
+    #[test]
+    fn a_reset_keeps_accounts_and_servers_and_resets_preferences() {
+        let mut before = signed_in();
+        before.edition = "java".into();
+        before.saved_servers = vec![serde_json::from_value(serde_json::json!({
+            "Name": "Friends", "Address": "play.example.net", "Port": 19132
+        }))
+        .unwrap()];
+        let after = defaults_for(&before).unwrap();
+        assert_eq!(after.edition, LauncherSettings::default().edition);
+        assert_eq!(after.saved_servers, before.saved_servers);
+        assert_eq!(after.java_accounts, before.java_accounts);
+        assert_eq!(after.discord_refresh_token, before.discord_refresh_token);
+        assert_eq!(
+            after.xbox_live_refresh_token,
+            before.xbox_live_refresh_token
+        );
+    }
+
+    #[test]
+    fn a_corrupt_file_is_replaced_by_the_last_good_copy() {
+        let dir = std::env::temp_dir().join(format!("gl-settings-bak-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, legacy) = (dir.join("settings.json"), dir.join("legacy.json"));
+        write_to_disk(&path, &signed_in()).unwrap();
+        // A normal start makes the copy.
+        assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
+
+        std::fs::write(&path, "{ \"schema_version\": 1, \"da").unwrap();
+        assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
+        // And the repaired file is readable again by itself.
+        assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

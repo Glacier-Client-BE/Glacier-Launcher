@@ -94,14 +94,8 @@
         undefined,
         10 * 60 * 1000,
       )
-      mcVersionsList = await Promise.all(
-        versions.map(async (v) => ({
-          ...v,
-          is_downloaded: await invoke<boolean>('vanilla_bedrock_version_installed', {
-            version: v.version,
-          }).catch(() => false),
-        })),
-      )
+      const downloaded = new Set(await invoke<string[]>('installed_vanilla_bedrock_versions'))
+      mcVersionsList = versions.map((v) => ({ ...v, is_downloaded: downloaded.has(v.version) }))
     } catch {
       // The picker degrades to just "Current version" when Windows Update is
       // unreachable; the original surfaces that error in the MC Versions panel.

@@ -56,7 +56,9 @@ impl ProcessorContext {
     /// once.
     fn extract_installer_entry(&self, entry_path: &str) -> Result<PathBuf> {
         let relative = entry_path.trim_start_matches('/');
-        let dest = self.root.join(relative);
+        let dest = crate::util::safe_join(&self.root, relative).ok_or_else(|| {
+            JavaError::Other(format!("the installer names an unsafe path: {entry_path}"))
+        })?;
         if dest.is_file() {
             return Ok(dest);
         }

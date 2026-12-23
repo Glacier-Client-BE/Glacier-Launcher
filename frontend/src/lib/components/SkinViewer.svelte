@@ -287,6 +287,8 @@
         animation: new WalkingAnimation(),
       })
       v.autoRotate = false
+      // Asking the driver for compile errors makes the window wait for it.
+      v.renderer.debug.checkShaderErrors = false
       viewer = v
       fitCanvas(v)
 

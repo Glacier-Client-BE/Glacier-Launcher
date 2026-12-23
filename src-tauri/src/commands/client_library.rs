@@ -60,12 +60,17 @@ fn installed_path(instance_dir: &str, download: &ClientLibraryDownload) -> PathB
     resource_packs_dir(instance_dir).join(stem)
 }
 
-#[tauri::command]
-pub async fn is_client_library_download_installed(
+/// The `repo_path`s of the downloads that are installed in `instance_dir`.
+#[tauri::command(async)]
+pub fn installed_client_library_downloads(
     instance_dir: String,
-    download: ClientLibraryDownload,
-) -> bool {
-    installed_path(&instance_dir, &download).exists()
+    downloads: Vec<ClientLibraryDownload>,
+) -> Vec<String> {
+    downloads
+        .into_iter()
+        .filter(|d| installed_path(&instance_dir, d).exists())
+        .map(|d| d.repo_path)
+        .collect()
 }
 
 /// Downloads a pack's `.mcpack`/`.mcaddon`/`.zip` (from the Git-LFS media

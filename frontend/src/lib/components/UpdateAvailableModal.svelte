@@ -53,16 +53,12 @@
     downloading = true
     progressPct = 0
     try {
-      const installerPath = await invoke<string>('download_launcher_update', {
-        downloadUrl: update.download_url,
-        tag: update.tag,
-      })
+      await invoke('download_launcher_update')
       downloading = false
       installing = true
-      // Success exits the app (installer takes over); failure keeps the
-      // downloaded installer around via gl-update's pending marker, so the
-      // very next launch retries automatically before showing any UI.
-      await invoke('install_launcher_update', { installerPath })
+      // Success exits the app (the installer takes over). On failure the
+      // checked installer stays in the cache for the next try.
+      await invoke('install_launcher_update')
     } catch (e) {
       error = String(e)
       onToast?.(t('toast.updateFailed', { error: String(e) }), 'error')

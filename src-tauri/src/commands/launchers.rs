@@ -1046,14 +1046,7 @@ async fn horizon_session(http: &reqwest::Client) -> Result<String, String> {
     let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
     if !settings.xbox_live_refresh_token.is_empty() {
         if let Ok(result) = gl_auth::refresh(http, &settings.xbox_live_refresh_token).await {
-            settings.java_username = result.minecraft_profile.name.clone();
-            settings.java_uuid = result.minecraft_profile.uuid.clone();
-            settings.java_access_token = result.minecraft_access_token.clone();
-            if let Some(refresh_token) = result.live_refresh_token.clone() {
-                settings.xbox_live_refresh_token = refresh_token;
-            }
-            // A failed save shouldn't block this launch; the next one refreshes again.
-            let _ = gl_settings::save(&settings);
+            super::launch::store_refreshed_tokens(&mut settings, &result);
         }
     }
     hz::session_json(

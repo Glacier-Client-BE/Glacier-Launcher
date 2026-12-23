@@ -20,6 +20,7 @@
    * BedrockVanillaVersionsView.svelte.
    */
   import { invoke } from '@tauri-apps/api/core'
+  import { diffSettings, patchSettings } from './settingsStore'
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
   import { onDestroy, onMount, untrack } from 'svelte'
   import PanelHeader from './components/PanelHeader.svelte'
@@ -196,7 +197,7 @@
 
   function persist(next: LauncherSettings) {
     if (onSaveSettings) onSaveSettings(next)
-    else invoke('set_settings', { settings: next }).catch(() => {})
+    else patchSettings(diffSettings(settings, next)).catch(() => {})
   }
 
   /** Port of `ToggleJavaSnapshots`. */

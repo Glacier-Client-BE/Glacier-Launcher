@@ -494,17 +494,14 @@ pub fn export_support_bundle(
         .map_err(|e| e.to_string())?;
     zip.write_all(info.as_bytes()).map_err(|e| e.to_string())?;
 
-    // settings.json - same as the manual export, but with the two actual
-    // secrets (Discord/Xbox refresh tokens) stripped. Everything else in
-    // settings is preferences/paths, useful for reproducing a bug and not
-    // sensitive the way a live auth token is.
-    if let Ok(mut settings) = gl_settings::load() {
-        settings.discord_token = String::new();
-        settings.xbox_live_refresh_token = String::new();
-        if let Ok(json) = serde_json::to_string_pretty(&settings) {
+    // settings.json - only what `for_support` allows: strangers read this.
+    // Redacted on top, because custom JVM arguments can hold a user path.
+    if let Ok(safe) = gl_settings::load().and_then(|s| gl_settings::for_support(&s)) {
+        if let Ok(json) = serde_json::to_string_pretty(&safe) {
             zip.start_file("settings.json", options)
                 .map_err(|e| e.to_string())?;
-            zip.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+            zip.write_all(redact(&json).as_bytes())
+                .map_err(|e| e.to_string())?;
         }
     }
 

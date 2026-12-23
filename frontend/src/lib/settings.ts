@@ -291,3 +291,73 @@ export function accountSettingsPatch(account: JavaAccount): Partial<LauncherSett
     JavaOfflineMode: false,
   }
 }
+
+/** What a Microsoft sign-in returns (`sign_in`). */
+export interface SignInResult {
+  xbox_profile: {
+    gamertag: string
+    xuid: string
+    gamer_picture_url: string
+    gamerscore: string
+    account_tier: string
+    bio: string
+  }
+  minecraft_profile: { uuid: string; name: string; skin_url: string }
+  minecraft_access_token: string
+  minecraft_access_token_expiry_unix: number
+  live_refresh_token: string | null
+}
+
+/** Signs in: makes the account active and adds it to the saved accounts (or
+ * updates it there), keyed by Minecraft UUID, else by Xbox XUID. */
+export function signInPatch(settings: LauncherSettings, result: SignInResult): Partial<LauncherSettings> {
+  const xbox = result.xbox_profile
+  const mc = result.minecraft_profile
+  const id = mc.uuid || xbox.xuid
+  // The form `resolve_java_auth` (launch.rs) reads.
+  const expiry = new Date(result.minecraft_access_token_expiry_unix * 1000).toISOString().replace(/\.\d+Z$/, 'Z')
+  const known = settings.JavaAccounts.find((a) => a.Id.toLowerCase() === id.toLowerCase())
+  const account: JavaAccount = {
+    Id: id,
+    Username: mc.name,
+    Uuid: mc.uuid,
+    Gamertag: xbox.gamertag,
+    Xuid: xbox.xuid,
+    GamerPictureUrl: xbox.gamer_picture_url,
+    MinecraftAccessToken: result.minecraft_access_token,
+    MinecraftAccessTokenExpiry: expiry,
+    MinecraftSkinUrl: mc.skin_url,
+    RefreshToken: result.live_refresh_token || known?.RefreshToken || '',
+    LastUsedAt: new Date().toISOString(),
+  }
+  return {
+    ...accountSettingsPatch(account),
+    XboxGamerscore: xbox.gamerscore,
+    XboxAccountTier: xbox.account_tier,
+    XboxBio: xbox.bio,
+    JavaAccounts: known
+      ? settings.JavaAccounts.map((a) => (a === known ? account : a))
+      : [...settings.JavaAccounts, account],
+    ActiveJavaAccountId: id,
+  }
+}
+
+/** Signs the active account out. Clears its refresh token too: with that left
+ * behind, the next Horizon launch would sign straight back in. Accounts in
+ * `JavaAccounts` stay saved. */
+export const SIGNED_OUT: Partial<LauncherSettings> = {
+  XboxGamertag: '',
+  XboxXuid: '',
+  XboxGamerPictureUrl: '',
+  XboxGamerscore: '',
+  XboxAccountTier: '',
+  XboxBio: '',
+  XboxLiveRefreshToken: '',
+  JavaUsername: '',
+  JavaUuid: '',
+  JavaAccessToken: '',
+  JavaAccessTokenExpiry: '',
+  JavaSkinUrl: '',
+  ActiveJavaAccountId: '',
+  JavaOfflineMode: true,
+}

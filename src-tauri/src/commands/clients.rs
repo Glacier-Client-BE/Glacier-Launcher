@@ -222,12 +222,13 @@ pub fn active_oderso_dll(state: State<'_, AppState>) -> Option<String> {
     oderso_stored_entry(&state).map(|(name, _)| name)
 }
 
-/// Whether one specific repo entry has been downloaded. Port of
-/// `IsEntryDownloaded`. Takes the repo file name so the panel can ask per row
-/// instead of only "is *something* installed".
-#[tauri::command]
-pub fn oderso_dll_installed(state: State<'_, AppState>, name: String) -> bool {
-    oderso_entry_path(&state, &name).is_file()
+/// Which of these OderSo files are downloaded.
+#[tauri::command(async)]
+pub fn installed_oderso_dlls(state: State<'_, AppState>, names: Vec<String>) -> Vec<String> {
+    names
+        .into_iter()
+        .filter(|name| oderso_entry_path(&state, name).is_file())
+        .collect()
 }
 
 /// Downloads one specific repo entry. Port of `DownloadEntryAsync`.

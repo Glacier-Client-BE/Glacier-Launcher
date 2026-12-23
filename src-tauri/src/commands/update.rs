@@ -7,11 +7,18 @@ use crate::state::AppState;
 const REPO_ORG: &str = "Glacier-Client-BE";
 const REPO_NAME: &str = "Glacier-Launcher";
 
+/// One checker for the whole run. It caches GitHub's answer, and GitHub allows
+/// only 60 anonymous requests an hour; a new checker per call used them up.
+fn launcher_releases(http: &reqwest::Client) -> &'static gl_update::UpdateChecker {
+    static CHECKER: std::sync::OnceLock<gl_update::UpdateChecker> = std::sync::OnceLock::new();
+    CHECKER.get_or_init(|| gl_update::UpdateChecker::with_client(REPO_ORG, REPO_NAME, http.clone()))
+}
+
 #[tauri::command]
 pub async fn check_launcher_update(
     state: State<'_, AppState>,
 ) -> Result<Option<LauncherUpdateInfo>, String> {
-    let checker = gl_update::UpdateChecker::with_client(REPO_ORG, REPO_NAME, state.http.clone());
+    let checker = launcher_releases(&state.http);
     checker
         .check_launcher_update(env!("CARGO_PKG_VERSION"))
         .await
@@ -25,7 +32,7 @@ pub async fn list_launcher_releases(
     state: State<'_, AppState>,
     max: Option<usize>,
 ) -> Result<Vec<LauncherRelease>, String> {
-    let checker = gl_update::UpdateChecker::with_client(REPO_ORG, REPO_NAME, state.http.clone());
+    let checker = launcher_releases(&state.http);
     let mut releases = checker
         .recent_releases(max.unwrap_or(12))
         .await
@@ -352,97 +359,97 @@ pub fn launcher_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// Downloads the update installer named by `check_launcher_update`'s
-/// `download_url`, through the same `DownloadQueue` every other download in
-/// the app uses — so it shows real progress in the Downloads panel instead
-/// of the previous "here's a changelog, go get it yourself" dead end.
-/// Returns the local path of the downloaded installer.
+/// An installer this process downloaded and checked, ready to run.
+struct VerifiedInstaller {
+    path: std::path::PathBuf,
+    sha256: String,
+}
+
+static READY: std::sync::Mutex<Option<VerifiedInstaller>> = std::sync::Mutex::new(None);
+
+fn matches_sha256(path: &std::path::Path, expected: &str) -> bool {
+    gl_clients::flarial::local_hash(path).is_ok_and(|h| h.eq_ignore_ascii_case(expected))
+}
+
+/// Downloads the newest installer through the shared `DownloadQueue`, so it
+/// shows in the Downloads panel. The address and checksum come from GitHub's
+/// release data here, never from the window. An installer that is already in
+/// the cache and still matches is used as it is.
 #[tauri::command]
-pub async fn download_launcher_update(
-    state: State<'_, AppState>,
-    download_url: String,
-    tag: String,
-) -> Result<String, String> {
-    let file_name = download_url
-        .rsplit('/')
-        .next()
-        .filter(|s| !s.is_empty())
-        .unwrap_or("glacier-launcher-update.exe");
-    let dest = gl_settings::cache_dir().join(file_name);
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+pub async fn download_launcher_update(state: State<'_, AppState>) -> Result<(), String> {
+    let update = launcher_releases(&state.http)
+        .check_launcher_update(env!("CARGO_PKG_VERSION"))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Glacier Launcher is already up to date.".to_string())?;
+    if update.sha256.is_empty() {
+        return Err(
+            "This update has no checksum, so it can't be verified. Download it from GitHub instead."
+                .into(),
+        );
     }
 
-    let req = gl_download::DownloadRequest::new(&download_url, &dest)
-        .with_label(format!("Glacier Launcher {tag}"));
-    let handle = state.downloads.submit(req);
-    handle.join().await.map_err(|e| e.to_string())?;
+    let dir = gl_settings::cache_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // Our own name, not one from the network.
+    let tag: String = update
+        .tag
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '.')
+        .collect();
+    let path = dir.join(format!("glacier-launcher-{tag}-setup.exe"));
+    // Installers of earlier updates are of no use any more.
+    for old in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = old.file_name().to_string_lossy().to_ascii_lowercase();
+        if name.starts_with("glacier") && name.ends_with("-setup.exe") && old.path() != path {
+            let _ = std::fs::remove_file(old.path());
+        }
+    }
 
-    Ok(dest.to_string_lossy().into_owned())
+    let (check, expected) = (path.clone(), update.sha256.clone());
+    let have_it = tauri::async_runtime::spawn_blocking(move || matches_sha256(&check, &expected))
+        .await
+        .unwrap_or(false);
+    if !have_it {
+        let req = gl_download::DownloadRequest::new(&update.download_url, &path)
+            .with_sha256(update.sha256.clone())
+            .with_label(format!("Glacier Launcher {}", update.tag));
+        state
+            .downloads
+            .submit(req)
+            .join()
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
+    *READY.lock().map_err(|_| "update state is broken")? = Some(VerifiedInstaller {
+        path,
+        sha256: update.sha256,
+    });
+    Ok(())
 }
 
-/// Launches the downloaded installer and closes the running launcher so it
-/// releases its file lock and the installer can overwrite it — the same
-/// "close so the installer can proceed" step the user otherwise has to know
-/// to do manually. The installer runs with its normal UI (NSIS `/CURRENTUSER`
-/// mode from `tauri.conf.json`'s `nsis.installMode`) rather than silently,
-/// since a silent self-update that fails with no dialog is worse than one
-/// that at least shows the user what happened.
+/// Runs the installer that `download_launcher_update` verified and closes the
+/// launcher, so the installer can replace its files. Takes no path: nothing
+/// but that file can be started from here. It is checked once more, because
+/// it may have waited in the cache folder for hours.
 ///
-/// Mirrors the resumability half of `AutoUpdateService.TryResumePendingUpdate`
-/// (see the doc comment on `gl_update::resume` for why "swap" here means
-/// "launch the installer" rather than "copy over the exe"): if spawning the
-/// installer fails, the downloaded installer is *not* lost — its path is
-/// recorded in the pending-update marker so `resume_pending_launcher_update`
-/// can retry on the next launch before any UI is shown, instead of silently
-/// discarding a good download because of a transient spawn failure (e.g. AV
-/// briefly locking the just-written file).
+/// The installer shows its normal window. If it can't start, the file stays
+/// in the cache and the next attempt uses it without downloading again.
 #[tauri::command(async)]
-pub fn install_launcher_update(app: AppHandle, installer_path: String) -> Result<(), String> {
-    match std::process::Command::new(&installer_path).spawn() {
-        Ok(_) => {
-            let _ = gl_update::clear_pending_marker();
-            app.exit(0);
-            Ok(())
-        }
-        Err(e) => {
-            let _ = gl_update::write_pending_marker(std::path::Path::new(&installer_path));
-            Err(format!("couldn't launch the installer: {e}"))
-        }
+pub fn install_launcher_update(app: AppHandle) -> Result<(), String> {
+    let ready = READY.lock().map_err(|_| "update state is broken")?;
+    let installer = ready
+        .as_ref()
+        .ok_or_else(|| "Download the update first.".to_string())?;
+    if !matches_sha256(&installer.path, &installer.sha256) {
+        return Err("The installer changed after it was downloaded, so it was not started.".into());
     }
-}
-
-/// Checks for and retries a pending update installer left over from a prior
-/// launch that failed to spawn, mirroring `TryResumePendingUpdate`. Intended
-/// to be called once during app startup, before any update-check UI is
-/// shown. Returns `true` if a pending installer was found and successfully
-/// (re)launched — in which case the caller should exit the app, matching the
-/// C# original relaunching the (old) exe only after the swap script starts.
-/// Returns `false` for "nothing to resume", including a marker whose target
-/// file has since disappeared (matches the C# swallowing that case to
-/// `false`) or whose installer still fails to spawn (marker is left in place
-/// for the next attempt rather than lost).
-#[tauri::command(async)]
-pub fn resume_pending_launcher_update(app: AppHandle) -> Result<bool, String> {
-    let Some(installer_path) = gl_update::take_pending_update().map_err(|e| e.to_string())? else {
-        return Ok(false);
-    };
-
-    match std::process::Command::new(&installer_path).spawn() {
-        Ok(_) => {
-            app.exit(0);
-            Ok(true)
-        }
-        Err(e) => {
-            // Re-arm the marker so this isn't a one-shot: `take_pending_update`
-            // already consumed it, so without this a transient failure here
-            // (rather than at the original `install_launcher_update` call)
-            // would silently drop the pending update forever.
-            let _ = gl_update::write_pending_marker(&installer_path);
-            log::warn!("failed to resume pending launcher update: {e}");
-            Ok(false)
-        }
-    }
+    std::process::Command::new(&installer.path)
+        .spawn()
+        .map_err(|e| format!("couldn't launch the installer: {e}"))?;
+    app.exit(0);
+    Ok(())
 }
 
 // ── Changelog preview ───────────────────────────────────────────────────────
@@ -587,7 +594,7 @@ async fn fetch_range(
 
 /// Launcher releases, newest first, as (tag with `v`, published time).
 async fn release_tags(state: &AppState, max: usize) -> Result<Vec<(String, String)>, String> {
-    let checker = gl_update::UpdateChecker::with_client(REPO_ORG, REPO_NAME, state.http.clone());
+    let checker = launcher_releases(&state.http);
     let releases = checker
         .recent_releases(max)
         .await

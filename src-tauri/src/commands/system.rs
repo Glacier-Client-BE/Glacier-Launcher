@@ -180,9 +180,9 @@ pub fn set_quick_launch_hotkey(app: AppHandle, combo: String) -> Result<(), Stri
             .map_err(|e| format!("couldn't register '{combo}': {e}"))?;
     }
 
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
-    settings.quick_launch_hotkey = combo;
-    gl_settings::save(&settings).map_err(|e| e.to_string())
+    gl_settings::update(|s| s.quick_launch_hotkey = combo)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Copies one file to a destination path (creating parent directories as
@@ -212,7 +212,10 @@ pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
 
 fn write_settings_export(path: Option<String>) -> Result<(PathBuf, bool), String> {
     let settings = gl_settings::load().map_err(|e| e.to_string())?;
-    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    // No tokens or accounts: people send these files to each other, and ten
+    // daily copies of every login do not belong on disk either.
+    let shareable = gl_settings::exportable(&settings).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&shareable).map_err(|e| e.to_string())?;
 
     let explicit_path = path.filter(|p| !p.is_empty());
     let file = if let Some(p) = &explicit_path {
@@ -257,7 +260,7 @@ pub fn export_settings(path: Option<String>) -> Result<String, String> {
 /// of use; user-named exports (an explicit path) are never touched by this.
 #[tauri::command(async)]
 pub fn auto_export_settings_if_due() -> Result<(), String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let settings = gl_settings::load().map_err(|e| e.to_string())?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -268,8 +271,8 @@ pub fn auto_export_settings_if_due() -> Result<(), String> {
     }
 
     write_settings_export(None)?;
-    settings.last_settings_auto_export_unix_ms = now;
-    gl_settings::save(&settings).map_err(|e| e.to_string())?;
+    gl_settings::update(|s| s.last_settings_auto_export_unix_ms = now)
+        .map_err(|e| e.to_string())?;
 
     // Prune to the 10 newest exports so this can't grow unbounded over weeks
     // of use; user-named exports (an explicit path) are never touched here.
@@ -299,8 +302,7 @@ pub fn auto_export_settings_if_due() -> Result<(), String> {
 #[tauri::command(async)]
 pub fn import_latest_settings(path: Option<String>) -> Result<LauncherSettings, String> {
     if let Some(p) = path.filter(|p| !p.is_empty()) {
-        let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
-        return serde_json::from_str(&text).map_err(|e| e.to_string());
+        return import_settings_file(std::path::Path::new(&p));
     }
 
     let dir = exports_dir();
@@ -320,32 +322,23 @@ pub fn import_latest_settings(path: Option<String>) -> Result<LauncherSettings, 
         }
     }
     let (_, path) = newest.ok_or_else(|| "No exported settings found.".to_string())?;
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let imported: LauncherSettings = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    gl_settings::save(&imported).map_err(|e| e.to_string())?;
-    Ok(imported)
+    import_settings_file(&path)
 }
 
+/// The current settings with an exported file or profile merged in. Returned,
+/// not saved: the window saves the difference, which also makes it undoable.
+fn import_settings_file(path: &std::path::Path) -> Result<LauncherSettings, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let file = serde_json::from_str(&text)
+        .map_err(|e| format!("This is not a Glacier settings file: {e}"))?;
+    gl_settings::with_import(file).map_err(|e| e.to_string())
+}
+
+/// Default preferences, with accounts, keys and saved servers kept. Returned,
+/// not saved: the window saves the difference, which also makes it undoable.
 #[tauri::command(async)]
 pub fn reset_settings() -> Result<LauncherSettings, String> {
-    let current = gl_settings::load().map_err(|e| e.to_string())?;
-    // Preserve connected-account state, same as the WPF DoResetSettings().
-    let fresh = LauncherSettings {
-        discord_logged_in: current.discord_logged_in,
-        discord_username: current.discord_username,
-        discord_avatar: current.discord_avatar,
-        discord_token: current.discord_token,
-        discord_user_id: current.discord_user_id,
-        xbox_gamertag: current.xbox_gamertag,
-        xbox_xuid: current.xbox_xuid,
-        xbox_gamer_picture_url: current.xbox_gamer_picture_url,
-        xbox_gamerscore: current.xbox_gamerscore,
-        xbox_account_tier: current.xbox_account_tier,
-        xbox_bio: current.xbox_bio,
-        ..Default::default()
-    };
-    gl_settings::save(&fresh).map_err(|e| e.to_string())?;
-    Ok(fresh)
+    gl_settings::with_defaults().map_err(|e| e.to_string())
 }
 
 /// Recursively removes every file/directory under `dir`, best-effort: one
@@ -406,8 +399,8 @@ fn profiles_dir() -> PathBuf {
 /// switch between (e.g. "streaming setup" vs "solo play"), distinct from
 /// the single rolling `exports/` folder the manual/auto export use. A thin
 /// layer over the same settings JSON shape - `load_config_profile` returns
-/// a `LauncherSettings` the frontend applies via the normal `set_settings`
-/// path, exactly like importing an export.
+/// a `LauncherSettings` the frontend applies via the normal save path,
+/// exactly like importing an export.
 #[derive(serde::Serialize)]
 pub struct ConfigProfile {
     pub name: String,
@@ -468,15 +461,15 @@ pub fn save_config_profile(name: String) -> Result<String, String> {
     }
     let path = dir.join(format!("{safe_name}.json"));
     let settings = gl_settings::load().map_err(|e| e.to_string())?;
-    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    let shareable = gl_settings::exportable(&settings).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&shareable).map_err(|e| e.to_string())?;
     std::fs::write(&path, json).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
 }
 
 #[tauri::command(async)]
 pub fn load_config_profile(path: String) -> Result<LauncherSettings, String> {
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    import_settings_file(std::path::Path::new(&path))
 }
 
 #[tauri::command(async)]
@@ -574,6 +567,11 @@ fn reg_string(hive: &winreg::RegKey, path: &str, name: &str) -> Option<String> {
 const WEBVIEW2_CLIENT_KEY: &str =
     r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
+/// Windows Developer Mode, which registering a Bedrock build from a folder needs.
+pub(crate) fn developer_mode_on() -> bool {
+    WindowsProbe.developer_mode_enabled()
+}
+
 struct WindowsProbe;
 
 impl SystemProbe for WindowsProbe {
@@ -597,6 +595,10 @@ impl SystemProbe for WindowsProbe {
             {
                 return true;
             }
+        }
+        // Microsoft's own packages all share this publisher id.
+        if gl_launch::bedrock::find_package(&format!("{package_name}_8wekyb3d8bbwe")).is_some() {
+            return true;
         }
         // Only a constant name from gl_launch::doctor reaches this, so no escaping is needed.
         ps_output(&format!(

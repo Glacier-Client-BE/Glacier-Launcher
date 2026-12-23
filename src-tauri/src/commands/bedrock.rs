@@ -318,24 +318,24 @@ pub async fn mirror_bedrock_world(
 /// swallowed here, same as other best-effort pre-launch steps
 /// (`accelerate_loading_ms`, Discord presence, etc).
 pub fn maybe_run_bedrock_auto_backup() -> Result<Option<String>, String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let settings = gl_settings::load().map_err(|e| e.to_string())?;
     if settings.bedrock_auto_backup_every_n_launches <= 0 {
         return Ok(None);
     }
 
-    settings.bedrock_launches_since_backup += 1;
-
-    let should_backup =
-        settings.bedrock_launches_since_backup >= settings.bedrock_auto_backup_every_n_launches;
+    let launches = settings.bedrock_launches_since_backup + 1;
+    let should_backup = launches >= settings.bedrock_auto_backup_every_n_launches;
 
     let result = if should_backup {
-        settings.bedrock_launches_since_backup = 0;
         snapshot_live_before("Auto-backup")?.map(|p| p.to_string_lossy().into_owned())
     } else {
         None
     };
 
-    gl_settings::save(&settings).map_err(|e| e.to_string())?;
+    gl_settings::update(|s| {
+        s.bedrock_launches_since_backup = if should_backup { 0 } else { launches }
+    })
+    .map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -351,9 +351,9 @@ pub async fn bedrock_marketplace_reminder_dismissed() -> Result<bool, String> {
 /// Persists the dismissal so the banner doesn't come back.
 #[tauri::command]
 pub async fn dismiss_bedrock_marketplace_reminder() -> Result<(), String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
-    settings.bedrock_marketplace_reminder_dismissed = true;
-    gl_settings::save(&settings).map_err(|e| e.to_string())
+    gl_settings::update(|s| s.bedrock_marketplace_reminder_dismissed = true)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Reads the auto-backup-every-N-launches setting for the Backups panel.
@@ -367,13 +367,15 @@ pub async fn bedrock_auto_backup_interval() -> Result<i32, String> {
 /// Sets the auto-backup-every-N-launches setting. `0` disables it.
 #[tauri::command]
 pub async fn set_bedrock_auto_backup_interval(every_n_launches: i32) -> Result<(), String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
-    settings.bedrock_auto_backup_every_n_launches = every_n_launches.max(0);
-    // Restarting the count on a settings change avoids an immediate backup
-    // firing on the very next launch just because the old counter had
-    // already accumulated toward a since-lowered threshold.
-    settings.bedrock_launches_since_backup = 0;
-    gl_settings::save(&settings).map_err(|e| e.to_string())
+    gl_settings::update(|s| {
+        s.bedrock_auto_backup_every_n_launches = every_n_launches.max(0);
+        // Restarting the count on a settings change avoids an immediate backup
+        // firing on the very next launch just because the old counter had
+        // already accumulated toward a since-lowered threshold.
+        s.bedrock_launches_since_backup = 0;
+    })
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -405,9 +407,9 @@ pub async fn delete_bedrock_screenshot(path: String) -> Result<(), String> {
     // A deleted file can't stay favorited - drop it from the list too rather
     // than leaving a dangling path that would just silently never match
     // anything list_bedrock_screenshots returns again.
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
-    settings.bedrock_favorite_screenshots.retain(|p| p != &path);
-    gl_settings::save(&settings).map_err(|e| e.to_string())
+    gl_settings::update(|s| s.bedrock_favorite_screenshots.retain(|p| p != &path))
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// The set of screenshot paths the user has starred, for the Photos panel to
@@ -423,19 +425,17 @@ pub async fn list_favorite_screenshots() -> Result<Vec<String>, String> {
 /// frontend doesn't need a separate read-then-write round trip.
 #[tauri::command]
 pub async fn toggle_favorite_screenshot(path: String) -> Result<bool, String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
-    let now_favorited = if let Some(idx) = settings
-        .bedrock_favorite_screenshots
-        .iter()
-        .position(|p| p == &path)
-    {
-        settings.bedrock_favorite_screenshots.remove(idx);
-        false
-    } else {
-        settings.bedrock_favorite_screenshots.push(path);
-        true
-    };
-    gl_settings::save(&settings).map_err(|e| e.to_string())?;
+    let mut now_favorited = false;
+    gl_settings::update(|s| {
+        let favorites = &mut s.bedrock_favorite_screenshots;
+        if let Some(idx) = favorites.iter().position(|p| p == &path) {
+            favorites.remove(idx);
+        } else {
+            favorites.push(path);
+            now_favorited = true;
+        }
+    })
+    .map_err(|e| e.to_string())?;
     Ok(now_favorited)
 }
 
@@ -568,9 +568,7 @@ pub async fn switch_bedrock_instance(
         ));
     }
 
-    match gl_bedrock::wu::unregister_current()
-        .and_then(|_| gl_bedrock::wu::register_version(&manifest))
-    {
+    match crate::commands::versions::switch_installed_build(&manifest) {
         Ok(()) => Ok(String::new()),
         Err(e) => Ok(format!(
             "Switched instance data, but couldn't switch game version: {e}"

@@ -30,6 +30,9 @@ pub enum ModpackError {
     #[error("unsupported format: {0}")]
     Unsupported(String),
 
+    #[error("This pack was not installed: it contains an unsafe file entry ({0}).")]
+    UnsafePath(String),
+
     #[error("{0}")]
     Other(String),
 }

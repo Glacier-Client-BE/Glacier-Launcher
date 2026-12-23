@@ -7,6 +7,10 @@ pub struct LauncherUpdateInfo {
     pub download_url: String,
     pub changelog: String,
     pub asset_size: u64,
+    /// The SHA-256 GitHub computed when the installer was uploaded, lowercase
+    /// hex. Empty when GitHub gave none; such an update is never installed.
+    #[serde(default)]
+    pub sha256: String,
 }
 
 /// A single release entry, mirrors C# `LauncherRelease`.
@@ -37,4 +41,7 @@ pub struct GitHubAsset {
     pub browser_download_url: String,
     #[serde(default)]
     pub size: u64,
+    /// `sha256:<hex>`.
+    #[serde(default)]
+    pub digest: Option<String>,
 }

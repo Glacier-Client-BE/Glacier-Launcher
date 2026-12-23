@@ -142,35 +142,12 @@ fn chrono_ish_nonce() -> u128 {
         .unwrap_or(0)
 }
 
-/// Extracts a modpack zip's `overrides/`/`client-overrides/` tree directly
-/// into the instance directory, mirroring `JavaInstanceService.ExtractOverridesAsync`.
+/// Extracts a modpack zip's `overrides/`/`client-overrides/` tree into the
+/// instance directory. Entries that would land outside it are skipped.
 fn extract_overrides(zip_path: &Path, instance_root: &Path) -> Result<(), String> {
-    let file = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        if entry.is_dir() {
-            continue;
-        }
-        let name = entry.name().unwrap_or_default().replace('\\', "/");
-        let rel = if let Some(r) = name.strip_prefix("overrides/") {
-            r
-        } else if let Some(r) = name.strip_prefix("client-overrides/") {
-            r
-        } else {
-            continue;
-        };
-        if rel.is_empty() {
-            continue;
-        }
-        let dest = instance_root.join(rel);
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let mut out = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
-        std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    gl_modpack::manifest::extract_mrpack_overrides(zip_path, instance_root)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Downloads a CurseForge modpack (by mod/addon id) and installs it into a
@@ -250,6 +227,7 @@ pub async fn install_curseforge_modpack(
                 let dest = mods_dir.join(&resolved.file_name);
                 reqs.push(
                     DownloadRequest::new(resolved.download_url, dest)
+                        .with_published_hashes("", &resolved.sha1)
                         .with_label(resolved.file_name),
                 );
             }
@@ -346,14 +324,11 @@ pub async fn install_modrinth_modpack(
             continue;
         }
         let dest = instance_root.join(&f.relative_path);
-        let mut req = DownloadRequest::new(f.url.clone(), dest).with_label(f.relative_path.clone());
-        if !f.sha1.is_empty() {
-            // DownloadRequest only verifies sha256; Modrinth files carry
-            // sha1/sha512, so integrity checking is skipped here rather than
-            // bolting on a second hash algorithm for one call site.
-            req = req.with_max_attempts(3);
-        }
-        reqs.push(req);
+        reqs.push(
+            DownloadRequest::new(f.url.clone(), dest)
+                .with_label(f.relative_path.clone())
+                .with_published_hashes(&f.sha512, &f.sha1),
+        );
     }
 
     let outcomes = state.downloads.download_all(reqs).await;
@@ -572,7 +547,9 @@ pub async fn update_modpack(
                 }
                 let dest = instance_root.join(&f.relative_path);
                 reqs.push(
-                    DownloadRequest::new(f.url.clone(), dest).with_label(f.relative_path.clone()),
+                    DownloadRequest::new(f.url.clone(), dest)
+                        .with_label(f.relative_path.clone())
+                        .with_published_hashes(&f.sha512, &f.sha1),
                 );
             }
             let outcomes = state.downloads.download_all(reqs).await;
@@ -648,6 +625,7 @@ pub async fn update_modpack(
                         let dest = mods_dir.join(&resolved.file_name);
                         reqs.push(
                             DownloadRequest::new(resolved.download_url, dest)
+                                .with_published_hashes("", &resolved.sha1)
                                 .with_label(resolved.file_name),
                         );
                     }

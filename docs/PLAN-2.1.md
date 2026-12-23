@@ -34,10 +34,36 @@ Left out of the merge because the redesign replaces them (all recoverable from c
 front/back skin preview, and virtual scrolling in Java mods and screenshots. `VirtualList.svelte` is kept for Phase 6, unused for now.
 
 Found in the screen pass, to be scheduled:
-- **Phase 2 (with S5):** the launcher downloads its own update again on every start, even when it already has the file.
 - **Phase 3:** Settings › Java shows only Horizon options while Bedrock is selected. Utilities › System shows a developer note
   instead of the graphics card.
 - **Phase 4:** the search box overlaps its icon; "All panels" cards cut their titles short; the doctor is cramped inside "Get started".
+
+**Phase 2 (2026-12-23), same branch.**
+
+| # | Now |
+|---|---|
+| S1 | Modpacks with an unsafe path or a plain-http address are refused whole; overrides go through one checked function. Files from Modrinth and CurseForge are checked against their published SHA-512/SHA-1. File names from the network are checked before use |
+| S2 | Support bundles use an allowlist: switches, numbers and a few named texts. Settings exports and saved profiles hold no account data |
+| S3 | The window sends only changed keys and the backend merges them under one lock. There is no command left that can overwrite all settings. A corrupt file is replaced by the last good copy |
+| S4 | Stop only stops the game its console shows |
+| S5 | Updates need GitHub's SHA-256, checked after the download and again before running. The window can no longer name a file to run. An installer that is already there is reused. **Still open:** a signature, which needs your private key |
+| S6 | Sign-out clears the refresh tokens. Reset and import keep accounts, keys and servers, and can be undone. Refreshed tokens also reach the saved-accounts list |
+| S7 | Everything Windows could refuse is checked before the installed game is removed, worlds are backed up first, Preview stays when the release is switched, and a build Glacier had registered is put back on failure. **Not tested on a real install** |
+
+**Speed.** Measured with `scripts/bench.mjs` on the optimised build, same Celeron N5100, before and after:
+
+| | Before | After |
+|---|---|---|
+| Opening a screen from Home | 74-2,976 ms, two freezes of about 2 s | 41-93 ms, no freeze |
+| "Is Minecraft installed?" (Home, every Bedrock launch) | 1,228-2,125 ms through PowerShell | 8 ms from the registry |
+| Backend calls to open Bedrock Instances | 832 | 5 |
+| Dragging a slider 50 steps (UI test) | 50 full settings writes | 2 |
+| System check | 4.5 s | 1.8 s |
+
+Also fixed: every visit to Home contacted Discord, and every update check bypassed its own cache and used up GitHub's hourly limit.
+Rule from now on: measure the optimised build. The developer build runs with optimisation switched off.
+
+Left for later: tokens are still readable in `settings.json`; encrypting them with Windows' own key store fits Phase 6.
 
 ## 1. Where things stand (before Phase 1)
 

@@ -10,7 +10,7 @@
    * (Home.razor.cs:101-121) and `Models/VanillaVersion.cs`.
    *
    * Backed by gl_bedrock::wu through list_vanilla_bedrock_versions /
-   * vanilla_bedrock_version_installed / download_vanilla_bedrock_version /
+   * installed_vanilla_bedrock_versions / download_vanilla_bedrock_version /
    * delete_vanilla_bedrock_version / switch_vanilla_bedrock_version.
    *
    * No scoped <style> block: every class below is defined in app.css (a
@@ -18,6 +18,7 @@
    * make local rules win over it.
    */
   import { invoke } from '@tauri-apps/api/core'
+  import { patchSettings } from './settingsStore'
   import { invokeCached } from './invokeCache'
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
   import { onDestroy, onMount } from 'svelte'
@@ -162,19 +163,16 @@
     try {
       // Cached briefly: the Windows Update list barely changes between opens.
       const versions = await invokeCached<WuVersion[]>('list_vanilla_bedrock_versions', undefined, 10 * 60 * 1000)
-      mcVersionsList = await Promise.all(
-        versions.map(async (v) => ({
-          ...v,
-          is_downloaded: await invoke<boolean>('vanilla_bedrock_version_installed', {
-            version: v.version,
-          }).catch(() => false),
-          is_downloading: false,
-          is_switching: false,
-          is_active: v.version === active,
-          progress: 0,
-          error_message: '',
-        })),
-      )
+      const downloaded = new Set(await invoke<string[]>('installed_vanilla_bedrock_versions'))
+      mcVersionsList = versions.map((v) => ({
+        ...v,
+        is_downloaded: downloaded.has(v.version),
+        is_downloading: false,
+        is_switching: false,
+        is_active: v.version === active,
+        progress: 0,
+        error_message: '',
+      }))
     } catch (e) {
       mcVersionsError = String(e)
     } finally {
@@ -263,8 +261,7 @@
     v.error_message = ''
     try {
       await invoke('switch_vanilla_bedrock_version', { version: v.version })
-      const settings = await invoke<Record<string, unknown>>('get_settings')
-      await invoke('set_settings', { settings: { ...settings, ActiveVanillaVersion: v.version } })
+      await patchSettings({ ActiveVanillaVersion: v.version })
       for (const mv of mcVersionsList) mv.is_active = mv.version === v.version
       toast(`Switched to Minecraft ${v.version}!`, 'success')
     } catch (e) {

@@ -112,11 +112,9 @@ fn kill_process_tree(pid: u32) {
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
-/// Force-aborts the in-flight launch: mirrors `ForceCloseLaunch` — kills
-/// whichever Java process the console window is currently attached to (if
-/// any) and any running Bedrock game process. Safe to call even if nothing
-/// is currently launching (both kills are no-ops when there's nothing
-/// tracked/running).
+/// Force-aborts the launch or game the console is showing. Safe to call when
+/// nothing runs. Only ever touches that one game: stopping a Java instance
+/// must not kill a Bedrock world someone else in the house is playing.
 #[tauri::command]
 pub fn cancel_launch(state: State<'_, AppState>) {
     console::note_stop_requested();
@@ -125,8 +123,10 @@ pub fn cancel_launch(state: State<'_, AppState>) {
             record_instance_playtime(&state, &key, finished);
         }
     }
-    if let Some(pid) = bedrock_launch::find_game_process() {
-        kill_process_tree(pid);
+    if console::current_edition() == "bedrock" {
+        if let Some(pid) = bedrock_launch::find_game_process() {
+            kill_process_tree(pid);
+        }
     }
 }
 
@@ -295,17 +295,7 @@ async fn resolve_java_auth(
         if needs_refresh && !settings.xbox_live_refresh_token.is_empty() {
             match gl_auth::refresh(http, &settings.xbox_live_refresh_token).await {
                 Ok(result) => {
-                    settings.java_username = result.minecraft_profile.name.clone();
-                    settings.java_uuid = result.minecraft_profile.uuid.clone();
-                    settings.java_access_token = result.minecraft_access_token.clone();
-                    settings.java_access_token_expiry =
-                        unix_to_rfc3339(result.minecraft_access_token_expiry_unix);
-                    if let Some(refresh_token) = result.live_refresh_token.clone() {
-                        settings.xbox_live_refresh_token = refresh_token;
-                    }
-                    // Best-effort persist — a failed save here shouldn't block
-                    // launch; the next launch just refreshes again.
-                    let _ = gl_settings::save(settings);
+                    store_refreshed_tokens(settings, &result);
                     return ResolvedAuth::Msa {
                         username: settings.java_username.clone(),
                         uuid: settings.java_uuid.clone(),
@@ -336,6 +326,50 @@ async fn resolve_java_auth(
         settings.username.trim().to_string()
     };
     ResolvedAuth::Offline { username: name }
+}
+
+/// Puts freshly refreshed Microsoft tokens into `settings` and saves them.
+///
+/// A refresh token works once, so the new one has to replace the old one
+/// everywhere it is kept: also in the saved-accounts list, or switching to
+/// this account later would bring back a dead token. The saved top-level
+/// values change only if the player hasn't switched account in the meantime.
+/// Best effort: a failed save must not block a launch, the next one refreshes
+/// again.
+pub(crate) fn store_refreshed_tokens(
+    settings: &mut gl_settings::LauncherSettings,
+    result: &gl_auth::SignInResult,
+) {
+    let old_uuid = settings.java_uuid.clone();
+    apply_refreshed_tokens(settings, &old_uuid, result);
+    let _ = gl_settings::update(|s| apply_refreshed_tokens(s, &old_uuid, result));
+}
+
+fn apply_refreshed_tokens(
+    s: &mut gl_settings::LauncherSettings,
+    account_uuid: &str,
+    result: &gl_auth::SignInResult,
+) {
+    let expiry = unix_to_rfc3339(result.minecraft_access_token_expiry_unix);
+    if s.java_uuid == account_uuid {
+        s.java_username = result.minecraft_profile.name.clone();
+        s.java_uuid = result.minecraft_profile.uuid.clone();
+        s.java_access_token = result.minecraft_access_token.clone();
+        s.java_access_token_expiry = expiry.clone();
+        if let Some(refresh) = &result.live_refresh_token {
+            s.xbox_live_refresh_token = refresh.clone();
+        }
+    }
+    for account in &mut s.java_accounts {
+        if account.uuid == result.minecraft_profile.uuid {
+            account.username = result.minecraft_profile.name.clone();
+            account.minecraft_access_token = result.minecraft_access_token.clone();
+            account.minecraft_access_token_expiry = expiry.clone();
+            if let Some(refresh) = &result.live_refresh_token {
+                account.refresh_token = refresh.clone();
+            }
+        }
+    }
 }
 
 fn now_unix() -> i64 {
@@ -1195,5 +1229,62 @@ mod token_refresh_tests {
     #[test]
     fn unix_to_rfc3339_matches_expected_format() {
         assert_eq!(unix_to_rfc3339(0), "1970-01-01T00:00:00Z");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gl_settings::{JavaAccount, LauncherSettings};
+
+    fn refreshed(uuid: &str) -> gl_auth::SignInResult {
+        serde_json::from_value(serde_json::json!({
+            "xbox_profile": {
+                "gamertag": "", "xuid": "", "gamer_picture_url": "",
+                "gamerscore": "", "account_tier": "", "bio": ""
+            },
+            "minecraft_profile": { "uuid": uuid, "name": "A", "skin_url": "" },
+            "minecraft_access_token": "new-access",
+            "minecraft_access_token_expiry_unix": 1_800_000_000,
+            "live_refresh_token": "new-refresh"
+        }))
+        .unwrap()
+    }
+
+    fn settings(active: &str) -> LauncherSettings {
+        LauncherSettings {
+            java_uuid: active.into(),
+            java_access_token: format!("{active}-access"),
+            xbox_live_refresh_token: format!("{active}-refresh"),
+            java_accounts: ["a", "b"]
+                .map(|id| JavaAccount {
+                    id: id.into(),
+                    uuid: id.into(),
+                    refresh_token: format!("{id}-refresh"),
+                    ..Default::default()
+                })
+                .to_vec(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_refresh_also_renews_the_saved_account() {
+        let mut s = settings("a");
+        apply_refreshed_tokens(&mut s, "a", &refreshed("a"));
+        assert_eq!(s.java_access_token, "new-access");
+        assert_eq!(s.xbox_live_refresh_token, "new-refresh");
+        assert_eq!(s.java_accounts[0].refresh_token, "new-refresh");
+        assert_eq!(s.java_accounts[1].refresh_token, "b-refresh");
+    }
+
+    #[test]
+    fn a_refresh_that_ends_after_an_account_switch_leaves_the_new_account_active() {
+        let mut s = settings("b");
+        apply_refreshed_tokens(&mut s, "a", &refreshed("a"));
+        assert_eq!(s.java_uuid, "b");
+        assert_eq!(s.java_access_token, "b-access");
+        assert_eq!(s.xbox_live_refresh_token, "b-refresh");
+        assert_eq!(s.java_accounts[0].refresh_token, "new-refresh");
     }
 }

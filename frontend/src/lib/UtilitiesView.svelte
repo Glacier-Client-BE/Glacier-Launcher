@@ -22,6 +22,7 @@
    * progress, and `AppliedShader.HadStock`.
    */
   import { invoke } from '@tauri-apps/api/core'
+  import { patchSettings } from './settingsStore'
   import { untrack } from 'svelte'
   import { open } from '@tauri-apps/plugin-dialog'
   import PanelHeader from './components/PanelHeader.svelte'
@@ -440,11 +441,11 @@
   async function setDefaultClientInner(c: CustomClientEntry) {
     const makeDefault = !isDefaultClient(c)
     try {
-      const settings = await invoke<LauncherSettings>('get_settings')
-      settings.DefaultCustomClientId = makeDefault ? c.id : ''
-      if (makeDefault && settings.SelectedClient !== 'Custom DLL') settings.SelectedClient = 'Custom DLL'
-      await invoke('set_settings', { settings })
-      defaultClientId = settings.DefaultCustomClientId
+      const saved = await patchSettings({
+        DefaultCustomClientId: makeDefault ? c.id : '',
+        ...(makeDefault ? { SelectedClient: 'Custom DLL' } : {}),
+      })
+      defaultClientId = saved.DefaultCustomClientId
       toast(makeDefault ? `${c.name} is now the default client` : 'Default client cleared', 'info')
     } catch (e) {
       toast(String(e), 'error')

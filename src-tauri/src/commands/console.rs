@@ -121,6 +121,14 @@ pub fn begin(app: &AppHandle, title: &str, edition: &str, log_dir: Option<String
     id
 }
 
+/// The edition the console currently follows: "java", "bedrock", ...
+pub fn current_edition() -> String {
+    SESSION
+        .lock()
+        .map(|s| s.edition.clone())
+        .unwrap_or_default()
+}
+
 pub fn current_session() -> u64 {
     SESSION.lock().map(|s| s.id).unwrap_or(0)
 }

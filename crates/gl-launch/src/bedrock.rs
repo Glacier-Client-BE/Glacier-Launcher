@@ -59,6 +59,58 @@ impl BedrockPackageInfo {
     }
 }
 
+/// A Store or folder-registered package installed for this user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledPackage {
+    pub version: String,
+    pub path: PathBuf,
+}
+
+/// Splits `Name_1.2.3.4_x64__publisher` into its version, when the package
+/// belongs to `family` (`Name_publisher`). Windows compares names ignoring case.
+fn version_in_full_name(full_name: &str, family: &str) -> Option<String> {
+    let (name, publisher) = family.rsplit_once('_')?;
+    let mut parts = full_name.split('_');
+    let (n, version) = (parts.next()?, parts.next()?);
+    let p = parts.next_back()?;
+    (n.eq_ignore_ascii_case(name) && p.eq_ignore_ascii_case(publisher)).then(|| version.to_string())
+}
+
+/// Looks a package up in the registry copy of Windows' package list. Takes
+/// milliseconds; asking PowerShell's `Get-AppxPackage` takes about 2 seconds,
+/// nearly all of it PowerShell starting.
+#[cfg(windows)]
+pub fn find_package(family: &str) -> Option<InstalledPackage> {
+    const PACKAGES: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+    let list = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(PACKAGES)
+        .ok()?;
+    list.enum_keys()
+        .flatten()
+        .filter_map(|full_name| {
+            let version = version_in_full_name(&full_name, family)?;
+            let root: String = list
+                .open_subkey(&full_name)
+                .ok()?
+                .get_value("PackageRootFolder")
+                .ok()?;
+            let path = PathBuf::from(root);
+            // An update can leave the old version's entry behind.
+            path.is_dir().then_some(InstalledPackage { version, path })
+        })
+        .max_by_key(|p| {
+            p.version
+                .split('.')
+                .map(|n| n.parse::<u32>().unwrap_or(0))
+                .collect::<Vec<_>>()
+        })
+}
+
+#[cfg(not(windows))]
+pub fn find_package(_family: &str) -> Option<InstalledPackage> {
+    None
+}
+
 fn powershell_exe() -> PathBuf {
     // Windows PowerShell (not pwsh) — matches the original, which hard-codes
     // this path so it doesn't depend on PowerShell 7 being installed.
@@ -95,6 +147,18 @@ async fn run_powershell(command: &str) -> Result<std::process::Output> {
 /// over Preview. Returns `Ok(None)` when Bedrock isn't installed (a real
 /// "not installed" state, not an error).
 pub async fn resolve() -> Result<Option<BedrockPackageInfo>> {
+    for (family, is_preview) in [(RELEASE_FAMILY_NAME, false), (PREVIEW_FAMILY_NAME, true)] {
+        if let Some(package) = find_package(family) {
+            return Ok(Some(BedrockPackageInfo {
+                family_name: family.to_string(),
+                application_id: read_application_id(&package.path).await,
+                installed_path: package.path,
+                is_preview,
+            }));
+        }
+    }
+    // Nothing in the registry: ask Windows the slow way before telling someone
+    // who wants to play that the game isn't installed.
     for (family, is_preview) in [(RELEASE_FAMILY_NAME, false), (PREVIEW_FAMILY_NAME, true)] {
         // `Get-AppxPackage -Name` matches the package *Name*
         // (`Microsoft.MinecraftUWP`), NOT the family name
@@ -173,37 +237,24 @@ pub struct InstalledBedrockVersion {
     pub is_preview: bool,
 }
 
-/// Reads the installed package's version via `Get-AppxPackage`, preferring
-/// the release channel over Preview (the same order as [`resolve`]).
-///
-/// Returns `installed: false` rather than an error when Bedrock isn't
-/// present - "not installed" is a real state the footer renders, not a
-/// failure.
-pub async fn installed_version() -> InstalledBedrockVersion {
-    for (family, is_preview) in [(RELEASE_FAMILY_NAME, false), (PREVIEW_FAMILY_NAME, true)] {
-        let short_name = family.split('_').next().unwrap_or(family);
-        let cmd = format!(
-            "(Get-AppxPackage -Name '{short_name}' | Where-Object {{ $_.PackageFamilyName -eq '{family}' }} | Select-Object -First 1 -ExpandProperty Version)"
-        );
-        let Ok(out) = run_powershell(&cmd).await else {
-            continue;
-        };
-        let version = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if version.is_empty() {
-            continue;
-        }
-        return InstalledBedrockVersion {
-            installed: true,
-            display_version: version,
-            is_preview,
-        };
-    }
-
-    InstalledBedrockVersion {
-        installed: false,
-        display_version: String::new(),
-        is_preview: false,
-    }
+/// The installed Bedrock version, preferring the release channel over Preview
+/// (the same order as [`resolve`]). `installed: false` is a real answer the
+/// footer shows, not a failure.
+pub fn installed_version() -> InstalledBedrockVersion {
+    [(RELEASE_FAMILY_NAME, false), (PREVIEW_FAMILY_NAME, true)]
+        .into_iter()
+        .find_map(|(family, is_preview)| {
+            find_package(family).map(|package| InstalledBedrockVersion {
+                installed: true,
+                display_version: package.version,
+                is_preview,
+            })
+        })
+        .unwrap_or(InstalledBedrockVersion {
+            installed: false,
+            display_version: String::new(),
+            is_preview: false,
+        })
 }
 
 /// Finds the running Minecraft process, optionally constrained to a package
@@ -530,4 +581,24 @@ pub async fn launch(
         was_already_running: already_running,
         package,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_version_only_from_the_right_package() {
+        let v = |name| version_in_full_name(name, RELEASE_FAMILY_NAME);
+        assert_eq!(
+            v("MICROSOFT.MINECRAFTUWP_1.26.7101.0_x64__8wekyb3d8bbwe").as_deref(),
+            Some("1.26.7101.0")
+        );
+        assert_eq!(
+            v("Microsoft.MinecraftWindowsBeta_1.27.22.0_x64__8wekyb3d8bbwe"),
+            None
+        );
+        assert_eq!(v("Microsoft.MinecraftUWP_1.0.0.0_x64__someoneelse"), None);
+        assert_eq!(v("Microsoft.MinecraftUWP"), None);
+    }
 }

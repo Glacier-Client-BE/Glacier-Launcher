@@ -2,6 +2,7 @@
   import { t } from './i18nStore.svelte'
   import { untrack } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
+  import { patchSettings } from './settingsStore'
   import { open, save } from '@tauri-apps/plugin-dialog'
   import PanelHeader from './components/PanelHeader.svelte'
   import PanelTabs from './components/PanelTabs.svelte'
@@ -466,7 +467,7 @@ await loadMods()
     if (current.has(project.id)) current.delete(project.id)
     else current.add(project.id)
     try {
-      await invoke('set_settings', { settings: { ...settings, StarredModIds: [...current] } })
+      await patchSettings({ StarredModIds: [...current] })
     } catch (e) {
       onToast?.(String(e), 'error')
     }

@@ -31,6 +31,38 @@ fn has_real_hash(sha256: &Option<String>) -> bool {
     }
 }
 
+/// Hashes with whichever algorithm produced the expected value. Anything that
+/// isn't SHA-1 length is taken as SHA-512, so a malformed hash fails the check
+/// instead of skipping it.
+enum OtherHasher {
+    Sha1(sha1::Sha1),
+    Sha512(Box<sha2::Sha512>),
+}
+
+impl OtherHasher {
+    fn for_expected(expected: &str) -> Self {
+        if expected.len() == 40 {
+            Self::Sha1(sha1::Sha1::new())
+        } else {
+            Self::Sha512(Box::new(sha2::Sha512::new()))
+        }
+    }
+
+    fn update(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Sha1(h) => h.update(bytes),
+            Self::Sha512(h) => h.update(bytes),
+        }
+    }
+
+    fn finish(self) -> String {
+        match self {
+            Self::Sha1(h) => hex::encode(h.finalize()),
+            Self::Sha512(h) => hex::encode(h.finalize()),
+        }
+    }
+}
+
 /// Options for a single file download. Serializable so the download history
 /// can be persisted and a failed/paused entry resubmitted after a restart.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -38,6 +70,10 @@ pub struct DownloadRequest {
     pub url: String,
     pub destination: PathBuf,
     pub expected_sha256: Option<String>,
+    /// SHA-1 or SHA-512 (told apart by length), for sources such as Modrinth
+    /// and CurseForge that publish no SHA-256.
+    #[serde(default)]
+    pub expected_other: Option<String>,
     /// Total size in bytes if already known (e.g. from a manifest), used as a
     /// fallback when the server doesn't send `Content-Length`.
     pub known_total_bytes: Option<u64>,
@@ -51,6 +87,7 @@ impl DownloadRequest {
             url: url.into(),
             destination: destination.into(),
             expected_sha256: None,
+            expected_other: None,
             known_total_bytes: None,
             max_attempts: 3,
             label: None,
@@ -59,6 +96,16 @@ impl DownloadRequest {
 
     pub fn with_sha256(mut self, sha256: impl Into<String>) -> Self {
         self.expected_sha256 = Some(sha256.into());
+        self
+    }
+
+    /// Checks the file against a published SHA-512, or SHA-1 when that is all
+    /// there is. Empty strings mean "not published" and check nothing.
+    pub fn with_published_hashes(mut self, sha512: &str, sha1: &str) -> Self {
+        self.expected_other = [sha512, sha1]
+            .into_iter()
+            .find(|h| !h.is_empty())
+            .map(str::to_string);
         self
     }
 
@@ -272,6 +319,7 @@ async fn download_once(
     on_total(total);
 
     let mut hasher = Sha256::new();
+    let mut other = req.expected_other.as_deref().map(OtherHasher::for_expected);
     let mut downloaded: u64;
 
     // Chunks from the network are small (often 8-16 KiB); without buffering,
@@ -296,6 +344,9 @@ async fn download_once(
                 break;
             }
             hasher.update(&buf[..n]);
+            if let Some(other) = &mut other {
+                other.update(&buf[..n]);
+            }
         }
         downloaded = existing_len;
         let appending = fs::OpenOptions::new()
@@ -326,6 +377,9 @@ async fn download_once(
             .await
             .map_err(|e| DownloadError::io(tmp_path, e))?;
         hasher.update(&chunk);
+        if let Some(other) = &mut other {
+            other.update(&chunk);
+        }
         downloaded += chunk.len() as u64;
         if total > 0 {
             on_progress((downloaded as f64 / total as f64).min(1.0));
@@ -342,6 +396,17 @@ async fn download_once(
             .expected_sha256
             .as_ref()
             .expect("checked by has_real_hash");
+        if !expected.eq_ignore_ascii_case(&actual) {
+            return Err(DownloadError::HashMismatch {
+                url: req.url.clone(),
+                expected: expected.clone(),
+                actual,
+            });
+        }
+    }
+
+    if let (Some(other), Some(expected)) = (other, &req.expected_other) {
+        let actual = other.finish();
         if !expected.eq_ignore_ascii_case(&actual) {
             return Err(DownloadError::HashMismatch {
                 url: req.url.clone(),
@@ -445,5 +510,53 @@ mod tests {
         assert_eq!(backoff_for(1), Duration::from_millis(400));
         assert_eq!(backoff_for(2), Duration::from_millis(800));
         assert_eq!(backoff_for(3), Duration::from_millis(1600));
+    }
+
+    /// Serves `body` once over plain HTTP and returns its address.
+    async fn serve_once(body: &'static [u8]) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0u8; 2048]).await;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(body).await.unwrap();
+        });
+        format!("http://{addr}/file")
+    }
+
+    #[tokio::test]
+    async fn published_sha1_and_sha512_are_enforced() {
+        const SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
+        const SHA512: &str = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f";
+        let dir = tempfile::tempdir().unwrap();
+        for (n, (sha512, sha1, ok)) in [
+            ("", SHA1, true),
+            (SHA512, "", true),
+            (SHA512, "ignored when there is a sha512", true),
+            ("", "0000000000000000000000000000000000000000", false),
+            ("not a hash", "", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let tmp = dir.path().join(format!("{n}.tmp"));
+            let req = DownloadRequest::new(serve_once(b"abc").await, dir.path().join("x"))
+                .with_published_hashes(sha512, sha1);
+            let result = download_once(
+                &DownloadClient::new().unwrap(),
+                &req,
+                &tmp,
+                &mut |_| {},
+                &mut |_| {},
+                &CancellationToken::new(),
+            )
+            .await;
+            assert_eq!(result.is_ok(), ok, "case {n}: {result:?}");
+        }
     }
 }

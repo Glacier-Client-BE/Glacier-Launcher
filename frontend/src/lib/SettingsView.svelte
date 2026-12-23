@@ -6,8 +6,8 @@
   import ThemeStudioView from './ThemeStudioView.svelte'
   import { t, LANGUAGES } from './i18n'
   import { loadFilterPref, saveFilterPref } from './filterMemory'
-  import type { LauncherSettings, JavaAccount } from './settings'
-  import { accountSettingsPatch } from './settings'
+  import type { LauncherSettings, JavaAccount, SignInResult } from './settings'
+  import { SIGNED_OUT, accountSettingsPatch, signInPatch } from './settings'
   import { once, isBusy } from './ui/once'
   import { deferDelete } from './ui/undo'
   import DataFolderSection from './horizon/DataFolderSection.svelte'
@@ -99,75 +99,7 @@
     }
   }
 
-  type SignInResult = {
-    xbox_profile: {
-      gamertag: string
-      xuid: string
-      gamer_picture_url: string
-      gamerscore: string
-      account_tier: string
-      bio: string
-    }
-    minecraft_profile: { uuid: string; name: string; skin_url: string }
-    minecraft_access_token: string
-    minecraft_access_token_expiry_unix: number
-    live_refresh_token: string | null
-  }
-
   let xboxSigningIn = $state(false)
-
-  /** Unix seconds → the RFC-3339-ish string `resolve_java_auth`
-   * (`src-tauri/src/commands/launch.rs`) expects in `JavaAccessTokenExpiry`. */
-  function unixToIso(secs: number): string {
-    return new Date(secs * 1000).toISOString().replace(/\.\d+Z$/, 'Z')
-  }
-
-  /** Port of `PersistAccount`: add-or-update the signed-in account in
-   * `JavaAccounts` (keyed by Minecraft UUID, falling back to the Xbox XUID
-   * when Minecraft auth didn't resolve a profile), and make it active. */
-  function applySignIn(result: SignInResult) {
-    const xbox = result.xbox_profile
-    const mc = result.minecraft_profile
-    const id = mc.uuid || xbox.xuid
-    const expiry = unixToIso(result.minecraft_access_token_expiry_unix)
-
-    const accounts = [...settings.JavaAccounts]
-    const idx = accounts.findIndex((a) => a.Id.toLowerCase() === id.toLowerCase())
-    const account: JavaAccount = {
-      Id: id,
-      Username: mc.name,
-      Uuid: mc.uuid,
-      Gamertag: xbox.gamertag,
-      Xuid: xbox.xuid,
-      GamerPictureUrl: xbox.gamer_picture_url,
-      MinecraftAccessToken: result.minecraft_access_token,
-      MinecraftAccessTokenExpiry: expiry,
-      MinecraftSkinUrl: mc.skin_url,
-      RefreshToken: result.live_refresh_token || accounts[idx]?.RefreshToken || '',
-      LastUsedAt: new Date().toISOString(),
-    }
-    if (idx >= 0) accounts[idx] = account
-    else accounts.push(account)
-
-    onChange({
-      ...settings,
-      XboxGamertag: xbox.gamertag,
-      XboxXuid: xbox.xuid,
-      XboxGamerPictureUrl: xbox.gamer_picture_url,
-      XboxGamerscore: xbox.gamerscore,
-      XboxAccountTier: xbox.account_tier,
-      XboxBio: xbox.bio,
-      XboxLiveRefreshToken: result.live_refresh_token ?? settings.XboxLiveRefreshToken,
-      JavaUsername: mc.name,
-      JavaUuid: mc.uuid,
-      JavaAccessToken: result.minecraft_access_token,
-      JavaAccessTokenExpiry: expiry,
-      JavaSkinUrl: mc.skin_url,
-      JavaOfflineMode: false,
-      JavaAccounts: accounts,
-      ActiveJavaAccountId: id,
-    })
-  }
 
   /** Adds a new account (or refreshes the current one) via the interactive
    * Microsoft sign-in popup. Port of `XboxAddAccount`/plain `XboxSignIn`. */
@@ -179,7 +111,7 @@
     actionMessage = ''
     try {
       const result = await invoke<SignInResult>('sign_in')
-      applySignIn(result)
+      onChange({ ...settings, ...signInPatch(settings, result) })
       actionMessage = `Signed in as ${result.xbox_profile.gamertag}`
     } catch (e) {
       actionMessage = 'Xbox sign-in failed: ' + String(e)
@@ -191,21 +123,7 @@
   /** Port of `XboxSignOut`: clears the active profile/tokens but leaves
    * other saved accounts in `JavaAccounts` untouched. */
   function disconnectXbox() {
-    onChange({
-      ...settings,
-      XboxGamertag: '',
-      XboxXuid: '',
-      XboxGamerPictureUrl: '',
-      XboxGamerscore: '',
-      XboxAccountTier: '',
-      XboxBio: '',
-      JavaUsername: '',
-      JavaUuid: '',
-      JavaAccessToken: '',
-      JavaAccessTokenExpiry: '',
-      ActiveJavaAccountId: '',
-      JavaOfflineMode: true,
-    })
+    onChange({ ...settings, ...SIGNED_OUT })
     actionMessage = 'Xbox account disconnected'
   }
 
@@ -225,22 +143,7 @@
   function removeJavaAccount(account: JavaAccount) {
     const accounts = settings.JavaAccounts.filter((a) => a.Id !== account.Id)
     if (settings.ActiveJavaAccountId === account.Id) {
-      onChange({
-        ...settings,
-        JavaAccounts: accounts,
-        ActiveJavaAccountId: '',
-        XboxGamertag: '',
-        XboxXuid: '',
-        XboxGamerPictureUrl: '',
-        XboxGamerscore: '',
-        XboxAccountTier: '',
-        XboxBio: '',
-        JavaUsername: '',
-        JavaUuid: '',
-        JavaAccessToken: '',
-        JavaAccessTokenExpiry: '',
-        JavaOfflineMode: true,
-      })
+      onChange({ ...settings, ...SIGNED_OUT, JavaAccounts: accounts })
     } else {
       onChange({ ...settings, JavaAccounts: accounts })
     }

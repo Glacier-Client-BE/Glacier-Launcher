@@ -154,7 +154,20 @@ pub fn pick_update(
         download_url: asset.browser_download_url.clone(),
         changelog: release.body.clone().unwrap_or_default(),
         asset_size: asset.size,
+        sha256: sha256_of(asset),
     })
+}
+
+/// The asset's SHA-256 as lowercase hex, or empty when it is missing or not a
+/// well-formed SHA-256.
+fn sha256_of(asset: &GitHubAsset) -> String {
+    asset
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default()
 }
 
 /// Picks the update asset from a release's asset list: the first `.exe`.
@@ -215,6 +228,7 @@ mod tests {
                         name: name.to_string(),
                         browser_download_url: url.to_string(),
                         size: *size,
+                        digest: None,
                     })
                     .collect(),
             })
@@ -254,11 +268,13 @@ mod tests {
                 name: "checksums.txt".into(),
                 browser_download_url: "http://x/sums".into(),
                 size: 10,
+                digest: None,
             },
             GitHubAsset {
                 name: "Setup.exe".into(),
                 browser_download_url: "http://x/setup".into(),
                 size: 200,
+                digest: None,
             },
         ];
         let picked = pick_asset(&assets).expect("asset");
@@ -272,11 +288,13 @@ mod tests {
                 name: "checksums.txt".into(),
                 browser_download_url: "http://x/sums".into(),
                 size: 10,
+                digest: None,
             },
             GitHubAsset {
                 name: "archive.zip".into(),
                 browser_download_url: "http://x/zip".into(),
                 size: 20,
+                digest: None,
             },
         ];
         assert!(pick_asset(&assets).is_none());
@@ -294,5 +312,28 @@ mod tests {
         assert_eq!(recent.len(), 2);
         assert_eq!(recent[0].tag, "v1.0.0");
         assert_eq!(recent[1].tag, "v1.2.0");
+    }
+
+    #[test]
+    fn only_a_well_formed_sha256_digest_counts() {
+        let sum = |digest: Option<&str>| {
+            sha256_of(&GitHubAsset {
+                name: "setup.exe".into(),
+                browser_download_url: "https://x/setup.exe".into(),
+                size: 1,
+                digest: digest.map(str::to_string),
+            })
+        };
+        let hex = "DA021FA100C87324033B622E74D531D11BF07FCEEF4DA4C98EBA439D445BB06E";
+        assert_eq!(sum(Some(&format!("sha256:{hex}"))), hex.to_lowercase());
+        for bad in [
+            None,
+            Some(""),
+            Some(hex),
+            Some("sha256:abc"),
+            Some("sha1:abc"),
+        ] {
+            assert_eq!(sum(bad), "", "{bad:?}");
+        }
     }
 }

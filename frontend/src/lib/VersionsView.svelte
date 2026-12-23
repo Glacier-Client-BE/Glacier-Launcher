@@ -278,18 +278,16 @@
 
   /** Builds rows from the (cached) release list; installed state is ALWAYS probed live. */
   async function buildLatiteRows(list: LatiteVersion[]): Promise<LatiteRow[]> {
-    // Per-version installed checks run concurrently; a sequential loop costs
-    // one IPC round trip per version before the list can render.
+    const onDisk = new Set(await invoke<string[]>('installed_latite_versions', { tags: list.map((v) => v.tag) }).catch(() => []))
     const inflight = new Map(versions.filter((r) => r.downloading).map((r) => [r.tag, r]))
-    return Promise.all(
-      list.map(async (v) => {
-        const live = inflight.get(v.tag)
-        if (live) return live
-        const downloaded = await invoke<boolean>('latite_version_installed', { tag: v.tag }).catch(
-          () => false,
-        )
-        return { ...v, downloaded: downloaded && !removing.has('lat:' + v.tag), downloading: false, error: '' }
-      }),
+    return list.map(
+      (v) =>
+        inflight.get(v.tag) ?? {
+          ...v,
+          downloaded: onDisk.has(v.tag) && !removing.has('lat:' + v.tag),
+          downloading: false,
+          error: '',
+        },
     )
   }
 
@@ -315,18 +313,20 @@
 
   async function buildOderSoRows(entries: OderSoEntry[]): Promise<OderSoRow[]> {
     const active = await invoke<string | null>('active_oderso_dll').catch(() => null)
+    const onDisk = new Set(await invoke<string[]>('installed_oderso_dlls', { names: entries.map((e) => e.name) }).catch(() => []))
     const inflight = new Map(oderSoVersions.filter((r) => r.downloading).map((r) => [r.name, r]))
-    return Promise.all(
-      entries.map(async (e) => {
-        const live = inflight.get(e.name)
-        if (live) return live
-        const downloaded = await invoke<boolean>('oderso_dll_installed', { name: e.name }).catch(
-          () => false,
-        )
-        const gone = removing.has('oso:' + e.name)
-        return { ...e, downloaded: downloaded && !gone, downloading: false, active: active === e.name && !gone, error: '' }
-      }),
-    )
+    return entries.map((e) => {
+      const gone = removing.has('oso:' + e.name)
+      return (
+        inflight.get(e.name) ?? {
+          ...e,
+          downloaded: onDisk.has(e.name) && !gone,
+          downloading: false,
+          active: active === e.name && !gone,
+          error: '',
+        }
+      )
+    })
   }
 
   /** Port of `LoadOderSoVersionsAsync` — list, then mark downloaded/active. */

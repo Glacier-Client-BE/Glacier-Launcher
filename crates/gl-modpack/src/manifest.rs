@@ -61,8 +61,18 @@ pub fn extract_mrpack_overrides(zip_path: &Path, dest: &Path) -> Result<usize> {
 
 /// True when `rel` is a relative path made only of ordinary components, so
 /// joining it onto a directory cannot escape that directory.
+///
+/// Windows drops trailing dots and spaces from names, which turns `".. "` into
+/// `..`, and reads `a:b` as a hidden stream of `a`, so both are refused too.
 pub fn is_plain_relative(rel: &Path) -> bool {
-    !rel.as_os_str().is_empty() && rel.components().all(|c| matches!(c, Component::Normal(_)))
+    !rel.as_os_str().is_empty()
+        && rel.components().all(|c| match c {
+            Component::Normal(name) => {
+                let name = name.to_string_lossy();
+                !name.contains(':') && !name.ends_with(['.', ' '])
+            }
+            _ => false,
+        })
 }
 
 #[cfg(test)]
@@ -76,6 +86,11 @@ mod mrpack_overrides_tests {
         assert!(!is_plain_relative(Path::new("../evil.jar")));
         assert!(!is_plain_relative(Path::new("/abs/evil.jar")));
         assert!(!is_plain_relative(Path::new("")));
+        assert!(!is_plain_relative(Path::new(r"mods\..\..\evil.jar")));
+        assert!(!is_plain_relative(Path::new(r"C:\evil.jar")));
+        assert!(!is_plain_relative(Path::new("C:evil.jar")));
+        assert!(!is_plain_relative(Path::new(".. /evil.jar")));
+        assert!(!is_plain_relative(Path::new("mods/a.jar:hidden")));
     }
 
     #[test]
@@ -226,6 +241,15 @@ pub fn parse_modrinth_index<R: Read + std::io::Seek>(
                 .unwrap_or("");
             if url.is_empty() {
                 continue;
+            }
+
+            // One bad path means the pack is hostile or broken, so none of it
+            // is installed. Checked here, where every caller gets its plan.
+            if !is_plain_relative(Path::new(path)) {
+                return Err(ModpackError::UnsafePath(path.to_string()));
+            }
+            if !url.to_ascii_lowercase().starts_with("https://") {
+                return Err(ModpackError::UnsafePath(url.to_string()));
             }
 
             let sha1 = f
@@ -409,5 +433,23 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(loader_profile_id(&forge_plan), "1.19.2");
+    }
+
+    #[test]
+    fn a_pack_with_an_escaping_path_or_plain_http_is_refused() {
+        for (path, url) in [
+            ("../../Startup/evil.bat", "https://cdn.modrinth.com/a"),
+            (r"..\\..\\evil.bat", "https://cdn.modrinth.com/a"),
+            ("C:/evil.bat", "https://cdn.modrinth.com/a"),
+            ("mods/a.jar", "http://cdn.modrinth.com/a"),
+        ] {
+            let index =
+                format!(r#"{{"name":"x","files":[{{"path":"{path}","downloads":["{url}"]}}]}}"#);
+            let mut zip = zip_with_entry("modrinth.index.json", &index);
+            assert!(
+                parse_modrinth_index(&mut zip, "x").is_err(),
+                "accepted {path} {url}"
+            );
+        }
     }
 }

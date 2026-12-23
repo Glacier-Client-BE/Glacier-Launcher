@@ -103,12 +103,12 @@ ws.onmessage = (event) => {
         responseHeaders: [
           // Saves pretend to work; anything else fails cleanly, as the app
           // expects from a refused command (a bare null would confuse it).
-          { name: 'Tauri-Response', value: cmd === 'set_settings' ? 'ok' : 'error' },
+          { name: 'Tauri-Response', value: cmd === 'patch_settings' ? 'ok' : 'error' },
           { name: 'Content-Type', value: 'application/json' },
           { name: 'Access-Control-Allow-Origin', value: '*' },
           { name: 'Access-Control-Expose-Headers', value: 'Tauri-Response' },
         ],
-        body: Buffer.from(cmd === 'set_settings' ? 'null' : '"blocked by the reachability check"').toString('base64'),
+        body: Buffer.from(cmd === 'patch_settings' ? 'null' : '"blocked by the reachability check"').toString('base64'),
       })
     }
   } else if (msg.method === 'Runtime.exceptionThrown') {

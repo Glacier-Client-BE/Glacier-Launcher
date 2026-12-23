@@ -4,6 +4,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import type { LauncherSettings } from './lib/settings'
   import { accountSettingsPatch } from './lib/settings'
+  import { SettingsSaver, diffSettings, pickSettings, type SettingsPatch } from './lib/settingsStore'
   import { setLanguage } from './lib/i18nStore.svelte'
   import PanelHeader from './lib/components/PanelHeader.svelte'
   // ThemeStudioView is no longer a standalone panel — it's embedded inside
@@ -1016,14 +1017,7 @@
     const next = isPinned(r)
       ? settings.PinnedPanels.filter((l) => l !== r.label)
       : [...settings.PinnedPanels, r.label]
-    // Optimistic: the star flips immediately; roll back only if persisting fails.
-    const prev = settings
-    const optimistic = { ...settings, PinnedPanels: next }
-    settings = optimistic
-    invoke('set_settings', { settings: optimistic }).catch((e) => {
-      if (settings === optimistic) settings = prev
-      showToast(`Could not update pins: ${e}`, 'error')
-    })
+    void saveSettings({ ...settings, PinnedPanels: next })
   }
 
   /// True once there's a reason to show the grouped/filtered list instead of
@@ -1472,6 +1466,7 @@
   })
 
   // Playtime and "last played" are written when the game exits.
+  listen<LauncherSettings>('settings-changed', (e) => adoptSettings(e.payload))
   listen('java-process-changed', () => {
     if (settings && settings.Edition !== 'bedrock') void loadJavaInstances()
     if (settings?.Edition === 'horizon') {
@@ -1534,7 +1529,7 @@
 
   async function loadSettings() {
     try {
-      settings = await invoke<LauncherSettings>('get_settings')
+      settings = savedSettings = await invoke<LauncherSettings>('get_settings')
       status = 'ready'
       applyTheme()
       // Settings > UI scale is stored; apply it on every start, not only when the slider moves.
@@ -1552,34 +1547,54 @@
     }
   }
 
-  // QOL: single-level "undo last settings change" — the snapshot right
-  // before the most recent save, so one click restores it. Deliberately not
-  // reactive state: it's pure bookkeeping nothing renders directly from,
-  // and making it `$state` would mean every settings save (i.e. every
-  // Settings-panel interaction) triggers an extra reactive write for no
-  // visible effect.
-  let lastSettingsSnapshot: LauncherSettings | null = null
+  // Single-level "undo last settings change": the previous values of just the
+  // keys that changed. A whole snapshot would also bring back login tokens
+  // that were renewed in between.
+  let lastChange: SettingsPatch | null = null
   let canUndoSettings = $state(false)
 
-  async function saveSettings(next: LauncherSettings) {
-    if (settings) lastSettingsSnapshot = settings
-    canUndoSettings = lastSettingsSnapshot !== null
-    settings = next
-    applyTheme()
-    try {
-      await invoke('set_settings', { settings: next })
-    } catch (e) {
-      status = `error: ${e}`
-      showToast(`Could not save settings: ${e}`, 'error')
+  const settingsSaver = new SettingsSaver(adoptSettings, (patch, error) => {
+    // Put back what could not be saved, unless it has been changed again since.
+    if (settings && savedSettings) {
+      const unsaved = Object.entries(patch).filter(([k, v]) => settings?.[k as keyof LauncherSettings] === v)
+      settings = { ...settings, ...pickSettings(savedSettings, Object.fromEntries(unsaved) as SettingsPatch) }
+      applyTheme()
     }
+    showToast(`Could not save settings: ${error}`, 'error')
+  })
+
+  /** The settings as last confirmed by the backend. */
+  let savedSettings: LauncherSettings | null = null
+
+  /** Takes over the backend's settings, after a save or when it changed them
+   *  itself (token refresh, login, window size). */
+  function adoptSettings(fresh: LauncherSettings) {
+    savedSettings = fresh
+    // Mid-save the answer is already outdated; the save brings a newer one.
+    if (settingsSaver.busy) return
+    if (settings && Object.keys(diffSettings(settings, fresh)).length === 0) return
+    settings = fresh
+    applyTheme()
   }
 
-  function undoLastSettingsChange() {
-    if (!lastSettingsSnapshot) return
-    const restore = lastSettingsSnapshot
-    lastSettingsSnapshot = null
+  /** Shows `next` at once and saves the keys that changed. */
+  async function saveSettings(next: LauncherSettings) {
+    if (!settings) return
+    const patch = diffSettings(settings, next)
+    if (Object.keys(patch).length === 0) return
+    lastChange = pickSettings(settings, patch)
+    canUndoSettings = true
+    settings = next
+    applyTheme()
+    await settingsSaver.save(patch)
+  }
+
+  async function undoLastSettingsChange() {
+    if (!lastChange || !settings) return
+    const restore = lastChange
+    await saveSettings({ ...settings, ...restore })
+    lastChange = null
     canUndoSettings = false
-    saveSettings(restore)
   }
 
   function applyTheme() {
@@ -2231,8 +2246,10 @@
       launcherUpdateAvailable = update !== null
       availableUpdateInfo = update
       if (settings) {
-        settings = { ...settings, LastUpdateCheck: new Date().toISOString() }
-        invoke('set_settings', { settings }).catch(() => {})
+        // Not through saveSettings: a background check is nothing to undo.
+        const LastUpdateCheck = new Date().toISOString()
+        settings = { ...settings, LastUpdateCheck }
+        void settingsSaver.save({ LastUpdateCheck })
       }
       if (update && update.tag !== lastAnnouncedUpdateTag) {
         lastAnnouncedUpdateTag = update.tag
@@ -2253,19 +2270,15 @@
   /// then offers a restart. Installing has to close the launcher, so that
   /// last step is always the user's click.
   async function predownloadLauncherUpdate(update: UpdateInfo, installNow: boolean) {
-    let installerPath = ''
     try {
-      installerPath = await invoke<string>('download_launcher_update', {
-        downloadUrl: update.download_url,
-        tag: update.tag,
-      })
+      await invoke('download_launcher_update')
     } catch {
       // The download failed (offline, blocked): fall back to the normal prompt.
       showToast(`Glacier Launcher ${update.tag} is available — click Update to install.`, 'info')
       return
     }
     const install = () =>
-      invoke('install_launcher_update', { installerPath }).catch((e) =>
+      invoke('install_launcher_update').catch((e) =>
         showToast(`Couldn't start the installer: ${e}`, 'error'),
       )
     // Right after startup nothing is running yet, so the update can simply

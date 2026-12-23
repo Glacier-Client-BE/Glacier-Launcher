@@ -203,7 +203,7 @@ async fn install_planned_file(
     mods_dir: &std::path::Path,
     file: &PlannedFile,
 ) -> Result<(), String> {
-    let dest = mods_dir.join(&file.filename);
+    let dest = mods_dir.join(super::safe_file_name(&file.filename)?);
     let req = DownloadRequest::new(file.file_url.clone(), dest).with_label(file.filename.clone());
     state
         .downloads

@@ -7,39 +7,50 @@ use gl_settings::LauncherSettings;
 /// the user hasn't entered their own — as the C# launcher shipped it.
 const BUILTIN_CURSEFORGE_KEY: Option<&str> = option_env!("GLACIER_CURSEFORGE_API_KEY");
 
-#[tauri::command(async)]
-pub fn get_settings() -> Result<LauncherSettings, String> {
-    let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
+/// Sent to the window after every saved change, whoever made it.
+pub const SETTINGS_CHANGED_EVENT: &str = "settings-changed";
+
+/// The settings as the window sees them: with the built-in CurseForge key
+/// filled in when the user has none of their own.
+fn for_window(mut settings: LauncherSettings) -> LauncherSettings {
     if settings.curse_forge_api_key.trim().is_empty() {
         if let Some(key) = BUILTIN_CURSEFORGE_KEY {
             settings.curse_forge_api_key = key.to_string();
         }
     }
-    Ok(settings)
+    settings
+}
+
+/// Keeps the window's copy current when the backend changes settings itself
+/// (token refreshes, window size, login).
+pub fn forward_changes(app: tauri::AppHandle) {
+    use tauri::Emitter;
+    gl_settings::on_change(move |settings| {
+        let _ = app.emit(SETTINGS_CHANGED_EVENT, for_window(settings.clone()));
+    });
 }
 
 #[tauri::command(async)]
-pub fn set_settings(mut settings: LauncherSettings) -> Result<(), String> {
-    // Never write the built-in key to the user's settings file.
-    if BUILTIN_CURSEFORGE_KEY.is_some_and(|k| settings.curse_forge_api_key == k) {
-        settings.curse_forge_api_key.clear();
-    }
-    if let Ok(disk) = gl_settings::load() {
-        keep_newer_java_token(&mut settings, &disk);
-    }
-    gl_settings::save(&settings).map_err(|e| e.to_string())
+pub fn get_settings() -> Result<LauncherSettings, String> {
+    gl_settings::load()
+        .map(for_window)
+        .map_err(|e| e.to_string())
 }
 
-/// The frontend saves whole settings snapshots, so one taken before a launch-time
-/// token refresh would roll the rotated refresh token back and sign the user out.
-fn keep_newer_java_token(incoming: &mut LauncherSettings, disk: &LauncherSettings) {
-    if incoming.java_uuid.is_empty() || incoming.java_uuid != disk.java_uuid {
-        return;
+/// Saves only the keys in `patch` and returns the settings after the merge.
+/// The window never sends a whole settings object: its copy can be older than
+/// the file, and saving it whole is how accounts were lost once.
+#[tauri::command(async)]
+pub fn patch_settings(
+    mut patch: serde_json::Map<String, serde_json::Value>,
+) -> Result<LauncherSettings, String> {
+    // Never write the built-in key to the user's settings file.
+    if let (Some(builtin), Some(sent)) = (BUILTIN_CURSEFORGE_KEY, patch.get("CurseForgeApiKey")) {
+        if sent == builtin {
+            patch.remove("CurseForgeApiKey");
+        }
     }
-    let expiry = |s: &str| super::launch::time_from_rfc3339(s).unwrap_or(0);
-    if expiry(&disk.java_access_token_expiry) > expiry(&incoming.java_access_token_expiry) {
-        incoming.java_access_token = disk.java_access_token.clone();
-        incoming.java_access_token_expiry = disk.java_access_token_expiry.clone();
-        incoming.xbox_live_refresh_token = disk.xbox_live_refresh_token.clone();
-    }
+    gl_settings::merge_patch(patch)
+        .map(for_window)
+        .map_err(|e| e.to_string())
 }

@@ -6,7 +6,7 @@ import { invoke as realInvoke } from '@tauri-apps/api/core'
 export * from '@tauri-apps/api/core'
 
 const NEVER_FAKE = new Set(['get_settings'])
-const WRITE_RE = /^(save|set|update|delete|remove|create|apply|install|uninstall|import|export|clear|rename|move|restore|toggle|dismiss|write|add|launch|inject|download|cancel|kill|open)_/
+const WRITE_RE = /^(save|set|patch|update|delete|remove|create|apply|install|uninstall|import|export|clear|rename|move|restore|toggle|dismiss|write|add|launch|inject|download|cancel|kill|open)_/
 
 export function invoke<T>(cmd: string, args?: any, options?: any): Promise<T> {
   const fake = (window as any).__glFake

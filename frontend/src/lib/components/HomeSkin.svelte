@@ -3,10 +3,10 @@
    * The player's own Java character on the home screen: the account's skin,
    * by UUID. (Bedrock has no home-screen character.)
    *
-   * Cost: the 3D library (shared with the Profile panel) is loaded only when
-   * there is a skin to show. The model is posed once and rendering is then
-   * paused; frames are drawn only while the pointer is over the figure to
-   * turn it. Nothing animates on its own.
+   * Cost: shows a saved picture of the posed model. The 3D library and its
+   * WebGL context (which can freeze the window for 2 seconds while the driver
+   * compiles) start only to take that picture once a day, or when the pointer
+   * is over the figure to turn it. Nothing animates on its own.
    */
   import { onDestroy } from 'svelte'
 
@@ -33,9 +33,16 @@
     onToggle: () => void
   } = $props()
 
+  /** The picture of the last skin shown, kept across visits and restarts. */
+  const PICTURE_KEY = 'glacier.homeSkin'
+  const PICTURE_MAX_AGE_MS = 24 * 60 * 60 * 1000
+  type Picture = { key: string; at: number; data: string }
+
   let canvasEl = $state<HTMLCanvasElement>()
+  let picture = $state('')
+  /** The live model replaces the picture once the pointer has been over it. */
+  let live = $state(false)
   let skinUrl = $state('')
-  let ready = $state(false)
 
   type Viewer = {
     dispose(): void
@@ -46,6 +53,7 @@
     fov: number
     controls: { enableZoom: boolean; enablePan: boolean }
     playerObject: { rotation: { y: number } }
+    renderer: { debug: { checkShaderErrors: boolean } }
     loadSkin(url: string, opts: { model: 'slim' | 'default' | 'auto-detect' }): Promise<void>
   }
   let viewer: Viewer | null = null
@@ -68,7 +76,37 @@
       /* already gone */
     }
     viewer = null
-    ready = false
+    live = false
+  }
+
+  function savedPicture(key: string): Picture | null {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PICTURE_KEY) ?? 'null') as Picture | null
+      return saved?.key === key ? saved : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Builds the posed 3D model on the canvas and draws one frame of it. */
+  async function startViewer(el: HTMLCanvasElement, url: string, model: 'slim' | 'default', wanted: () => boolean) {
+    const { SkinViewer } = await import('skinview3d')
+    if (!wanted()) return null
+    const v = new SkinViewer({ canvas: el, width: 210, height: 290 }) as unknown as Viewer
+    // Asking the driver for compile errors makes it finish compiling first.
+    v.renderer.debug.checkShaderErrors = false
+    v.autoRotate = false
+    v.fov = 40
+    v.zoom = 0.95
+    v.controls.enableZoom = false
+    v.controls.enablePan = false
+    v.playerObject.rotation.y = 0.45
+    viewer = v
+    await v.loadSkin(url, { model })
+    if (!wanted()) return null
+    v.renderPaused = true
+    v.render()
+    return v
   }
 
   $effect(() => {
@@ -76,36 +114,53 @@
     const el = canvasEl
     const model = slim ? 'slim' : 'default'
     dispose()
+    picture = ''
     if (!url || !el) return
+    const key = `${model} ${url}`
+    const saved = savedPicture(key)
+    picture = saved?.data ?? ''
+    if (saved && Date.now() - saved.at < PICTURE_MAX_AGE_MS) return
     let cancelled = false
-    void import('skinview3d')
-      .then(async ({ SkinViewer }) => {
-        if (cancelled) return
-        const v = new SkinViewer({ canvas: el, width: 210, height: 290 }) as unknown as Viewer
-        v.autoRotate = false
-        v.fov = 40
-        v.zoom = 0.95
-        v.controls.enableZoom = false
-        v.controls.enablePan = false
-        v.playerObject.rotation.y = 0.45
-        viewer = v
-        await v.loadSkin(url, { model })
-        if (cancelled) return
-        v.render()
-        v.renderPaused = true
-        ready = true
-      })
-      .catch(() => {
-        if (!cancelled) dispose()
-      })
+    // A fresh picture can wait until the window has settled; a first one can't.
+    const timer = setTimeout(
+      async () => {
+        try {
+          const v = await startViewer(el, url, model, () => !cancelled)
+          if (!v) return
+          // Right after render(), before the browser clears the drawing buffer.
+          picture = el.toDataURL('image/png')
+          localStorage.setItem(PICTURE_KEY, JSON.stringify({ key, at: Date.now(), data: picture } satisfies Picture))
+          if (!live) dispose()
+        } catch {
+          if (!cancelled) dispose()
+        }
+      },
+      saved ? 5000 : 0,
+    )
     return () => {
       cancelled = true
+      clearTimeout(timer)
     }
   })
 
-  // Draw frames only while the figure is being handled.
-  function setLive(live: boolean) {
-    if (viewer) viewer.renderPaused = !live || paused
+  // The pointer is over the figure: swap the picture for the model and draw.
+  let hovered = false
+  async function setLive(on: boolean) {
+    hovered = on
+    if (viewer && live) {
+      viewer.renderPaused = !on || paused
+      return
+    }
+    if (!on || paused || viewer || !canvasEl || !skinUrl) return
+    const url = skinUrl
+    try {
+      const v = await startViewer(canvasEl, url, slim ? 'slim' : 'default', () => skinUrl === url && !!canvasEl)
+      if (!v) return
+      live = true
+      v.renderPaused = !hovered || paused
+    } catch {
+      dispose()
+    }
   }
   $effect(() => {
     if (paused && viewer) viewer.renderPaused = true
@@ -126,7 +181,7 @@
 {:else if skinUrl}
   <div
     class="home-stage"
-    class:ready={ready}
+    class:ready={!!picture || live}
     role="img"
     aria-label="Your Minecraft character"
     onpointerenter={() => setLive(true)}
@@ -141,7 +196,8 @@
     {/if}
     <div class="home-figure">
       <div class="home-spot" aria-hidden="true"></div>
-      <canvas bind:this={canvasEl}></canvas>
+      {#if picture && !live}<img class="home-picture" src={picture} alt="" draggable="false" />{/if}
+      <canvas bind:this={canvasEl} class:waiting={!live}></canvas>
       <div class="home-ground" aria-hidden="true"></div>
     </div>
     <button
@@ -216,6 +272,16 @@
   }
   .home-figure:active {
     cursor: grabbing;
+  }
+  .home-picture {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+  }
+  .home-figure canvas.waiting {
+    opacity: 0;
   }
   .home-figure canvas {
     position: relative;
