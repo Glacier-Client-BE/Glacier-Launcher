@@ -596,6 +596,26 @@ pub struct StatsSummary {
     pub top_labels: Vec<(String, usize)>,
 }
 
+/// Records a session that just ended from a unix-seconds start time. Used by
+/// the Java exit path so stats.json gets the same entries as `StatsService`,
+/// without the frontend needing to be open.
+pub fn record_completed_session(
+    started_unix: u64,
+    seconds: i64,
+    label: String,
+) -> Result<(), String> {
+    let days = (started_unix / 86400) as i64;
+    let secs_of_day = started_unix % 86400;
+    let started_at = format!(
+        "{}T{:02}:{:02}:{:02}Z",
+        day_to_iso(days),
+        secs_of_day / 3600,
+        (secs_of_day % 3600) / 60,
+        secs_of_day % 60,
+    );
+    record_play_session(started_at, seconds, "java".to_string(), label)
+}
+
 /// Computes the full stats summary the frontend needs in one call, mirroring
 /// `StatsService`'s `TotalSeconds`/`SessionCount`/`LongestSessionSeconds`/
 /// `DailyTotals`/`RecentSessions`/`TopLabels`.

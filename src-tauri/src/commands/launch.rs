@@ -126,7 +126,9 @@ use std::os::windows::process::CommandExt;
 #[tauri::command]
 pub fn cancel_launch(state: State<'_, AppState>) {
     if let Some(key) = CONSOLE_JAVA_KEY.lock().ok().and_then(|mut g| g.take()) {
-        let _ = state.java_processes.kill(&key);
+        if let Ok(Some(finished)) = state.java_processes.kill(&key) {
+            record_instance_playtime(&state, &key, finished);
+        }
     }
     if let Some(pid) = bedrock_launch::find_game_process() {
         kill_process_tree(pid);
@@ -255,7 +257,11 @@ fn stream_child_output(
         set_discord_idle(&app);
         let _ = app.emit(CONSOLE_EXIT_EVENT, ConsoleExitPayload { code });
         if let Some((reg, key)) = registry {
-            reg.mark_exited(&key);
+            if let Some(finished) = reg.mark_exited(&key) {
+                if let Some(state) = app.try_state::<AppState>() {
+                    record_instance_playtime(&state, &key, finished);
+                }
+            }
             if let Ok(mut guard) = CONSOLE_JAVA_KEY.lock() {
                 if guard.as_deref() == Some(key.as_str()) {
                     guard.take();
@@ -271,6 +277,31 @@ fn stream_child_output(
             );
         }
     });
+}
+
+/// Adds a finished Java session to its instance's running playtime total and
+/// writes the matching entry to stats.json. Keys that aren't a real instance
+/// (bare-version launches) simply don't match an instance, so only the stats
+/// entry is written for them. Zero-length sessions are skipped.
+pub(crate) fn record_instance_playtime(
+    state: &AppState,
+    key: &str,
+    finished: gl_launch::FinishedProcess,
+) {
+    if finished.played_secs == 0 {
+        return;
+    }
+    let secs = finished.played_secs as i64;
+    let label = match state.java_instances.lock() {
+        Ok(svc) => {
+            let _ = svc.add_instance_playtime(key, secs);
+            svc.get(key)
+                .map(|inst| inst.name)
+                .unwrap_or_else(|| key.to_string())
+        }
+        Err(_) => key.to_string(),
+    };
+    let _ = super::logs::record_completed_session(finished.started_at, secs, label);
 }
 
 fn emit_java_log_line(app: &AppHandle, instance_id: &str, line: String, level: &str) {
@@ -450,7 +481,9 @@ pub async fn launch_java_instance(
     instance_id: Option<String>,
     extra_jvm_args: Option<Vec<String>>,
 ) -> Result<u32, String> {
-    let settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let settings = gl_settings::load().map_err(|e| {
+        gl_settings::user_error::friendly("Could not launch Java instance", &e.to_string())
+    })?;
 
     let (
         mc_dir,
@@ -460,23 +493,35 @@ pub async fn launch_java_instance(
         glacier_runtime_root,
         registry_key,
     ) = {
-        let svc = state
-            .java_instances
-            .lock()
-            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        let svc = state.java_instances.lock().map_err(|_| {
+            gl_settings::user_error::friendly(
+                "Could not launch Java instance",
+                "java instance service lock poisoned",
+            )
+        })?;
         let instances = svc.instances();
         let inst = match &instance_id {
             Some(id) => instances
                 .iter()
                 .find(|i| i.id.eq_ignore_ascii_case(id))
                 .cloned()
-                .ok_or_else(|| format!("Java instance not found: {id}"))?,
+                .ok_or_else(|| {
+                    gl_settings::user_error::friendly(
+                        "Could not launch Java instance",
+                        &format!("Java instance not found: {id}"),
+                    )
+                })?,
             None => instances
                 .iter()
                 .find(|i| i.id == settings.java_active_instance_id)
                 .or_else(|| instances.first())
                 .cloned()
-                .ok_or_else(|| "No Java instance configured.".to_string())?,
+                .ok_or_else(|| {
+                    gl_settings::user_error::friendly(
+                        "Could not launch Java instance",
+                        "No Java instance configured.",
+                    )
+                })?,
         };
         let defaults = gl_java::GlobalJavaDefaults {
             max_ram_mb: settings.java_max_ram_mb,
@@ -507,7 +552,9 @@ pub async fn launch_java_instance(
     let mut combined_extra_jvm_args = instance_extra_jvm_args;
     combined_extra_jvm_args.extend(extra_jvm_args.unwrap_or_default());
 
-    launch_java_with(
+    let tray_app = app.clone();
+    let launched_id = registry_key.clone();
+    let result = launch_java_with(
         app,
         state.java_processes.clone(),
         registry_key,
@@ -519,8 +566,29 @@ pub async fn launch_java_instance(
         glacier_runtime_root,
         combined_extra_jvm_args,
     )
-    .await
-    .map_err(|e| gl_settings::user_error::friendly("Could not launch Java instance", &e))
+    .await;
+    if result.is_ok() {
+        record_recent_instance(&launched_id);
+        crate::refresh_tray_menu(&tray_app);
+    }
+    result.map_err(|e| gl_settings::user_error::friendly("Could not launch Java instance", &e))
+}
+
+/// Moves `instance_id` to the front of `recently_launched` (deduped and
+/// capped), which feeds the tray's per-instance quick-launch entries.
+/// Best-effort: a settings I/O failure must never fail the launch itself.
+fn record_recent_instance(instance_id: &str) {
+    let Ok(mut settings) = gl_settings::load() else {
+        return;
+    };
+    settings
+        .recently_launched
+        .retain(|id| !id.eq_ignore_ascii_case(instance_id));
+    settings
+        .recently_launched
+        .insert(0, instance_id.to_string());
+    settings.recently_launched.truncate(10);
+    let _ = gl_settings::save(&settings);
 }
 
 /// Pre-launch, non-blocking health check (feature 1): Java-version match for
@@ -857,7 +925,9 @@ pub async fn launch_bedrock_instance(
     app: AppHandle,
     dll_path: Option<String>,
 ) -> Result<u32, String> {
-    let settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let settings = gl_settings::load().map_err(|e| {
+        gl_settings::user_error::friendly("Could not launch Bedrock", &e.to_string())
+    })?;
 
     // Feature 20: auto-backup-every-N-launches, checked right before launch.
     // Best-effort — a failed backup must never block the game from starting.
@@ -882,7 +952,8 @@ pub async fn launch_bedrock_instance(
                     })
                     .unwrap_or_else(|| "Vanilla".to_string())
             ),
-        )?;
+        )
+        .map_err(|e| gl_settings::user_error::friendly("Could not launch Bedrock", &e))?;
     }
     emit_status(&app, "starting", None, None);
 

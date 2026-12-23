@@ -376,7 +376,10 @@ pub async fn install_modrinth_modpack(
 /// `Backups/Java/<instance id>/` before a modpack update, then applies the
 /// retention limit to that folder. An instance with neither folder yet has
 /// nothing to protect and is skipped.
-fn snapshot_pack_before_update(instance_id: &str, instance_root: &std::path::Path) -> Result<(), String> {
+fn snapshot_pack_before_update(
+    instance_id: &str,
+    instance_root: &std::path::Path,
+) -> Result<(), String> {
     let keep = gl_settings::load()
         .map_err(|e| e.to_string())?
         .backup_keep_last
@@ -396,7 +399,11 @@ fn snapshot_pack_before_update(instance_id: &str, instance_root: &std::path::Pat
     ];
     match svc.create_snapshot(&folders, Some("Pre-modpack-update")) {
         Ok(_) | Err(gl_bedrock::BedrockError::NothingToBackUp) => {}
-        Err(e) => return Err(format!("couldn't back up the instance before updating: {e}")),
+        Err(e) => {
+            return Err(format!(
+                "couldn't back up the instance before updating: {e}"
+            ))
+        }
     }
     if let Err(e) = svc.prune_auto_backups(keep) {
         eprintln!("backup retention skipped: {e}");

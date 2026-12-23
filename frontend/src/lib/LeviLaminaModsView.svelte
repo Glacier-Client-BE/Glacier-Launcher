@@ -48,7 +48,8 @@
    * would both show progress. Kept as-is rather than "fixed".
    */
   let levModsInstallingRepo = $state('')
-  let installed = $state<Record<string, boolean>>({})
+  type LevModStatus = 'enabled' | 'disabled' | 'missing'
+  let levStatus = $state<Record<string, LevModStatus>>({})
 
   function key(m: LeviLaminaMod) {
     return `${m.repo_owner}/${m.repo_name}`
@@ -68,10 +69,10 @@
           )
         : all
       for (const m of levModsResults) {
-        installed[key(m)] = await invoke<boolean>('levilamina_mod_installed', {
+        levStatus[key(m)] = await invoke<LevModStatus>('levilamina_mod_status', {
           repoOwner: m.repo_owner,
           repoName: m.repo_name,
-        }).catch(() => false)
+        }).catch((): LevModStatus => 'missing')
       }
     } catch (e) {
       levModsError = String(e)
@@ -99,7 +100,7 @@
         latestVersion: m.latest_version,
         modName: m.name,
       })
-      installed[key(m)] = true
+      levStatus[key(m)] = 'enabled'
       onToast?.(t('toast.nameInstalledExcl', { name: m.name }), 'success')
     } catch (e) {
       onToast?.(t('toast.installFailed', { error: String(e) }), 'error')
@@ -112,8 +113,23 @@
   async function handleLevModDelete(m: LeviLaminaMod) {
     try {
       await invoke('delete_levilamina_mod', { repoOwner: m.repo_owner, repoName: m.repo_name })
-      installed[key(m)] = false
+      levStatus[key(m)] = 'missing'
       onToast?.(t('toast.nameRemoved', { name: m.name }), 'info')
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  }
+
+  /** Enables or disables an installed mod without deleting its files. */
+  async function handleLevModToggle(m: LeviLaminaMod) {
+    const enable = levStatus[key(m)] !== 'enabled'
+    try {
+      await invoke('set_levilamina_mod_enabled', {
+        repoOwner: m.repo_owner,
+        repoName: m.repo_name,
+        enabled: enable,
+      })
+      levStatus[key(m)] = enable ? 'enabled' : 'disabled'
     } catch (e) {
       onToast?.(String(e), 'error')
     }
@@ -288,7 +304,16 @@
           <div class="client-card-actions">
             {#if levModsInstallingRepo === m.repo_name}
               <InlineProgress progress={progressFor(m)} />
-            {:else if installed[key(m)]}
+            {:else if levStatus[key(m)] === 'enabled' || levStatus[key(m)] === 'disabled'}
+              <button
+                class="icon-btn icon-btn-ghost"
+                data-tooltip={levStatus[key(m)] === 'enabled' ? t('tt.disable') : t('tt.enable')}
+                aria-label={levStatus[key(m)] === 'enabled' ? t('tt.disable') : t('tt.enable')}
+                onclick={() => handleLevModToggle(m)}
+                onmousedown={(e) => e.stopPropagation()}
+              >
+                <i class="fa-solid {levStatus[key(m)] === 'enabled' ? 'fa-toggle-on' : 'fa-toggle-off'}"></i>
+              </button>
               <button
                 class="icon-btn icon-btn-ghost"
                 data-tooltip={t('tt.remove')}

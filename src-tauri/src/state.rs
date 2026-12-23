@@ -86,7 +86,13 @@ impl AppState {
         // comment on `http`'s construction.
         let download_client = gl_download::DownloadClient::new()
             .map_err(|e| format!("failed to build download HTTP client: {e}"))?;
-        let downloads = gl_download::DownloadQueue::new(download_client, max_concurrent_downloads);
+        // Download history survives restarts: finished, failed, and paused
+        // entries are restored from this file (see `DownloadQueue::with_history`).
+        let downloads = gl_download::DownloadQueue::with_history(
+            download_client,
+            max_concurrent_downloads,
+            root.join("download_history.json"),
+        );
 
         Ok(Self {
             java_instances: Mutex::new(java_instances),

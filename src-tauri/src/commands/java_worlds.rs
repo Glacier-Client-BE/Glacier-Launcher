@@ -170,7 +170,7 @@ pub async fn open_java_datapacks_folder(
 /// `gl-java::now_iso`, `gl-settings::notifications::now_iso`) is UTC too, so
 /// matching them keeps backup names sorting consistently with everything else.
 /// The only visible effect is the digits in a backup's file name.
-fn utc_timestamp() -> String {
+pub(crate) fn utc_timestamp() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)

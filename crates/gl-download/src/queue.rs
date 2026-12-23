@@ -7,6 +7,7 @@
 //! the `HttpClient` connection pool cap; here we make the limit explicit).
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -22,7 +23,7 @@ use crate::progress::ThrottledProgress;
 
 /// Lifecycle state of a queued/running download, mirroring `DownloadStatus` in
 /// `DownloadService.cs`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DownloadStatus {
     Queued,
     Downloading,
@@ -143,6 +144,9 @@ pub struct DownloadQueue {
     /// a broadcast so the Tauri layer can bridge it to a single frontend event
     /// instead of every panel polling `active_entries` on a timer.
     changed: broadcast::Sender<()>,
+    /// Where the download history is persisted, when the queue was built with
+    /// [`with_history`](Self::with_history). `None` keeps everything in memory.
+    history: Option<Arc<HistoryStore>>,
 }
 
 struct RegistryEntry {
@@ -160,6 +164,109 @@ struct RegistryEntry {
     pause_requested: Arc<AtomicBool>,
 }
 
+/// Persistent store for the download history: one JSON file, rewritten
+/// atomically (temp file + rename) on every change to the tracked list.
+struct HistoryStore {
+    path: PathBuf,
+    /// Serializes writes so two overlapping persists cannot interleave on the
+    /// shared temp file.
+    write_lock: Mutex<()>,
+}
+
+/// On-disk form of a tracked download. `id` is stored as a string because the
+/// `uuid` crate is built without its serde feature here.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct HistoryRecord {
+    id: String,
+    label: String,
+    status: DownloadStatus,
+    progress: f64,
+    downloaded_bytes: u64,
+    total_bytes: u64,
+    error: Option<String>,
+    finished_at_unix_ms: Option<i64>,
+    req: DownloadRequest,
+}
+
+/// Writes every tracked entry (finished, paused, and in-flight) to `store`.
+/// Failures are ignored: losing a history write must never fail a download.
+fn persist_history(registry: &Mutex<Vec<RegistryEntry>>, store: Option<&HistoryStore>) {
+    let Some(store) = store else { return };
+    let _write = store.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+    let records: Vec<HistoryRecord> = {
+        let reg = registry.lock().unwrap_or_else(|e| e.into_inner());
+        reg.iter()
+            .map(|r| {
+                let e = r.watch.borrow();
+                HistoryRecord {
+                    id: r.id.to_string(),
+                    label: e.label.clone(),
+                    status: e.status,
+                    progress: e.progress,
+                    downloaded_bytes: e.downloaded_bytes,
+                    total_bytes: e.total_bytes,
+                    error: e.error.clone(),
+                    finished_at_unix_ms: e.finished_at_unix_ms,
+                    req: r.req.clone(),
+                }
+            })
+            .collect()
+    };
+    let Ok(json) = serde_json::to_vec_pretty(&records) else {
+        return;
+    };
+    if let Some(parent) = store.path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut tmp = store.path.clone().into_os_string();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    if std::fs::write(&tmp, &json).is_ok() {
+        let _ = std::fs::rename(&tmp, &store.path);
+    }
+}
+
+/// Restores the persisted history. A missing or unreadable file yields an empty
+/// history. Anything that was queued or downloading when the app closed comes
+/// back as `Paused`: its partial `.tmp` is still on disk, so it can be resumed.
+fn load_history(path: &Path) -> Vec<RegistryEntry> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(records) = serde_json::from_str::<Vec<HistoryRecord>>(&text) else {
+        tracing::warn!("ignoring unreadable download history at {}", path.display());
+        return Vec::new();
+    };
+    records
+        .into_iter()
+        .filter_map(|rec| {
+            let id = Uuid::parse_str(&rec.id).ok()?;
+            let status = match rec.status {
+                DownloadStatus::Queued | DownloadStatus::Downloading => DownloadStatus::Paused,
+                other => other,
+            };
+            let entry = DownloadEntry {
+                id,
+                label: rec.label,
+                status,
+                progress: rec.progress,
+                downloaded_bytes: rec.downloaded_bytes,
+                total_bytes: rec.total_bytes,
+                error: rec.error,
+                finished_at_unix_ms: rec.finished_at_unix_ms,
+            };
+            let (_, rx) = watch::channel(entry);
+            Some(RegistryEntry {
+                id,
+                watch: rx,
+                cancel: CancellationToken::new(),
+                req: rec.req,
+                pause_requested: Arc::new(AtomicBool::new(false)),
+            })
+        })
+        .collect()
+}
+
 impl DownloadQueue {
     /// Creates a queue that runs at most `max_concurrent` downloads at a time.
     pub fn new(client: DownloadClient, max_concurrent: usize) -> Self {
@@ -169,7 +276,21 @@ impl DownloadQueue {
             progress_min_interval: Duration::from_millis(100),
             registry: Arc::new(Mutex::new(Vec::new())),
             changed: broadcast::channel(16).0,
+            history: None,
         }
+    }
+
+    /// Like [`new`](Self::new), but persists the download history to `path` and
+    /// restores it now, so finished, failed, and paused downloads survive an app
+    /// restart. Every change to the tracked list is written back to `path`.
+    pub fn with_history(client: DownloadClient, max_concurrent: usize, path: PathBuf) -> Self {
+        let mut queue = Self::new(client, max_concurrent);
+        queue.registry = Arc::new(Mutex::new(load_history(&path)));
+        queue.history = Some(Arc::new(HistoryStore {
+            path,
+            write_lock: Mutex::new(()),
+        }));
+        queue
     }
 
     /// Subscribes to change notifications. Port of subscribing to
@@ -282,6 +403,7 @@ impl DownloadQueue {
             )
         });
         drop(reg);
+        persist_history(&self.registry, self.history.as_deref());
         self.raise_changed();
     }
 
@@ -308,6 +430,7 @@ impl DownloadQueue {
             }
         });
         drop(reg);
+        persist_history(&self.registry, self.history.as_deref());
         self.raise_changed();
     }
 
@@ -316,6 +439,7 @@ impl DownloadQueue {
         let mut reg = self.registry.lock().unwrap_or_else(|e| e.into_inner());
         reg.retain(|r| r.id != id);
         drop(reg);
+        persist_history(&self.registry, self.history.as_deref());
         self.raise_changed();
     }
 
@@ -391,6 +515,8 @@ impl DownloadQueue {
         let task_pause_requested = pause_requested.clone();
         let changed = self.changed.clone();
         let destination_for_cleanup = req.destination.clone();
+        let registry_for_task = self.registry.clone();
+        let history_for_task = self.history.clone();
 
         let task = tokio::spawn(async move {
             // Cancelling a download still waiting for a slot must settle it now, not
@@ -408,11 +534,13 @@ impl DownloadQueue {
                 let _ =
                     tokio::fs::remove_file(crate::download::tmp_sibling(&destination_for_cleanup))
                         .await;
+                persist_history(&registry_for_task, history_for_task.as_deref());
                 let _ = changed.send(());
                 return Err(crate::error::DownloadError::Cancelled);
             };
 
             tx.send_modify(|e| e.status = DownloadStatus::Downloading);
+            persist_history(&registry_for_task, history_for_task.as_deref());
             let _ = changed.send(());
 
             let progress_changed = changed.clone();
@@ -497,6 +625,9 @@ impl DownloadQueue {
                     });
                 }
             }
+            // Settled (Completed / Failed / Cancelled / Paused): record it so the
+            // history and any pause survive a restart.
+            persist_history(&registry_for_task, history_for_task.as_deref());
             let _ = changed.send(());
 
             result
@@ -512,6 +643,9 @@ impl DownloadQueue {
                 pause_requested,
             });
         }
+        // Persist after the push: the task may already have settled (e.g. an
+        // invalid URL), and that earlier write would not have seen this entry.
+        persist_history(&self.registry, self.history.as_deref());
         self.raise_changed();
 
         DownloadHandle {

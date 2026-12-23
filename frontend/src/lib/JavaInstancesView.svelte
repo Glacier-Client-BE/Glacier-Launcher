@@ -191,6 +191,16 @@
 
   const pinnedInstances = $derived(instances.filter((i) => i.pinned))
 
+  function fmtInstancePlaytime(seconds: number | undefined): string {
+    const total = seconds ?? 0
+    if (total <= 0) return 'Not played yet'
+    const h = Math.floor(total / 3600)
+    const m = Math.floor((total % 3600) / 60)
+    if (h > 0) return `${h}h ${m}m played`
+    if (m > 0) return `${m}m played`
+    return 'Under a minute'
+  }
+
   async function togglePinned(inst: JavaInstance) {
     try {
       await invoke('set_instance_pinned', { id: inst.id, pinned: !inst.pinned })
@@ -518,6 +528,10 @@
 
         {#if renamingInstanceId !== inst.id && editingGroupId !== inst.id}
           <div class="instance-card-footer">
+            <span class="instance-card-playtime" title="Total play time">
+              <i class="fa-solid fa-clock"></i>
+              {fmtInstancePlaytime(inst.playtime_seconds)}
+            </span>
             <select
               class="setting-select instance-version-select"
               value={inst.jvm_args_preset ?? ''}
@@ -615,6 +629,17 @@
     gap: var(--panel-band);
     padding-top: var(--row-pad-y);
     margin-top: 0;
+  }
+  .instance-card-playtime {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .client-card-meta {
     min-width: 0;

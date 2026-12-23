@@ -178,8 +178,12 @@ fn check_one(id: CheckId, probe: &dyn SystemProbe, ctx: &DoctorContext) -> Check
                     title,
                     "Not installed. Bedrock uses it for input.",
                     FixPlan {
-                        description: "Open the Microsoft Store page for GameInput so you can install it.".into(),
-                        action: FixAction::OpenStore { uri: STORE_GAMEINPUT_URI.into() },
+                        description:
+                            "Open the Microsoft Store page for GameInput so you can install it."
+                                .into(),
+                        action: FixAction::OpenStore {
+                            uri: STORE_GAMEINPUT_URI.into(),
+                        },
                         needs_elevation: false,
                     },
                 )
@@ -195,8 +199,11 @@ fn check_one(id: CheckId, probe: &dyn SystemProbe, ctx: &DoctorContext) -> Check
                     title,
                     "Not installed. The launcher UI needs it.",
                     FixPlan {
-                        description: "Open the Microsoft WebView2 download page in your browser.".into(),
-                        action: FixAction::OpenUrl { url: WEBVIEW2_URL.into() },
+                        description: "Open the Microsoft WebView2 download page in your browser."
+                            .into(),
+                        action: FixAction::OpenUrl {
+                            url: WEBVIEW2_URL.into(),
+                        },
                         needs_elevation: false,
                     },
                 )
@@ -276,15 +283,33 @@ fn same_path(a: &str, b: &str) -> bool {
 }
 
 fn ok(id: CheckId, title: String, detail: &str) -> CheckResult {
-    CheckResult { id, title, status: CheckStatus::Ok, detail: detail.into(), fix: None }
+    CheckResult {
+        id,
+        title,
+        status: CheckStatus::Ok,
+        detail: detail.into(),
+        fix: None,
+    }
 }
 
 fn warn(id: CheckId, title: String, detail: &str) -> CheckResult {
-    CheckResult { id, title, status: CheckStatus::Warn, detail: detail.into(), fix: None }
+    CheckResult {
+        id,
+        title,
+        status: CheckStatus::Warn,
+        detail: detail.into(),
+        fix: None,
+    }
 }
 
 fn fix_available(id: CheckId, title: String, detail: &str, fix: FixPlan) -> CheckResult {
-    CheckResult { id, title, status: CheckStatus::FixAvailable, detail: detail.into(), fix: Some(fix) }
+    CheckResult {
+        id,
+        title,
+        status: CheckStatus::FixAvailable,
+        detail: detail.into(),
+        fix: Some(fix),
+    }
 }
 
 #[cfg(test)]
@@ -335,7 +360,9 @@ mod tests {
     }
 
     fn ctx() -> DoctorContext {
-        DoctorContext { client_dll_dirs: vec!["C:\\Games\\Clients".into()] }
+        DoctorContext {
+            client_dll_dirs: vec!["C:\\Games\\Clients".into()],
+        }
     }
 
     fn find(results: &[CheckResult], id: CheckId) -> &CheckResult {
@@ -358,7 +385,12 @@ mod tests {
         assert_eq!(r.status, CheckStatus::FixAvailable);
         let fix = r.fix.unwrap();
         assert!(fix.needs_elevation);
-        assert_eq!(fix.action, FixAction::InstallVcRuntime { url: VC_REDIST_X64_URL.into() });
+        assert_eq!(
+            fix.action,
+            FixAction::InstallVcRuntime {
+                url: VC_REDIST_X64_URL.into()
+            }
+        );
     }
 
     #[test]
@@ -377,16 +409,32 @@ mod tests {
     fn webview2_missing_opens_download_page() {
         let mut p = healthy();
         p.webview2 = false;
-        let fix = find(&run_checks(&p, &ctx()), CheckId::WebView2).fix.clone().unwrap();
-        assert_eq!(fix.action, FixAction::OpenUrl { url: WEBVIEW2_URL.into() });
+        let fix = find(&run_checks(&p, &ctx()), CheckId::WebView2)
+            .fix
+            .clone()
+            .unwrap();
+        assert_eq!(
+            fix.action,
+            FixAction::OpenUrl {
+                url: WEBVIEW2_URL.into()
+            }
+        );
     }
 
     #[test]
     fn developer_mode_off_opens_settings_only() {
         let mut p = healthy();
         p.dev_mode = false;
-        let fix = find(&run_checks(&p, &ctx()), CheckId::DeveloperMode).fix.clone().unwrap();
-        assert_eq!(fix.action, FixAction::OpenSettings { uri: DEVELOPER_SETTINGS_URI.into() });
+        let fix = find(&run_checks(&p, &ctx()), CheckId::DeveloperMode)
+            .fix
+            .clone()
+            .unwrap();
+        assert_eq!(
+            fix.action,
+            FixAction::OpenSettings {
+                uri: DEVELOPER_SETTINGS_URI.into()
+            }
+        );
         assert!(!fix.needs_elevation);
     }
 
@@ -406,10 +454,15 @@ mod tests {
         let c = DoctorContext {
             client_dll_dirs: vec!["C:\\Games\\Clients".into(), "C:\\Games\\Other".into()],
         };
-        let fix = find(&run_checks(&p, &c), CheckId::DefenderExclusions).fix.clone().unwrap();
+        let fix = find(&run_checks(&p, &c), CheckId::DefenderExclusions)
+            .fix
+            .clone()
+            .unwrap();
         assert_eq!(
             fix.action,
-            FixAction::AddDefenderExclusions { paths: vec!["C:\\Games\\Other".into()] }
+            FixAction::AddDefenderExclusions {
+                paths: vec!["C:\\Games\\Other".into()]
+            }
         );
         assert!(fix.needs_elevation);
     }

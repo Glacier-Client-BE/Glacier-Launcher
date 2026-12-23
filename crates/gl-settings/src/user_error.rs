@@ -7,44 +7,43 @@
 pub fn friendly(context: &str, raw: &str) -> String {
     let lower = raw.to_ascii_lowercase();
 
-    let mapped: Option<(&str, &str)> = if lower.contains("access is denied")
-        || lower.contains("permission")
-    {
-        Some((
-            "Windows denied access to a file or folder",
-            "run the launcher as the same user that owns the game folder, or close the game",
-        ))
-    } else if lower.contains("not found") || lower.contains("no such file") {
-        Some((
-            "a file or folder is missing",
-            "check the folder still exists or reinstall the instance",
-        ))
-    } else if lower.contains("timed out")
-        || lower.contains("timeout")
-        || lower.contains("connection")
-    {
-        Some((
-            "the network connection failed or timed out",
-            "check your internet connection and try again",
-        ))
-    } else if lower.contains("http 403") || lower.contains("http 429") {
-        Some((
-            "the server refused the request (rate limited)",
-            "the server is rate limiting; wait a few minutes and retry",
-        ))
-    } else if lower.contains("http 5") {
-        Some((
-            "the server returned an error",
-            "the server is having problems; try again later",
-        ))
-    } else if lower.contains("hash") || lower.contains("checksum") {
-        Some((
-            "a downloaded file failed its integrity check",
-            "the download was corrupted; retry it",
-        ))
-    } else {
-        None
-    };
+    let mapped: Option<(&str, &str)> =
+        if lower.contains("access is denied") || lower.contains("permission") {
+            Some((
+                "Windows denied access to a file or folder",
+                "run the launcher as the same user that owns the game folder, or close the game",
+            ))
+        } else if lower.contains("not found") || lower.contains("no such file") {
+            Some((
+                "a file or folder is missing",
+                "check the folder still exists or reinstall the instance",
+            ))
+        } else if lower.contains("timed out")
+            || lower.contains("timeout")
+            || lower.contains("connection")
+        {
+            Some((
+                "the network connection failed or timed out",
+                "check your internet connection and try again",
+            ))
+        } else if lower.contains("http 403") || lower.contains("http 429") {
+            Some((
+                "the server refused the request (rate limited)",
+                "the server is rate limiting; wait a few minutes and retry",
+            ))
+        } else if lower.contains("http 5") {
+            Some((
+                "the server returned an error",
+                "the server is having problems; try again later",
+            ))
+        } else if lower.contains("hash") || lower.contains("checksum") {
+            Some((
+                "a downloaded file failed its integrity check",
+                "the download was corrupted; retry it",
+            ))
+        } else {
+            None
+        };
 
     match mapped {
         Some((cause, hint)) => format!("{context}: {cause}. Try: {hint}"),
@@ -68,7 +67,9 @@ mod tests {
     #[test]
     fn permission_word_maps_to_permission_hint() {
         let out = friendly("Launch failed", "permission denied");
-        assert!(out.ends_with("Try: run the launcher as the same user that owns the game folder, or close the game"));
+        assert!(out.ends_with(
+            "Try: run the launcher as the same user that owns the game folder, or close the game"
+        ));
     }
 
     #[test]

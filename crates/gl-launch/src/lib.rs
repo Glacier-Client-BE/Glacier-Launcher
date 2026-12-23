@@ -13,4 +13,4 @@ pub mod java;
 pub mod process_state;
 
 pub use error::{LaunchError, Result};
-pub use process_state::{ProcessRegistry, RunningProcess};
+pub use process_state::{FinishedProcess, ProcessRegistry, RunningProcess};

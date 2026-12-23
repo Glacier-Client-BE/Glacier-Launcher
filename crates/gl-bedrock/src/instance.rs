@@ -410,7 +410,13 @@ mod swap_tests {
     }
 
     fn world_data(com_mojang: &Path, name: &str) -> Option<String> {
-        fs::read_to_string(com_mojang.join("minecraftWorlds").join(name).join("level.dat")).ok()
+        fs::read_to_string(
+            com_mojang
+                .join("minecraftWorlds")
+                .join(name)
+                .join("level.dat"),
+        )
+        .ok()
     }
 
     #[test]
@@ -426,7 +432,11 @@ mod swap_tests {
         write_world(&live, "WorldA", "a");
         assert!(svc.switch_to(&b.id, &live, false).unwrap());
 
-        assert_eq!(world_data(&live, "WorldA"), None, "live must not show A's world");
+        assert_eq!(
+            world_data(&live, "WorldA"),
+            None,
+            "live must not show A's world"
+        );
         assert_eq!(
             world_data(Path::new(&b.directory), "WorldA"),
             None,

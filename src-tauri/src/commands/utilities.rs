@@ -339,6 +339,27 @@ pub fn save_bedrock_options(
     Ok(())
 }
 
+/// Writes the Options tab quick toggles (V-Sync, FPS cap, render distance,
+/// GUI scale) through the same guarded save path as `save_bedrock_options`,
+/// so the game-running check and first-write backup still apply.
+#[tauri::command(async)]
+pub fn set_bedrock_quick_settings(
+    instance_dir: String,
+    vsync: Option<bool>,
+    fps_cap: Option<u32>,
+    render_distance: Option<u32>,
+    gui_scale: Option<u32>,
+) -> Result<(), String> {
+    let quick = gl_bedrock::options::QuickSettings {
+        vsync,
+        fps_cap,
+        render_distance,
+        gui_scale,
+    };
+    let changes = gl_bedrock::options::quick_settings_changes(&quick)?;
+    save_bedrock_options(instance_dir, changes)
+}
+
 #[tauri::command(async)]
 pub fn restore_bedrock_options_backup(instance_dir: String) -> Result<bool, String> {
     let bak = backup_path(&instance_dir);

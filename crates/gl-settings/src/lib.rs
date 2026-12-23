@@ -145,6 +145,10 @@ pub struct LauncherSettings {
     pub window_height: f64,
     pub remember_window_size: bool,
     pub minimize_to_tray: bool,
+    /// Tray: while a Java game is running, closing the main window hides it
+    /// to the tray instead of quitting the launcher, so the session survives
+    /// the window being closed. Off keeps the normal close behaviour.
+    pub tray_keep_running_while_playing: bool,
 
     /// QOL: auto-remove finished (completed/failed/cancelled) downloads from
     /// the Downloads panel after this many days. `0` disables it - the
@@ -408,6 +412,7 @@ impl Default for LauncherSettings {
             window_height: 480.0,
             remember_window_size: true,
             minimize_to_tray: false,
+            tray_keep_running_while_playing: false,
             auto_clear_downloads_after_days: 0,
             tooltip_delay_ms: 350,
             max_concurrent_downloads: 4,

@@ -89,17 +89,26 @@ pub fn stash_theme_background(
 }
 
 /// The CSS variables a theme resolves to, for `setThemeVars`. Computed in
-/// Rust so the live preview and a saved theme can never disagree.
+/// Rust so the live preview and a saved theme can never disagree. `light` is
+/// the current OS light-mode state, used only by a `system` theme.
 #[tauri::command]
-pub fn theme_css_vars(theme: ThemeDefinition) -> BTreeMap<String, String> {
-    theme.build_css_vars()
+pub fn theme_css_vars(theme: ThemeDefinition, light: Option<bool>) -> BTreeMap<String, String> {
+    theme
+        .resolved_for_scheme(light.unwrap_or(false))
+        .build_css_vars()
 }
 
 /// The base presets the Theme Studio offers, as `(preset, label)` pairs.
+/// The `system` entry comes last and follows the Windows light/dark setting.
 #[tauri::command]
 pub fn theme_presets() -> Vec<(String, String)> {
-    gl_settings::themes::PRESET_SEEDS
+    let mut presets: Vec<(String, String)> = gl_settings::themes::PRESET_SEEDS
         .iter()
         .map(|p| (p.preset.to_string(), p.label.to_string()))
-        .collect()
+        .collect();
+    presets.push((
+        gl_settings::themes::SYSTEM_PRESET.to_string(),
+        "System (auto light/dark)".to_string(),
+    ));
+    presets
 }

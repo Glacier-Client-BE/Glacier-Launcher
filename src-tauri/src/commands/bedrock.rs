@@ -180,6 +180,21 @@ pub async fn delete_bedrock_pack(pack_path: String) -> Result<(), String> {
     svc.delete_pack(&target).map_err(|e| e.to_string())
 }
 
+/// Deletes several installed packs in one call. Each path goes through the
+/// same direct-child check as `delete_bedrock_pack`; one bad or failing path
+/// does not stop the rest. Returns one message per pack that could not be
+/// deleted (empty when everything went).
+#[tauri::command]
+pub async fn delete_bedrock_packs(pack_paths: Vec<String>) -> Result<Vec<String>, String> {
+    let mut failures = Vec::new();
+    for pack_path in pack_paths {
+        if let Err(e) = delete_bedrock_pack(pack_path).await {
+            failures.push(e);
+        }
+    }
+    Ok(failures)
+}
+
 #[tauri::command]
 pub async fn list_bedrock_backups() -> Result<Vec<BedrockBackup>, String> {
     let svc = BedrockBackupService::new(backups_dir());
@@ -282,7 +297,9 @@ pub fn snapshot_live_before(label: &str) -> Result<Option<PathBuf>, String> {
 /// Incremental mode for a world: mirrors only the changed files of
 /// `world_path` into the Backups/mirrors folder. Cheap to run repeatedly.
 #[tauri::command]
-pub async fn mirror_bedrock_world(world_path: String) -> Result<gl_bedrock::IncrementalReport, String> {
+pub async fn mirror_bedrock_world(
+    world_path: String,
+) -> Result<gl_bedrock::IncrementalReport, String> {
     let svc = BedrockBackupService::new(backups_dir());
     svc.mirror_world(Path::new(&world_path))
         .map_err(|e| e.to_string())
@@ -512,7 +529,10 @@ pub async fn switch_bedrock_instance(
         let already_active = svc
             .active_instance_id()
             .is_some_and(|a| a.eq_ignore_ascii_case(&id));
-        !already_active && gl_settings::load().map_err(|e| e.to_string())?.backup_before_version_switch
+        !already_active
+            && gl_settings::load()
+                .map_err(|e| e.to_string())?
+                .backup_before_version_switch
     };
     if needs_snapshot {
         snapshot_live_before("Pre-version-switch")?;

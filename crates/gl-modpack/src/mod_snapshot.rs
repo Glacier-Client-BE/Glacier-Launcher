@@ -65,9 +65,7 @@ fn mod_jar_names(mods_dir: &Path) -> Result<Vec<String>> {
 /// anything else stops a caller-supplied id from escaping `snapshots_root`.
 fn validate_id(id: &str) -> Result<()> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
-        return Err(ModpackError::Other(format!(
-            "invalid snapshot id: {id:?}"
-        )));
+        return Err(ModpackError::Other(format!("invalid snapshot id: {id:?}")));
     }
     Ok(())
 }
@@ -87,7 +85,11 @@ fn new_id(snapshots_root: &Path) -> String {
 /// Copies every mod jar in `mods_dir` into a new snapshot under
 /// `snapshots_root`. An empty or missing mods folder still yields a snapshot
 /// (with no files), so a rollback can restore "no mods".
-pub fn create_snapshot(mods_dir: &Path, snapshots_root: &Path, label: &str) -> Result<SnapshotInfo> {
+pub fn create_snapshot(
+    mods_dir: &Path,
+    snapshots_root: &Path,
+    label: &str,
+) -> Result<SnapshotInfo> {
     fs::create_dir_all(snapshots_root)?;
     let names = mod_jar_names(mods_dir)?;
     let id = new_id(snapshots_root);
@@ -113,7 +115,10 @@ pub fn create_snapshot(mods_dir: &Path, snapshots_root: &Path, label: &str) -> R
         created_unix: now_unix(),
         files: names.clone(),
     };
-    fs::write(tmp.join(MANIFEST_FILE), serde_json::to_vec_pretty(&manifest)?)?;
+    fs::write(
+        tmp.join(MANIFEST_FILE),
+        serde_json::to_vec_pretty(&manifest)?,
+    )?;
     fs::rename(&tmp, snapshots_root.join(&id))?;
 
     Ok(SnapshotInfo {
@@ -235,7 +240,10 @@ mod tests {
         let root = t.path().join("snaps");
 
         let snap = create_snapshot(&mods, &root, "test").unwrap();
-        assert_eq!(snap.files, vec!["a.jar".to_string(), "b.jar.disabled".to_string()]);
+        assert_eq!(
+            snap.files,
+            vec!["a.jar".to_string(), "b.jar.disabled".to_string()]
+        );
         assert_eq!(fs::read(root.join(&snap.id).join("a.jar")).unwrap(), b"A");
         assert!(!root.join(&snap.id).join("notes.txt").exists());
         assert_eq!(list_snapshots(&root), vec![snap]);

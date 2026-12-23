@@ -48,6 +48,83 @@ fn mod_install_dir(state: &AppState, repo_name: &str) -> PathBuf {
     mods_root(state).join(levilamina_mods::sanitize_folder_name(repo_name))
 }
 
+/// Holding area for disabled mods. It sits beside `plugins` rather than inside
+/// it, so the loader never scans a disabled mod and no rename trick is needed.
+fn disabled_root(state: &AppState) -> PathBuf {
+    state
+        .clients_dir
+        .join("LeviLamina")
+        .join("plugins_disabled")
+}
+
+fn disabled_mod_dir(state: &AppState, repo_name: &str) -> PathBuf {
+    disabled_root(state).join(levilamina_mods::sanitize_folder_name(repo_name))
+}
+
+/// Validates the sanitized folder name as a single plain path component and
+/// returns it. Shared by the commands that delete or move a mod folder.
+fn validated_folder(repo_name: &str) -> Result<String, String> {
+    let folder = levilamina_mods::sanitize_folder_name(repo_name);
+    if folder.trim_end_matches('.').is_empty() {
+        return Err(format!("Refusing unsafe mod folder name: {repo_name:?}"));
+    }
+    super::safe_file_name(&folder)?;
+    Ok(folder)
+}
+
+/// Returns `"enabled"`, `"disabled"` or `"missing"` for a mod. Enabled means
+/// the folder sits in `plugins`, disabled means it sits in `plugins_disabled`.
+#[tauri::command(async)]
+pub fn levilamina_mod_status(
+    state: State<'_, AppState>,
+    repo_owner: String,
+    repo_name: String,
+) -> String {
+    let _ = repo_owner;
+    if mod_install_dir(&state, &repo_name).is_dir() {
+        "enabled".into()
+    } else if disabled_mod_dir(&state, &repo_name).is_dir() {
+        "disabled".into()
+    } else {
+        "missing".into()
+    }
+}
+
+/// Moves an installed mod between `plugins` and `plugins_disabled`. Moving a
+/// folder on the same volume is a rename, so nothing is copied or rewritten.
+#[tauri::command(async)]
+pub fn set_levilamina_mod_enabled(
+    state: State<'_, AppState>,
+    repo_owner: String,
+    repo_name: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let _ = repo_owner;
+    validated_folder(&repo_name)?;
+    let enabled_dir = mod_install_dir(&state, &repo_name);
+    let disabled_dir = disabled_mod_dir(&state, &repo_name);
+    let (from, to) = if enabled {
+        (&disabled_dir, &enabled_dir)
+    } else {
+        (&enabled_dir, &disabled_dir)
+    };
+
+    if !from.is_dir() {
+        // Already in the requested state.
+        if to.is_dir() {
+            return Ok(());
+        }
+        return Err(format!("{repo_name} is not installed."));
+    }
+    if to.exists() {
+        std::fs::remove_dir_all(to).map_err(|e| e.to_string())?;
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(from, to).map_err(|e| e.to_string())
+}
+
 /// Port of `LeviLaminaModsService.IsInstalled` (:41) — a plain
 /// `Directory.Exists`. The rewrite additionally required the folder to be
 /// non-empty, which would report a mod as missing after a partial extract
@@ -122,6 +199,11 @@ pub async fn download_levilamina_mod(
         if dest_dir.exists() {
             std::fs::remove_dir_all(&dest_dir).map_err(|e| e.to_string())?;
         }
+        // A fresh install is enabled, so drop any disabled copy of this mod.
+        let disabled_copy = disabled_mod_dir(&state, &repo_name);
+        if disabled_copy.exists() {
+            std::fs::remove_dir_all(&disabled_copy).map_err(|e| e.to_string())?;
+        }
         std::fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
 
         if is_zip {
@@ -156,18 +238,16 @@ pub fn delete_levilamina_mod(
     repo_name: String,
 ) -> Result<(), String> {
     let _ = repo_owner;
-    // The sanitized folder name must be a single plain path component;
-    // otherwise `..` (or `...`, which Windows reduces to the parent) would
-    // point remove_dir_all at the clients folder itself.
-    let folder = levilamina_mods::sanitize_folder_name(&repo_name);
-    let folder_trimmed = folder.trim_end_matches('.');
-    if folder_trimmed.is_empty() {
-        return Err(format!("Refusing unsafe mod folder name: {repo_name:?}"));
-    }
-    super::safe_file_name(&folder)?;
-    let dir = mod_install_dir(&state, &repo_name);
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    // validated_folder keeps `..` (or `...`, which Windows reduces to the
+    // parent) from pointing remove_dir_all at the clients folder itself.
+    validated_folder(&repo_name)?;
+    for dir in [
+        mod_install_dir(&state, &repo_name),
+        disabled_mod_dir(&state, &repo_name),
+    ] {
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }

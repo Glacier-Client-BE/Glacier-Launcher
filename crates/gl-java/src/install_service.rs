@@ -27,7 +27,7 @@ const DOWNLOAD_CONCURRENCY: usize = 8;
 pub(crate) async fn for_each_bounded<T, Fut, W, P>(
     items: Vec<T>,
     cap: usize,
-    mut work: W,
+    work: W,
     mut progress: P,
 ) -> Result<()>
 where
@@ -36,7 +36,7 @@ where
     P: FnMut(usize),
 {
     let mut stream =
-        futures_util::stream::iter(items.into_iter().map(|item| work(item))).buffer_unordered(cap.max(1));
+        futures_util::stream::iter(items.into_iter().map(work)).buffer_unordered(cap.max(1));
     let mut done = 0usize;
     while let Some(res) = stream.next().await {
         res?;

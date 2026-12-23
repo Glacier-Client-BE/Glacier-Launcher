@@ -205,6 +205,21 @@ impl InstanceService {
         save_index(&self.index_path, &list)
     }
 
+    /// Adds `seconds` of play time to an instance's running total. Saves the
+    /// index atomically, like the other per-instance setters. Negative or
+    /// zero amounts are ignored so a clock glitch can never shrink the total.
+    pub fn add_instance_playtime(&self, id: &str, seconds: i64) -> Result<()> {
+        if seconds <= 0 {
+            return Ok(());
+        }
+        let mut list = self.instances.lock().expect("instance list poisoned");
+        let Some(inst) = list.iter_mut().find(|x| x.id.eq_ignore_ascii_case(id)) else {
+            return Ok(());
+        };
+        inst.playtime_seconds = inst.playtime_seconds.saturating_add(seconds);
+        save_index(&self.index_path, &list)
+    }
+
     /// Duplicate an existing instance's metadata and copy its directory tree.
     pub fn duplicate(&self, id: &str) -> Result<JavaInstance> {
         let source = self

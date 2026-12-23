@@ -36,6 +36,73 @@
   let username = $state('')
   let busy = $state(false)
   let loaded = $state(false)
+  /** Path of the one skin whose preview is open; its canvas only mounts while open. */
+  let previewPath = $state<string | null>(null)
+  let previewBack = $state(false)
+
+  type SkinPose = { src: string; slim: boolean; back: boolean }
+  type SkinPart = { box: [number, number, number, number]; x: number; y: number; flip: boolean }
+
+  /**
+   * Texel layout of a flat 16x32 front or back view. Legacy 64x32 skins have
+   * no left limbs, so the right-hand limbs are drawn mirrored instead.
+   */
+  function skinParts(legacy: boolean, slim: boolean, back: boolean): SkinPart[] {
+    const a = slim ? 3 : 4
+    if (!back) {
+      return [
+        { box: [8, 8, 8, 8], x: 4, y: 0, flip: false },
+        { box: [20, 20, 8, 12], x: 4, y: 8, flip: false },
+        { box: [44, 20, a, 12], x: 4 - a, y: 8, flip: false },
+        legacy
+          ? { box: [44, 20, a, 12], x: 12, y: 8, flip: true }
+          : { box: [36, 52, a, 12], x: 12, y: 8, flip: false },
+        { box: [4, 20, 4, 12], x: 4, y: 20, flip: false },
+        legacy
+          ? { box: [4, 20, 4, 12], x: 8, y: 20, flip: true }
+          : { box: [20, 52, 4, 12], x: 8, y: 20, flip: false },
+      ]
+    }
+    return [
+      { box: [24, 8, 8, 8], x: 4, y: 0, flip: false },
+      { box: [32, 20, 8, 12], x: 4, y: 8, flip: false },
+      legacy
+        ? { box: [slim ? 51 : 52, 20, a, 12], x: 4 - a, y: 8, flip: true }
+        : { box: [slim ? 39 : 40, 52, a, 12], x: 4 - a, y: 8, flip: false },
+      { box: [slim ? 51 : 52, 20, a, 12], x: 12, y: 8, flip: false },
+      legacy
+        ? { box: [12, 20, 4, 12], x: 4, y: 20, flip: true }
+        : { box: [28, 52, 4, 12], x: 4, y: 20, flip: false },
+      { box: [12, 20, 4, 12], x: 8, y: 20, flip: false },
+    ]
+  }
+
+  /** Svelte action: paints one flat front or back view of the skin onto a canvas. */
+  function drawSkin(canvas: HTMLCanvasElement, pose: SkinPose) {
+    const img = new Image()
+    img.onload = () => {
+      const S = 6
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      canvas.width = 16 * S
+      canvas.height = 32 * S
+      ctx.imageSmoothingEnabled = false
+      const legacy = img.naturalHeight < 64
+      for (const p of skinParts(legacy, pose.slim, pose.back)) {
+        const [bx, by, bw, bh] = p.box
+        ctx.save()
+        if (p.flip) {
+          ctx.translate((p.x + bw) * S, 0)
+          ctx.scale(-1, 1)
+          ctx.drawImage(img, bx, by, bw, bh, 0, p.y * S, bw * S, bh * S)
+        } else {
+          ctx.drawImage(img, bx, by, bw, bh, p.x * S, p.y * S, bw * S, bh * S)
+        }
+        ctx.restore()
+      }
+    }
+    img.src = pose.src
+  }
 
   /**
    * The crate fills `SavedSkin.url` for the remote case, but a library entry
@@ -230,8 +297,41 @@
           <div class="skinlib-preview">
             <img src={previewSrc(s)} loading="lazy" style="image-rendering:pixelated;" alt="" />
           </div>
+          {#if previewPath === s.path}
+            <div class="skinlib-3d">
+              {#key previewBack}
+                <canvas
+                  class="skinlib-3d-canvas"
+                  aria-label="Skin preview, {previewBack ? 'back' : 'front'}"
+                  use:drawSkin={{ src: previewSrc(s), slim: s.slim, back: previewBack }}
+                ></canvas>
+              {/key}
+            </div>
+          {/if}
           <span class="skinlib-name">{s.name}</span>
           <div class="skinlib-actions">
+            <button
+              class="btn-sm"
+              onclick={() => {
+                previewBack = false
+                previewPath = previewPath === s.path ? null : s.path
+              }}
+              onmousedown={(e) => e.stopPropagation()}
+              aria-pressed={previewPath === s.path}
+              data-tooltip="Show a 2D front and back preview"
+              aria-label="Toggle skin preview"
+            >
+              <i class="fa-solid fa-cube"></i>
+            </button>
+            {#if previewPath === s.path}
+              <button
+                class="btn-sm"
+                onclick={() => (previewBack = !previewBack)}
+                onmousedown={(e) => e.stopPropagation()}
+              >
+                {previewBack ? 'Front' : 'Back'}
+              </button>
+            {/if}
             <button
               class="btn-sm btn-accent"
               onclick={() => apply(s, s.slim)}
@@ -262,3 +362,32 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .skinlib-3d {
+    display: flex;
+    justify-content: center;
+  }
+  /* Transform and opacity only, so it stays on the compositor. */
+  .skinlib-3d-canvas {
+    width: 96px;
+    height: 192px;
+    image-rendering: pixelated;
+    animation: skin-flip 0.22s ease-out both;
+  }
+  @keyframes skin-flip {
+    from {
+      transform: perspective(300px) rotateY(-90deg);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .skinlib-3d-canvas {
+      animation: none;
+    }
+  }
+</style>

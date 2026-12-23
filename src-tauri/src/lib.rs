@@ -1,3 +1,4 @@
+pub mod cli;
 mod commands;
 mod state;
 
@@ -12,8 +13,10 @@ pub fn run() {
         // one (which would then fight the first over settings.json, the
         // downloads dir, etc.).
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if let Some(url) = argv.iter().skip(1).find(|a| a.starts_with("glacier://")) {
-                let _ = app.emit("deep-link-open", url.clone());
+            // `argv` is the second process's own command line: a glacier:// URL,
+            // or a CLI `play <id>` (mapped to a deep link in `cli`).
+            if let Some(url) = cli::deep_link_from_args(argv.get(1..).unwrap_or_default()) {
+                let _ = app.emit("deep-link-open", url);
             }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
@@ -94,6 +97,7 @@ pub fn run() {
             commands::bedrock::bedrock_screenshots_dir,
             commands::bedrock::list_bedrock_packs,
             commands::bedrock::delete_bedrock_pack,
+            commands::bedrock::delete_bedrock_packs,
             commands::bedrock::list_bedrock_backups,
             commands::bedrock::create_bedrock_backup,
             commands::bedrock::restore_bedrock_backup,
@@ -228,6 +232,7 @@ pub fn run() {
             commands::versions::delete_latite_version,
             commands::versions::latite_version_dll_path,
             commands::versions::list_vanilla_bedrock_versions,
+            commands::versions::list_version_release_notes,
             commands::versions::vanilla_bedrock_version_installed,
             commands::versions::installed_bedrock_version,
             commands::versions::download_vanilla_bedrock_version,
@@ -262,8 +267,12 @@ pub fn run() {
             commands::java_process::kill_instance,
             commands::java_process::get_instance_log_buffer,
             commands::java_process::analyze_crash,
+            commands::java_process::crash_fix_actions,
+            commands::java_process::apply_crash_fix,
             commands::levilamina_mods::fetch_levilamina_mods,
             commands::levilamina_mods::levilamina_mod_installed,
+            commands::levilamina_mods::levilamina_mod_status,
+            commands::levilamina_mods::set_levilamina_mod_enabled,
             commands::levilamina_mods::download_levilamina_mod,
             commands::levilamina_mods::delete_levilamina_mod,
             commands::levilamina_mods::open_levilamina_mods_folder,
@@ -315,6 +324,7 @@ pub fn run() {
             commands::utilities::bedrock_options_exist,
             commands::utilities::bedrock_options_has_backup,
             commands::utilities::save_bedrock_options,
+            commands::utilities::set_bedrock_quick_settings,
             commands::utilities::restore_bedrock_options_backup,
             commands::utilities::get_system_snapshot,
             commands::utilities::get_live_sample,
@@ -412,7 +422,8 @@ pub fn run() {
                 // listener exists yet to catch an event fired right now,
                 // so `take_pending_deep_link` lets the frontend pull it
                 // once at its own startup instead of racing an emit.
-                if let Some(url) = std::env::args().find(|a| a.starts_with("glacier://")) {
+                let argv: Vec<String> = std::env::args().skip(1).collect();
+                if let Some(url) = cli::deep_link_from_args(&argv) {
                     let _ =
                         commands::system::PENDING_DEEP_LINK.set(std::sync::Mutex::new(Some(url)));
                 }
@@ -498,7 +509,14 @@ pub fn run() {
                 window.on_window_event(move |event| match event {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         if let Ok(settings) = gl_settings::load() {
-                            if settings.minimize_to_tray {
+                            let game_running = settings.tray_keep_running_while_playing
+                                && !tray_close_window
+                                    .app_handle()
+                                    .state::<state::AppState>()
+                                    .java_processes
+                                    .list()
+                                    .is_empty();
+                            if settings.minimize_to_tray || game_running {
                                 api.prevent_close();
                                 let _ = tray_close_window.hide();
                                 return;
@@ -603,15 +621,84 @@ fn apply_native_window_chrome(window: &tauri::WebviewWindow) {
 #[cfg(not(windows))]
 fn apply_native_window_chrome(_window: &tauri::WebviewWindow) {}
 
-fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
-    use tauri::menu::{Menu, MenuItem};
-    use tauri::tray::TrayIconBuilder;
+const TRAY_ID: &str = "glacier-tray";
+const TRAY_RECENT_MAX: usize = 5;
 
+/// Recently launched Java instances (id, display name), newest first, that
+/// still exist. Unknown or deleted ids are skipped.
+fn tray_recent_instances(app: &tauri::AppHandle) -> Vec<(String, String)> {
+    let recent = gl_settings::load()
+        .map(|s| s.recently_launched)
+        .unwrap_or_default();
+    let state = app.state::<state::AppState>();
+    let Ok(svc) = state.java_instances.lock() else {
+        return Vec::new();
+    };
+    let instances = svc.instances();
+    let out: Vec<(String, String)> = recent
+        .iter()
+        .filter_map(|id| {
+            instances
+                .iter()
+                .find(|i| i.id.eq_ignore_ascii_case(id))
+                .map(|i| (i.id.clone(), i.name.clone()))
+        })
+        .take(TRAY_RECENT_MAX)
+        .collect();
+    out
+}
+
+fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+
+    let recent_items = tray_recent_instances(app)
+        .into_iter()
+        .map(|(id, name)| {
+            MenuItem::with_id(
+                app,
+                format!("launch:{id}"),
+                format!("Play {name}"),
+                true,
+                None::<&str>,
+            )
+        })
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let separator = PredefinedMenuItem::separator(app)?;
     let show = MenuItem::with_id(app, "show", "Show Glacier Launcher", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
 
-    TrayIconBuilder::new()
+    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = Vec::new();
+    for item in &recent_items {
+        items.push(item);
+    }
+    if !recent_items.is_empty() {
+        items.push(&separator);
+    }
+    items.push(&show);
+    items.push(&quit);
+    Menu::with_items(app, &items)
+}
+
+/// Rebuilds the tray menu so its quick-launch entries reflect the current
+/// recent-instance list. Called after a successful Java launch.
+pub(crate) fn refresh_tray_menu(app: &tauri::AppHandle) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    match build_tray_menu(app) {
+        Ok(menu) => {
+            let _ = tray.set_menu(Some(menu));
+        }
+        Err(e) => log::warn!("failed to rebuild tray menu: {e}"),
+    }
+}
+
+fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::tray::TrayIconBuilder;
+
+    let menu = build_tray_menu(app)?;
+
+    TrayIconBuilder::with_id(TRAY_ID)
         .icon(app.default_window_icon().cloned().unwrap())
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -623,6 +710,23 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 }
             }
             "quit" => app.exit(0),
+            id if id.starts_with("launch:") => {
+                let instance_id = id["launch:".len()..].to_string();
+                let handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = handle.state::<state::AppState>();
+                    if let Err(e) = commands::launch::launch_java_instance(
+                        handle.clone(),
+                        state,
+                        Some(instance_id),
+                        None,
+                    )
+                    .await
+                    {
+                        log::warn!("tray quick launch failed: {e}");
+                    }
+                });
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {

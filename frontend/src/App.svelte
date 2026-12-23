@@ -10,6 +10,7 @@
   import { formatChangelog } from './lib/format'
   import Modal from './lib/components/Modal.svelte'
   import LazyView from './lib/components/LazyView.svelte'
+  import HomeWidgets from './lib/components/HomeWidgets.svelte'
   // Panel views are code-split: each loads on first open (see LazyView).
   const views = {
     InstancesView: () => import('./lib/InstancesView.svelte'),
@@ -54,6 +55,7 @@
   import UpdateAvailableModal from './lib/components/UpdateAvailableModal.svelte'
   import OnboardingChecklist from './lib/OnboardingChecklist.svelte'
   import SystemDoctorPanel from './lib/SystemDoctorPanel.svelte'
+  import ClientUpdateBadge from './lib/ClientUpdateBadge.svelte'
   import { t } from './lib/i18n'
   import type { BedrockInstance, JavaInstance, SavedServer } from './lib/settings'
 
@@ -1681,6 +1683,11 @@
   let crashLogPath = $state('')
   let crashSharing = $state(false)
   let crashShareUrl = $state('')
+  type CrashFixAction = { kind: string; label: string; detail: string; file_name: string | null }
+  let crashFixes = $state<CrashFixAction[]>([])
+  let crashFixInstanceId = $state('')
+  let crashPendingFix = $state<CrashFixAction | null>(null)
+  let crashApplyingFix = $state(false)
 
   async function maybeShowCrashModal(instanceId: string) {
     if (!activeJavaInstance || activeJavaInstance.id !== instanceId) return
@@ -1695,6 +1702,14 @@
       crashLogPath = report.path
       crashShareUrl = ''
       crashAnalysis = await invoke<CrashAnalysis>('analyze_crash', { logPath: report.path })
+      crashFixInstanceId = instanceId
+      crashFixes = await invoke<CrashFixAction[]>('crash_fix_actions', {
+        logPath: report.path,
+        instanceId,
+      }).catch((e) => {
+        console.error('Crash fix lookup failed:', e)
+        return []
+      })
       crashModalOpen = true
     } catch (e) {
       console.error('Crash analysis failed:', e)
@@ -1733,6 +1748,27 @@
     crashAnalysis = null
     crashLogPath = ''
     crashShareUrl = ''
+    crashFixes = []
+    crashPendingFix = null
+  }
+
+  async function applyCrashFix(fix: CrashFixAction) {
+    if (!crashFixInstanceId || crashApplyingFix) return
+    crashApplyingFix = true
+    try {
+      const message = await invoke<string>('apply_crash_fix', {
+        instanceId: crashFixInstanceId,
+        kind: fix.kind,
+        fileName: fix.file_name,
+      })
+      showToast(message, 'success')
+      crashFixes = crashFixes.filter((f) => f !== fix)
+    } catch (e) {
+      showToast(`Could not apply fix: ${e}`, 'error')
+    } finally {
+      crashApplyingFix = false
+      crashPendingFix = null
+    }
   }
 
   listen<{ instance_id: string; status: string; exit_code?: number }>('java-process-changed', (evt) => {
@@ -2009,6 +2045,9 @@
                   {/if}
                 </button>
               {/each}
+              <div class="client-update-section" style="padding:8px 10px 4px; border-top:1px solid var(--border, rgba(255,255,255,0.1)); margin-top:4px;">
+                <ClientUpdateBadge onToast={(msg, kind) => showToast(msg, kind)} />
+              </div>
             </div>
           {/if}
         </div>
@@ -2481,6 +2520,15 @@
             {/each}
           </div>
         {/if}
+        <HomeWidgets
+          news={newsItems}
+          recents={editionRecents}
+          servers={settings.SavedServers ?? []}
+          instanceCount={quickSwitchInstances.length}
+          instancesView={isBedrock ? 'bedrockworlds' : 'instances'}
+          onOpenUrl={(url) => openUrl(url)}
+          onOpenPanel={(v) => openPanel(v as View)}
+        />
       {/if}
     {:else}
       <p class="status-msg visible">{status}</p>
@@ -2802,6 +2850,28 @@
       <div class="crash-modal-body">
         <p class="crash-modal-message">{crashAnalysis.message}</p>
         <p class="crash-modal-fix"><i class="fa-solid fa-wrench"></i> {crashAnalysis.suggested_fix}</p>
+        {#if crashFixes.length > 0}
+          <div class="crash-fix-list">
+            {#each crashFixes as fix (fix.kind + (fix.file_name ?? ''))}
+              {#if crashPendingFix === fix}
+                <div class="crash-fix-confirm">
+                  <p><strong>{fix.label}?</strong> {fix.detail}</p>
+                  <div class="crash-fix-confirm-actions">
+                    <button type="button" class="btn-sm" disabled={crashApplyingFix} onclick={() => (crashPendingFix = null)}>Cancel</button>
+                    <button type="button" class="btn-sm" disabled={crashApplyingFix} onclick={() => applyCrashFix(fix)}>
+                      {#if crashApplyingFix}<i class="fa-solid fa-spinner fa-spin"></i>{:else}<i class="fa-solid fa-check"></i>{/if}
+                      Confirm
+                    </button>
+                  </div>
+                </div>
+              {:else}
+                <button type="button" class="btn-sm crash-fix-btn" onclick={() => (crashPendingFix = fix)}>
+                  <i class="fa-solid fa-wand-magic-sparkles"></i> {fix.label}
+                </button>
+              {/if}
+            {/each}
+          </div>
+        {/if}
         {#if crashShareUrl}
           <div class="logs-share-url">
             <i class="fa-solid fa-link"></i>

@@ -33,6 +33,7 @@
     downloaded_bytes: number
     total_bytes: number
     error: string | null
+    finished_at_unix_ms: number | null
   }
 
   let entries = $state<DownloadEntry[]>([])
@@ -67,6 +68,12 @@
       case 'Queued': return t('status.queued')
     }
     return status
+  }
+
+  /// When a finished entry settled, as a local date/time. Empty while in flight.
+  function formatWhen(ms: number | null): string {
+    if (!ms) return ''
+    return new Date(ms).toLocaleString()
   }
 
   function statusIcon(status: DownloadEntry['status']) {
@@ -270,10 +277,18 @@
             </div>
             <div class="client-card-meta">
               <span class="client-card-name dl-name" title={entry.label}>{entry.label}</span>
-              <span class="client-card-sub">{statusLabel(entry.status)}</span>
+              <span class="client-card-sub">
+                {statusLabel(entry.status)}
+                {#if entry.finished_at_unix_ms}
+                  · {formatWhen(entry.finished_at_unix_ms)}
+                {/if}
+                {#if entry.status === 'Completed' && entry.total_bytes > 0}
+                  · {formatSize(entry.total_bytes)}
+                {/if}
+              </span>
             </div>
             <div class="client-card-actions">
-              {#if entry.status === 'Failed'}
+              {#if entry.status === 'Failed' || entry.status === 'Cancelled'}
                 <IconBtn ghost icon="fa-solid fa-rotate-right" title={t('common.retry')} onClick={() => retryOne(entry)} />
               {/if}
               <IconBtn ghost icon="fa-solid fa-trash" title={t('tt.remove')} onClick={() => remove(entry)} />

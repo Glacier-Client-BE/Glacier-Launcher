@@ -78,10 +78,7 @@ mod tests {
     use super::*;
 
     fn scratch(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!(
-            "gl-thumb-test-{tag}-{}",
-            std::process::id()
-        ));
+        let d = std::env::temp_dir().join(format!("gl-thumb-test-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -109,7 +106,10 @@ mod tests {
         let mtime = std::fs::metadata(&first).unwrap().modified().unwrap();
         let second = cache.thumb_for(&src, 128).unwrap();
         assert_eq!(first, second);
-        assert_eq!(std::fs::metadata(&second).unwrap().modified().unwrap(), mtime);
+        assert_eq!(
+            std::fs::metadata(&second).unwrap().modified().unwrap(),
+            mtime
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 

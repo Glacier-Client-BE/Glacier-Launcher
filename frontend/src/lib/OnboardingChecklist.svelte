@@ -141,9 +141,6 @@
     cursor: pointer;
     font-size: 0.9em;
   }
-</style>
-
-<style>
   /* N5100-safe: opacity/transform-only motion, no box-shadow or filter animation. */
   .onboarding-checklist-card {
     margin: 8px 0;

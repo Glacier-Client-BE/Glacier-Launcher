@@ -129,7 +129,10 @@ fn dry_run_summary_counts_conflicts_and_would_change_without_touching_disk() {
     assert_eq!(summary.failed, 0);
     assert_eq!(summary.would_change, 1, "{report:?}");
     assert_eq!(report.conflict_entries().count(), 1);
-    assert_eq!(report.conflict_entries().next().unwrap().instance_id, "conflicted");
+    assert_eq!(
+        report.conflict_entries().next().unwrap().instance_id,
+        "conflicted"
+    );
 
     // The dry run must not link "clean" nor disturb the conflicted folder.
     assert!(!dirs["clean"].join("resourcepacks").exists());

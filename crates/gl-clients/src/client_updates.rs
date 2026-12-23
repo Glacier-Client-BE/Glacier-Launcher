@@ -93,11 +93,8 @@ pub async fn latest_version(http: &Client, client: &str) -> Result<String> {
         }
         LEVILAMINA => Ok(crate::levilamina::fetch_latest_release(http).await?.tag),
         HORIZON => {
-            let body = crate::github::get_text_cached(
-                http,
-                crate::horizon::RELEASES_LIST_API_URL,
-            )
-            .await?;
+            let body =
+                crate::github::get_text_cached(http, crate::horizon::RELEASES_LIST_API_URL).await?;
             let releases = crate::horizon::parse_releases(&body)?;
             releases
                 .first()

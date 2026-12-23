@@ -68,10 +68,7 @@ mod tests {
     use super::*;
 
     fn temp_cache(name: &str) -> TextCache {
-        let dir = std::env::temp_dir().join(format!(
-            "gl-text-cache-{name}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("gl-text-cache-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         TextCache::new(dir)
     }
@@ -81,7 +78,10 @@ mod tests {
         let cache = temp_cache("roundtrip");
         assert!(cache.get_stale("k").is_none());
         cache.store("k", "hello").unwrap();
-        assert_eq!(cache.get_fresh("k", Duration::from_secs(60)).as_deref(), Some("hello"));
+        assert_eq!(
+            cache.get_fresh("k", Duration::from_secs(60)).as_deref(),
+            Some("hello")
+        );
         assert_eq!(cache.get_stale("k").as_deref(), Some("hello"));
         let _ = fs::remove_dir_all(cache.dir());
     }

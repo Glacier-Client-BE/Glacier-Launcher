@@ -46,6 +46,9 @@ pub struct DownloadEntryDto {
     pub downloaded_bytes: u64,
     pub total_bytes: u64,
     pub error: Option<String>,
+    /// Unix-ms time the download settled, `None` while still in flight. Lets
+    /// the panel show when a history entry finished.
+    pub finished_at_unix_ms: Option<i64>,
 }
 
 fn status_str(status: DownloadStatus) -> &'static str {
@@ -69,6 +72,7 @@ impl From<DownloadEntry> for DownloadEntryDto {
             downloaded_bytes: e.downloaded_bytes,
             total_bytes: e.total_bytes,
             error: e.error,
+            finished_at_unix_ms: e.finished_at_unix_ms,
         }
     }
 }

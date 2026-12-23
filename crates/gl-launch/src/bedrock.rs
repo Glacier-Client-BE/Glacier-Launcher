@@ -433,10 +433,7 @@ pub async fn connect_external_server(server_name: &str, host: &str, port: u16) -
 /// its lower-case hex SHA-256 on success.
 fn verify_dll_before_injection(path: &Path) -> Result<String> {
     let meta = std::fs::metadata(path).map_err(|_| {
-        LaunchError::InjectionFailed(format!(
-            "client DLL is missing: {}",
-            path.display()
-        ))
+        LaunchError::InjectionFailed(format!("client DLL is missing: {}", path.display()))
     })?;
     if !meta.is_file() {
         return Err(LaunchError::InjectionFailed(format!(
@@ -451,10 +448,7 @@ fn verify_dll_before_injection(path: &Path) -> Result<String> {
         )));
     }
     gl_clients::hash::sha256_hex_file(path).map_err(|e| {
-        LaunchError::InjectionFailed(format!(
-            "could not hash client DLL {}: {e}",
-            path.display()
-        ))
+        LaunchError::InjectionFailed(format!("could not hash client DLL {}: {e}", path.display()))
     })
 }
 

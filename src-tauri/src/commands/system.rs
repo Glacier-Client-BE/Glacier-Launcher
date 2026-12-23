@@ -565,17 +565,25 @@ fn reg_u32(hive: &winreg::RegKey, path: &str, name: &str) -> Option<u32> {
 }
 
 fn reg_string(hive: &winreg::RegKey, path: &str, name: &str) -> Option<String> {
-    hive.open_subkey(path).ok()?.get_value::<String, _>(name).ok()
+    hive.open_subkey(path)
+        .ok()?
+        .get_value::<String, _>(name)
+        .ok()
 }
 
-const WEBVIEW2_CLIENT_KEY: &str = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+const WEBVIEW2_CLIENT_KEY: &str =
+    r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
 struct WindowsProbe;
 
 impl SystemProbe for WindowsProbe {
     fn vc_runtime_x64_installed(&self) -> bool {
         let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
-        reg_u32(&hklm, r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64", "Installed") == Some(1)
+        reg_u32(
+            &hklm,
+            r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64",
+            "Installed",
+        ) == Some(1)
     }
 
     fn appx_installed(&self, package_name: &str) -> bool {
@@ -591,7 +599,11 @@ impl SystemProbe for WindowsProbe {
     fn webview2_installed(&self) -> bool {
         let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
         let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-        let machine = reg_string(&hklm, &format!(r"SOFTWARE\WOW6432Node\{WEBVIEW2_CLIENT_KEY}"), "pv");
+        let machine = reg_string(
+            &hklm,
+            &format!(r"SOFTWARE\WOW6432Node\{WEBVIEW2_CLIENT_KEY}"),
+            "pv",
+        );
         let user = reg_string(&hkcu, &format!(r"Software\{WEBVIEW2_CLIENT_KEY}"), "pv");
         [machine, user]
             .into_iter()
@@ -659,7 +671,10 @@ fn run_elevated_ps(script: &str) -> Result<(), String> {
     let _ = std::fs::remove_file(&file);
     match status {
         Ok(s) if s.success() => Ok(()),
-        Ok(_) => Err("The administrator step did not finish. It may have been cancelled at the UAC prompt.".into()),
+        Ok(_) => Err(
+            "The administrator step did not finish. It may have been cancelled at the UAC prompt."
+                .into(),
+        ),
         Err(e) => Err(e),
     }
 }
@@ -714,7 +729,10 @@ pub async fn apply_system_fix(check: CheckId) -> Result<String, String> {
         let plan = doctor::plan_fix(check, &WindowsProbe, &doctor_context())
             .ok_or_else(|| "Nothing to repair for this check.".to_string())?;
         execute_fix(&plan.action)?;
-        Ok(format!("Done: {}. Run the check again to confirm.", plan.description))
+        Ok(format!(
+            "Done: {}. Run the check again to confirm.",
+            plan.description
+        ))
     })
     .await
     .map_err(|e| e.to_string())?

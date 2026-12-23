@@ -74,6 +74,29 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null
 
 const isActive = (t: ThemeDefinition) => settings.ActiveThemeId === t.Id
 
+/** Matches the Rust `SYSTEM_PRESET`: a theme that follows Windows light/dark. */
+const SYSTEM_PRESET = 'system'
+const lightQuery: MediaQueryList | null =
+  typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-color-scheme: light)')
+    : null
+const prefersLight = (): boolean => lightQuery?.matches ?? false
+
+/** The concrete preset a theme shows: `system` resolves to light or dark. */
+function effectivePreset(preset: string): string {
+  if (preset !== SYSTEM_PRESET) return preset
+  return prefersLight() ? 'light' : 'dark'
+}
+
+// Re-apply a `system` theme as soon as the OS light/dark setting changes.
+$effect(() => {
+  const onSchemeChange = () => {
+    if (sel?.BasePreset === SYSTEM_PRESET) preview()
+  }
+  lightQuery?.addEventListener('change', onSchemeChange)
+  return () => lightQuery?.removeEventListener('change', onSchemeChange)
+})
+
 async function load() {
   try {
     presets = await invoke<[string, string][]>('theme_presets')
@@ -91,8 +114,11 @@ async function preview() {
   if (!sel) return
   appliedPreview = true
   try {
-    const vars = await invoke<Record<string, string>>('theme_css_vars', { theme: sel })
-    window.setTheme?.(sel.BasePreset)
+    const vars = await invoke<Record<string, string>>('theme_css_vars', {
+      theme: sel,
+      light: prefersLight(),
+    })
+    window.setTheme?.(effectivePreset(sel.BasePreset))
     window.setThemeVars?.(vars)
     window.setFont?.(sel.FontFamily)
     window.setBlurIntensity?.(sel.Blur)
@@ -301,7 +327,7 @@ async function reseedFromPreset() {
   if (!sel) return
   try {
     const seed = await invoke<ThemeDefinition>('create_theme', {
-      preset: sel.BasePreset,
+      preset: effectivePreset(sel.BasePreset),
       accent: sel.Accent,
     })
     sel.Bg = seed.Bg
