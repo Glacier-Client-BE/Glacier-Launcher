@@ -2156,7 +2156,6 @@ input[type="checkbox"]:checked::after {
     --border-strong: #d4d7df;
     --line: rgba(0, 0, 0, 0.08);
     --line-strong: rgba(0, 0, 0, 0.12);
-    --text-muted: #3d4550;
 }
 
 /* Tooltips are rendered by lib/tooltip.ts (fixed, top z-index); the old ::after bubbles are off. */

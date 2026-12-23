@@ -1473,6 +1473,7 @@
   async function playJavaInstance(id: string, server: string | null = null) {
     if (!settings || isLaunching) return
     isLaunching = true
+    launchFailure = null
     try {
       await selectJavaInstance(id)
       await backupBeforeJavaLaunch()
@@ -2136,6 +2137,7 @@
   async function launchImpl() {
     if (!settings || isLaunching) return
     isLaunching = true
+    launchFailure = null
     try {
       if (isHorizon) {
         if (!horizonInstalled) {
@@ -2212,6 +2214,7 @@
     closePanel()
     if (isLaunching) return
     isLaunching = true
+    launchFailure = null
     status = `Launching ${label}…`
     try {
       await invoke('launch_bedrock_instance', { dllPath })

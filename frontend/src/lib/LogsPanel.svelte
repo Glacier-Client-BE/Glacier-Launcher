@@ -544,15 +544,14 @@
     flex: 1;
     min-height: 0;
   }
+  /* Side by side at every window size; the list and the log scroll on their own. */
   .logs-body.standalone .logs-split {
     flex: 1;
     min-height: 0;
+    grid-template-columns: clamp(220px, 34%, 340px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
-  /* Side by side, the list and the log scroll on their own. */
-  @media (min-width: 861px) {
-    .logs-body.standalone .logs-split { grid-template-rows: minmax(0, 1fr); }
-    .logs-body.standalone .logs-side { overflow-y: auto; }
-  }
+  .logs-body.standalone .logs-side { overflow-y: auto; }
   .logs-body.standalone .logs-viewer {
     height: 100%;
     min-height: 0;

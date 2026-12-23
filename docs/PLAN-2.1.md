@@ -136,9 +136,10 @@ Merged or moved: "Browse Mods" is gone, its filters live in Mods > Browse. Syste
 
 Every row of section 3 is done, except: card heights on Clients still vary with the text.
 
-Checked: 597 Rust tests, lint, UI types and tests; every screen measured for text contrast and sideways overflow in the green and the light
-theme (1280x800 and 720x480); reachability Bedrock 25/25, Java 23/23, Horizon 15/15 at both sizes.
-Not checked: the Store pages were not opened, a CurseForge search needs your API key, and wearing a skin was not tried.
+Checked: 597 Rust tests, lint, UI types and tests; text contrast of every screen in Forest, Dark and Light at 1280x800; sideways overflow at
+1280x800 (Forest) and 720x480 (Light); reachability Bedrock 25/25, Java 23/23, Horizon 15/15 at both sizes.
+Known: a custom theme with a light background built on a dark preset still has weak contrast on accent buttons and green or orange text.
+Not checked: Logs at 720x480 after its last change, the Store pages were not opened, a CurseForge search needs your API key, and wearing a skin was not tried.
 
 ## 1. Where things stand (before Phase 1)
 

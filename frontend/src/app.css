@@ -31,7 +31,8 @@
     --accent-glow: rgba(114, 137, 218, 0.22);
     --accent-bg: rgba(114, 137, 218, 0.10);
     --on-accent: #0a0b14;
-    --text-muted: #c3c8da;
+    /* Between body and caption text, so a custom theme sets it too. */
+    --text-muted: color-mix(in srgb, var(--text), var(--text-dim));
     --line: rgba(255, 255, 255, 0.06);
     --line-strong: rgba(255, 255, 255, 0.08);
     --bg-rail: #0c0d18;
@@ -39,10 +40,10 @@
     --border-strong: #2a2e48;
     --link: var(--accent-text);
     /* Red as text: --red itself is too dark on dark cards and too pale on light ones. */
-    --danger-text: color-mix(in srgb, var(--red) 68%, white);
+    --danger-text: color-mix(in srgb, var(--red) 64%, var(--text));
     --ok-text: var(--green);
     --warn-text: var(--orange);
-    --accent-text: color-mix(in srgb, var(--accent) 50%, white);
+    --accent-text: color-mix(in srgb, var(--accent) 50%, var(--text));
     --scrim: rgba(5, 6, 12, 0.6);
     --bg: #0a0b14;
     --bg-panel: #121526;
@@ -179,7 +180,6 @@
 
 [data-theme="light"] {
     color-scheme: light;
-    --danger-text: color-mix(in srgb, var(--red) 78%, black);
     --ok-text: color-mix(in srgb, var(--green) 58%, black);
     --warn-text: color-mix(in srgb, var(--orange) 52%, black);
     --accent-text: color-mix(in srgb, var(--accent) 60%, black);
