@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use reqwest::Client;
 
 use crate::error::Result;
-use crate::github::{self, GitHubRelease};
+use crate::github::{self, GitHubAsset, GitHubRelease};
 
 pub const RELEASES_API_URL: &str =
     "https://api.github.com/repos/LiteLDev/LeviLamina/releases/latest";
@@ -38,13 +38,27 @@ pub async fn fetch_latest_release(http: &Client) -> Result<LeviLaminaRelease> {
 /// logic is unit-testable against fixture strings.
 pub fn parse_latest_release(body: &str) -> Result<LeviLaminaRelease> {
     let release: GitHubRelease = github::parse_release(body)?;
-    let zip_url = github::pick_windows_zip_asset(&release)
+    let zip_url = pick_client_zip(&release)
         .map(|a| a.browser_download_url.clone())
         .unwrap_or_default();
     Ok(LeviLaminaRelease {
         tag: release.tag_name,
         zip_url,
     })
+}
+
+/// Releases ship client and server builds, each also as a debug build, and the
+/// launcher needs the plain client one. Older single-zip releases fall back to
+/// the generic Windows pick.
+fn pick_client_zip(release: &GitHubRelease) -> Option<&GitHubAsset> {
+    release
+        .assets
+        .iter()
+        .find(|a| {
+            let name = a.name.to_ascii_lowercase();
+            name.ends_with(".zip") && name.contains("client") && !name.contains("debug")
+        })
+        .or_else(|| github::pick_windows_zip_asset(release))
 }
 
 /// Mirrors `LeviLaminaService.IsUpToDateAsync`'s comparison: a locally
@@ -126,6 +140,28 @@ mod tests {
         let release = parse_latest_release(RELEASE_JSON).unwrap();
         assert_eq!(release.tag, "v1.0.5");
         assert_eq!(release.zip_url, "https://example.com/win.zip");
+    }
+
+    #[test]
+    fn picks_the_client_release_build_not_debug_or_server() {
+        // Asset names of the real v26.60.14 release, in GitHub's order.
+        let asset = |kind: &str| {
+            let name = format!("levilamina-v26.60.14-{kind}-windows-x64.zip");
+            format!(r#"{{"name":"{name}","browser_download_url":"https://x/{kind}"}}"#)
+        };
+        let assets = [
+            "client-debug",
+            "client-release",
+            "server-debug",
+            "server-release",
+        ]
+        .map(asset)
+        .join(",");
+        let json = format!(r#"{{"tag_name":"v26.60.14","assets":[{assets}]}}"#);
+        assert_eq!(
+            parse_latest_release(&json).unwrap().zip_url,
+            "https://x/client-release"
+        );
     }
 
     #[test]

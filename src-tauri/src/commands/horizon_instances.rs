@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha512};
 use zip::write::SimpleFileOptions;
 
+use gl_clients::horizon::{self as hz, InstallState};
 use gl_clients::horizon_content::ContentKind;
 use gl_modpack::manifest::{extract_mrpack_overrides, is_plain_relative, read_mrpack_plan};
 use gl_modpack::models::ModpackPlan;
@@ -29,7 +30,6 @@ const DEFAULT_INSTANCE_NAME: &str = "Horizon";
 const STORE_FILE: &str = "instances.json";
 const INSTANCES_DIR: &str = "instances";
 const DELETED_DIR: &str = "_deleted";
-const MINECRAFT_VERSION: &str = "26.3";
 const MAX_NAME_CHARS: usize = 64;
 const MODRINTH_CDN: &str = "https://cdn.modrinth.com/";
 
@@ -354,6 +354,37 @@ fn export_entries(game_base: &Path, worlds: &[String]) -> Result<Vec<(PathBuf, S
 fn store_path(state: &AppState) -> PathBuf {
     let root = state.clients_dir.parent().unwrap_or(&state.clients_dir);
     root.join(STORE_FILE)
+}
+
+/// The build Play starts: the Horizon launcher's when it has one, else the
+/// one picked or last installed in Glacier.
+fn play_build_dir(state: &AppState) -> Option<PathBuf> {
+    let official = std::env::var_os("APPDATA").and_then(|appdata| {
+        let choice = std::fs::read_to_string(super::launchers::official_choice_file(state)).ok();
+        let choice = choice.as_deref().map(str::trim).filter(|c| !c.is_empty());
+        hz::find_official_install_with(Path::new(&appdata), choice)
+    });
+    if let Some(official) = official {
+        return Some(official.build_dir);
+    }
+    let layout = super::launchers::horizon_layout(state);
+    let text = std::fs::read_to_string(layout.state_file()).ok()?;
+    let mut install: InstallState = serde_json::from_str(&text).ok()?;
+    install.normalize();
+    install.play_build().map(|b| layout.build_dir(&b.id))
+}
+
+/// The Minecraft version mods, packs and shared instances must be made for.
+pub fn active_game_version(state: &AppState) -> Result<String, String> {
+    match play_build_dir(state) {
+        Some(build) => hz::build_game_version(&build).map_err(|e| e.to_string()),
+        None => Ok(hz::MINECRAFT_VERSION.to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn horizon_game_version(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    active_game_version(&state)
 }
 
 fn instance_dir(game_base: &Path, id: &str) -> PathBuf {
@@ -790,7 +821,7 @@ pub async fn horizon_instance_export(
             "game": "minecraft",
             "versionId": "1.0.0",
             "name": name,
-            "dependencies": { "minecraft": MINECRAFT_VERSION },
+            "dependencies": { "minecraft": active_game_version(&state)? },
             "files": [],
         });
         write_archive(&dest, &entries, "overrides/", Some(&index))?;
@@ -856,6 +887,15 @@ pub async fn horizon_import_path(
     }
 }
 
+/// Warns that a shared instance was made for another game version.
+fn version_note(made_for: &str, plays: &str) -> String {
+    if made_for.is_empty() || made_for == plays {
+        String::new()
+    } else {
+        format!(" It was made for Minecraft {made_for}, but Horizon plays {plays}.")
+    }
+}
+
 async fn import_mrpack(
     state: &AppState,
     game_base: &Path,
@@ -895,7 +935,11 @@ async fn import_mrpack(
             record.name
         )
     };
-    Ok(outcome("instance", &record.name, message))
+    let note = match active_game_version(state) {
+        Ok(plays) => version_note(&plan.minecraft_version, &plays),
+        Err(_) => String::new(),
+    };
+    Ok(outcome("instance", &record.name, message + &note))
 }
 
 /// Extracts the overrides of a shared `.mrpack` into `dir`, then downloads its
@@ -1137,6 +1181,13 @@ mod tests {
         assert!(is_copyable("options.txt", false));
         assert!(is_copyable("saves/World/level.dat", false));
         assert!(is_copyable("saves/World/playerdata/x.dat", false));
+    }
+
+    #[test]
+    fn a_pack_for_another_game_version_is_pointed_out() {
+        assert_eq!(version_note("26.3", "26.3"), "");
+        assert_eq!(version_note("", "26.3"), "");
+        assert!(version_note("26.3", "26.4.1").contains("made for Minecraft 26.3"));
     }
 
     #[test]

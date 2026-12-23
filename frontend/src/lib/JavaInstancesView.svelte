@@ -918,9 +918,6 @@
       <button type="button" role="menuitem" class="lib-menu-item" onclick={() => { closeMenus(); onNavigate?.('modrinth-browse-v2') }}>
         <i class="fa-solid fa-magnifying-glass"></i><span>Browse mods</span>
       </button>
-      <button type="button" role="menuitem" class="lib-menu-item" onclick={() => { closeMenus(); onNavigate?.('sync-packs') }}>
-        <i class="fa-solid fa-arrows-rotate"></i><span>Sync packs</span>
-      </button>
     {:else if menuInstance}
       {@const inst = menuInstance}
       <button type="button" role="menuitem" class="lib-menu-item" onclick={() => { closeMenus(); onOpenInstance?.(inst.id) }}>

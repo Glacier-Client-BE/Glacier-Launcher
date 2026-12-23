@@ -28,6 +28,18 @@ pub struct SavedServer {
     pub favorite: bool,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// "bedrock" or "java". Filled in on load for lists saved before 2.1.
+    #[serde(default)]
+    pub edition: String,
+}
+
+fn edition_or_guess(edition: &str, port: u16) -> String {
+    match edition {
+        "bedrock" | "java" => edition,
+        _ if port == 25565 => "java",
+        _ => "bedrock",
+    }
+    .to_string()
 }
 
 fn default_port() -> u16 {
@@ -40,7 +52,14 @@ fn servers_path() -> std::path::PathBuf {
 
 fn load_servers() -> Result<Vec<SavedServer>, String> {
     match gl_persistence::load::<Vec<SavedServer>>(&servers_path()) {
-        Ok(Some(envelope)) => Ok(envelope.data),
+        Ok(Some(envelope)) => Ok(envelope
+            .data
+            .into_iter()
+            .map(|mut s| {
+                s.edition = edition_or_guess(&s.edition, s.port);
+                s
+            })
+            .collect()),
         // A corrupt file is already quarantined, so starting empty is safe; an
         // I/O error is not, because the next save would overwrite a good list.
         Ok(None) | Err(gl_persistence::PersistError::Json(_)) => Ok(Vec::new()),
@@ -67,6 +86,7 @@ pub fn list_saved_servers() -> Vec<SavedServer> {
     load_servers().unwrap_or_default()
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(async)]
 pub fn add_saved_server(
     name: String,
@@ -76,6 +96,7 @@ pub fn add_saved_server(
     icon_color: Option<String>,
     favorite: Option<bool>,
     tags: Option<Vec<String>>,
+    edition: Option<String>,
 ) -> Result<SavedServer, String> {
     let mut servers = load_servers()?;
     let entry = SavedServer {
@@ -87,6 +108,7 @@ pub fn add_saved_server(
         icon_color: icon_color.unwrap_or_default(),
         favorite: favorite.unwrap_or(false),
         tags: tags.unwrap_or_default(),
+        edition: edition_or_guess(&edition.unwrap_or_default(), port),
     };
     servers.push(entry.clone());
     save_servers(&servers)?;

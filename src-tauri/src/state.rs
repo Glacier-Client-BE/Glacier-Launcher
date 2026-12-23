@@ -23,7 +23,7 @@ pub struct AppState {
     /// Saved custom themes (C# `ThemeService`). Interior mutability, so no
     /// outer `Mutex`.
     pub themes: ThemeService,
-    pub discord: Mutex<DiscordRpcService>,
+    pub discord: DiscordRpcService,
     pub http: reqwest::Client,
     pub downloads: gl_download::DownloadQueue,
     pub clients_dir: std::path::PathBuf,
@@ -100,7 +100,7 @@ impl AppState {
             bedrock_instances: Mutex::new(bedrock_instances),
             notifications: NotificationService::new(),
             themes: ThemeService::new(),
-            discord: Mutex::new(DiscordRpcService::new()),
+            discord: DiscordRpcService::new(),
             http,
             downloads,
             clients_dir: root.join("clients"),

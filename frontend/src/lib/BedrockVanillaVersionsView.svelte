@@ -55,6 +55,9 @@
     friendly_version: string
     download_url: string
     sha256: string
+    /** Set by the backend; `reason` says why a build cannot be installed. */
+    installable: boolean
+    reason: string
     is_downloaded: boolean
     is_downloading: boolean
     is_switching: boolean
@@ -74,6 +77,8 @@
     | 'friendly_version'
     | 'download_url'
     | 'sha256'
+    | 'installable'
+    | 'reason'
   >
 
   /** Port of `VanillaVersion.IsGdk`. */
@@ -116,10 +121,13 @@
   let mcVersionsError = $state('')
   let mcVersionsFilter = $state('')
   let mcVersionsChannel = $state('all')
+  let mcOnlyInstallable = $state(true)
 
   /** Port of `FilteredMcVersions` (Home.razor.cs:101-121). */
   const filteredMcVersions = $derived.by(() => {
     let q = mcVersionsList
+    // Builds already on disk stay visible so they can be switched or deleted.
+    if (mcOnlyInstallable) q = q.filter((v) => v.installable || v.is_downloaded || v.is_active)
     if (mcVersionsChannel === 'release') q = q.filter((v) => v.channel !== 'Preview')
     else if (mcVersionsChannel === 'preview') q = q.filter((v) => v.channel === 'Preview')
     if (mcVersionsFilter.trim()) {
@@ -133,8 +141,8 @@
   const installedList = $derived(filteredMcVersions.filter((v) => v.is_active || v.is_downloaded))
   const restList = $derived(filteredMcVersions.filter((v) => !v.is_active && !v.is_downloaded))
 
-  const latestRelease = $derived(mcVersionsList.find((v) => v.channel !== 'Preview'))
-  const latestPreview = $derived(mcVersionsList.find((v) => v.channel === 'Preview'))
+  const latestRelease = $derived(mcVersionsList.find((v) => v.installable && v.channel !== 'Preview'))
+  const latestPreview = $derived(mcVersionsList.find((v) => v.installable && v.channel === 'Preview'))
 
   /** Cover tint by channel: release green, preview orange. */
   function channelTint(v: VanillaVersion): string {
@@ -166,6 +174,8 @@
       const downloaded = new Set(await invoke<string[]>('installed_vanilla_bedrock_versions'))
       mcVersionsList = versions.map((v) => ({
         ...v,
+        // A list cached by an older launcher has no `installable` field.
+        installable: v.installable !== false,
         is_downloaded: downloaded.has(v.version),
         is_downloading: false,
         is_switching: false,
@@ -315,7 +325,7 @@
         <span class="spinner"></span>
       </button>
     </div>
-  {:else if !v.is_downloaded}
+  {:else if !v.is_downloaded && v.installable}
     <div class="version-actions">
       <button
         type="button"
@@ -324,6 +334,8 @@
         onclick={() => handleMcVersionDownload(v)}
       >Download</button>
     </div>
+  {:else if !v.is_downloaded}
+    <span class="vv-sub vv-blocked">Not available</span>
   {:else}
     <div class="version-actions">
       {#if !v.is_active}
@@ -440,6 +452,8 @@
       </div>
       {#if v.error_message}
         <span class="vv-sub error-text">{v.error_message}</span>
+      {:else if !v.installable && !v.is_downloaded}
+        <span class="vv-sub">{v.reason}</span>
       {:else}
         <span class="vv-sub">{sizeLabel(v.size_bytes)}{v.is_downloaded ? ' · Ready' : ''}</span>
       {/if}
@@ -506,6 +520,10 @@
     onclick={() => (mcVersionsChannel = 'preview')}
     onmousedown={(e) => e.stopPropagation()}>{t('x.previews')}</button
   >
+  <label class="mcv-only">
+    <input type="checkbox" bind:checked={mcOnlyInstallable} />
+    Only installable
+  </label>
 </div>
 
 <div class="panel-body vv-body">
@@ -686,6 +704,9 @@
     border-color: var(--accent);
     color: var(--text);
   }
+  .mcv-only { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+  .mcv-only input { accent-color: var(--accent); margin: 0; }
+  .vv-blocked { flex: none; }
   .vv-body { padding: 12px 24px 16px; gap: 12px; }
   .vv-card {
     border-radius: 16px;

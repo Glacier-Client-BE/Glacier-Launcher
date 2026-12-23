@@ -7,6 +7,7 @@
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import Toggle from '../components/Toggle.svelte'
+  import { horizonGame, loadHorizonGame } from './gameVersion.svelte'
 
   type Kind = 'mod' | 'modpack' | 'resourcepack' | 'shader' | 'datapack'
   type Source = 'horizon' | 'modrinth' | 'curseforge'
@@ -330,6 +331,7 @@
   })
 
   onMount(() => {
+    void loadHorizonGame()
     void refreshInstalled()
     if (kind && kind !== tab) selectTab(kind)
     else void search()
@@ -497,11 +499,11 @@
     <div class="hmb-msg error">{searchError}</div>
   {/if}
 
-  {#if source === 'modrinth'}
-    <p class="hmb-muted">Modrinth results are made for Minecraft 26.3.</p>
+  {#if source === 'modrinth' && horizonGame.version}
+    <p class="hmb-muted">Modrinth results are made for Minecraft {horizonGame.version}.</p>
   {/if}
   {#if source === 'curseforge'}
-    <p class="hmb-muted">CurseForge resource packs are installed only when CurseForge lists a SHA-1 for their 26.3 file.</p>
+    <p class="hmb-muted">CurseForge resource packs are installed only when CurseForge lists a SHA-1 for the file matching your Minecraft version.</p>
   {/if}
 
   {#if searching && !result}

@@ -125,7 +125,7 @@ pub struct DirectLaunchFilesDto {
 /// launch pipeline, so it deliberately does not go through
 /// `gl_launch::java`. Returns the spawned PID.
 #[tauri::command]
-pub fn launch_lunar_direct(version_id: String) -> Result<u32, String> {
+pub fn launch_lunar_direct(app: AppHandle, version_id: String) -> Result<u32, String> {
     let local_app_data = dirs_local_app_data();
     let user_profile = dirs_user_profile();
     let info = lunar_badlion::detect(&local_app_data, &user_profile);
@@ -165,6 +165,15 @@ pub fn launch_lunar_direct(version_id: String) -> Result<u32, String> {
         .spawn()
         .map_err(|e| format!("Failed to start Lunar: {e}"))?;
 
+    super::integrations::discord_playing_until_exit(
+        &app,
+        "lunar",
+        child.id(),
+        gl_integrations::discord::Game {
+            edition: gl_integrations::discord::Edition::Java,
+            detail: format!("{version_id} · Lunar Client"),
+        },
+    );
     Ok(child.id())
 }
 
@@ -182,10 +191,11 @@ fn dirs_user_profile() -> std::path::PathBuf {
 
 // ---------------------------------------------------------------------------
 // Horizon (horizon-rust/horizon): a native Rust rewrite of Minecraft Java
-// Edition 26.3, shipped as the rolling `nightly` release. The pure logic
+// Edition, shipped as the rolling `nightly` release. The pure logic
 // (asset selection, SHA256SUMS, state, command lines) lives in
 // `gl_clients::horizon`; this section does the network, extraction,
-// provisioning (Minecraft 26.3, Java 25, the server jar), preparation and
+// provisioning (the Minecraft version and Java each build declares, the
+// server jar), preparation and
 // process handling.
 // ---------------------------------------------------------------------------
 
@@ -611,8 +621,8 @@ pub async fn horizon_select_official_build(
     Ok(build_status(&state).await)
 }
 
-/// Prepares one of the Horizon launcher's builds right here (Minecraft 26.3,
-/// Java 25, the server jar, then `horizon-prepare`), so it can play without
+/// Prepares one of the Horizon launcher's builds right here (its Minecraft
+/// version, Java, the server jar, then `horizon-prepare`), so it can play without
 /// opening that launcher. The build becomes Glacier's choice once it works.
 #[tauri::command]
 pub async fn horizon_prepare_official_build(
@@ -635,43 +645,21 @@ pub async fn horizon_prepare_official_build(
             return Err("Close Horizon before preparing another build.".into());
         }
         let build_dir = appdata.join("horizon-launcher").join("versions").join(&id);
+        let mut warning = None;
         if !hz::is_playable(&build_dir) {
-            let layout = horizon_layout(&state);
-            let mc_dir = ensure_minecraft_26_3(&app, &state).await?;
-            let java_home = ensure_java_25(&app).await?;
-            // The Horizon launcher's own copy saves a download when it is there.
-            let theirs = appdata
-                .join("horizon-launcher")
-                .join("server-jars")
-                .join(format!("{}.jar", hz::MINECRAFT_VERSION));
-            let server_jar = if theirs.is_file() {
-                theirs
-            } else {
-                ensure_server_jar(&app, &state, &layout, &mc_dir).await?
-            };
-            emit_horizon_progress(
-                &app,
-                "Preparing Horizon's resources (a few minutes the first time)",
-                40.0,
-            );
-            run_horizon_prepare(
-                app.clone(),
-                build_dir.clone(),
-                mc_dir,
-                server_jar,
-                java_home,
-            )
-            .await?;
-            if !hz::is_playable(&build_dir) {
-                return Err("Horizon's resources were not created".into());
-            }
+            let game = hz::declared_game(&build_dir).map_err(|e| e.to_string())?;
+            warning = prepare_build(&app, &state, &build_dir, &game).await?;
         }
         let file = official_choice_file(&state);
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         std::fs::write(&file, &id).map_err(|e| e.to_string())?;
-        emit_horizon_progress(&app, format!("{id} is ready to play"), 100.0);
+        emit_horizon_progress(
+            &app,
+            warning.unwrap_or_else(|| format!("{id} is ready to play")),
+            100.0,
+        );
     }
     Ok(build_status(&state).await)
 }
@@ -690,15 +678,19 @@ fn official_minecraft_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(".minecraft"))
 }
 
-/// Finds a usable 26.3 client: the official launcher's install first (no
-/// second download), then Glacier's own Java versions folder, downloading
-/// 26.3 from Mojang into it when neither has it.
-async fn ensure_minecraft_26_3(app: &AppHandle, state: &AppState) -> Result<PathBuf, String> {
+/// Finds a usable `version` client: the official launcher's install first (no
+/// second download), then Glacier's own Java versions folder, downloading it
+/// from Mojang into that folder when neither has it, sounds included.
+async fn ensure_minecraft(
+    app: &AppHandle,
+    state: &AppState,
+    version: &str,
+) -> Result<PathBuf, String> {
     if let Some(official) = official_minecraft_dir() {
-        if hz::has_vanilla_26_3(&official) {
+        if hz::has_vanilla(&official, version) {
             emit_horizon_progress(
                 app,
-                "Using your Minecraft 26.3 files from the official launcher",
+                format!("Using your Minecraft {version} files from the official launcher"),
                 5.0,
             );
             return Ok(official);
@@ -711,13 +703,13 @@ async fn ensure_minecraft_26_3(app: &AppHandle, state: &AppState) -> Result<Path
             .map_err(|_| "java instance service lock poisoned".to_string())?;
         instances.root_dir().to_path_buf()
     };
-    if hz::has_vanilla_26_3(&root) {
+    if hz::has_vanilla(&root, version) {
         return Ok(root);
     }
 
     emit_horizon_progress(
         app,
-        "Downloading Minecraft 26.3 from Mojang for your account",
+        format!("Downloading Minecraft {version} from Mojang for your account"),
         3.0,
     );
     let versions_dir = root.join("versions");
@@ -728,27 +720,22 @@ async fn ensure_minecraft_26_3(app: &AppHandle, state: &AppState) -> Result<Path
             .await
             .map_err(|e| e.to_string())?
     };
-    let version = versions
+    let manifest = versions
         .into_iter()
-        .find(|v| v.id == hz::MINECRAFT_VERSION)
-        .ok_or_else(|| {
-            format!(
-                "Minecraft {} is not in Mojang's version list",
-                hz::MINECRAFT_VERSION
-            )
-        })?;
+        .find(|v| v.id == version)
+        .ok_or_else(|| format!("Minecraft {version} is not in Mojang's version list"))?;
     gl_java::InstallService::new()
-        .install(&version, &root, |p: &gl_java::InstallProgress| {
+        .install(&manifest, &root, |p: &gl_java::InstallProgress| {
             emit_horizon_progress(app, p.stage.clone(), p.percent);
         })
         .await
-        .map_err(|e| format!("Could not install Minecraft 26.3: {e}"))?;
+        .map_err(|e| format!("Could not install Minecraft {version}: {e}"))?;
     Ok(root)
 }
 
-/// Java 25, downloaded into Glacier's runtimes folder when not cached.
+/// Java `major`, downloaded into Glacier's runtimes folder when not cached.
 /// Returns the JAVA_HOME that `horizon-prepare` should use.
-async fn ensure_java_25(app: &AppHandle) -> Result<PathBuf, String> {
+async fn ensure_java(app: &AppHandle, major: u32) -> Result<PathBuf, String> {
     let home = std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
         .ok_or_else(|| "could not resolve home directory (USERPROFILE)".to_string())?;
@@ -756,43 +743,49 @@ async fn ensure_java_25(app: &AppHandle) -> Result<PathBuf, String> {
         gl_java::RuntimeDownloadService::default_runtimes_root(&home),
     );
     let javaw = service
-        .download(hz::JAVA_MAJOR, |stage: &str, percent: f64| {
+        .download(major, |stage: &str, percent: f64| {
             emit_horizon_progress(app, stage.to_string(), percent);
         })
         .await
-        .map_err(|e| format!("Could not get Java {}: {e}", hz::JAVA_MAJOR))?;
-    hz::java_home_from_javaw(&javaw).ok_or_else(|| {
-        format!(
-            "Unexpected Java {} location: {}",
-            hz::JAVA_MAJOR,
-            javaw.display()
-        )
-    })
+        .map_err(|e| format!("Could not get Java {major}: {e}"))?;
+    hz::java_home_from_javaw(&javaw)
+        .ok_or_else(|| format!("Unexpected Java {major} location: {}", javaw.display()))
 }
 
-/// The 26.3 server jar that `horizon-prepare` needs (first preparation),
+/// The `version` server jar that `horizon-prepare` needs (first preparation),
 /// taken from the version JSON's `downloads.server` and checked by its SHA-1.
 async fn ensure_server_jar(
     app: &AppHandle,
     state: &AppState,
     layout: &HorizonLayout,
     mc_dir: &Path,
+    version: &str,
 ) -> Result<PathBuf, String> {
     let json_path = mc_dir
         .join("versions")
-        .join(hz::MINECRAFT_VERSION)
-        .join(format!("{}.json", hz::MINECRAFT_VERSION));
+        .join(version)
+        .join(format!("{version}.json"));
     let text = std::fs::read_to_string(&json_path)
         .map_err(|e| format!("Could not read {}: {e}", json_path.display()))?;
     let (url, sha1) = hz::server_jar_from_version_json(&text).map_err(|e| e.to_string())?;
 
-    let dest = layout.server_jar_path();
+    // The Horizon launcher's own copy saves a download when it is intact.
+    let theirs = std::env::var_os("APPDATA").map(|a| {
+        PathBuf::from(a)
+            .join("horizon-launcher")
+            .join("server-jars")
+            .join(format!("{version}.jar"))
+    });
+    if let Some(jar) = theirs.filter(|p| hz::file_has_sha1(p, &sha1)) {
+        return Ok(jar);
+    }
+    let dest = layout.server_jar_path(version);
     if hz::file_has_sha1(&dest, &sha1) {
         return Ok(dest);
     }
     emit_horizon_progress(
         app,
-        "Downloading the 26.3 server jar (used once, for preparing)",
+        format!("Downloading the {version} server jar (used once, for preparing)"),
         6.0,
     );
     let bytes = state
@@ -846,14 +839,13 @@ fn extract_horizon_build(zip: &Path, staging: &Path, dest: &Path) -> Result<(), 
     Ok(())
 }
 
-/// Runs `horizon-prepare --prepare` on a build, streaming its output as
+/// Runs `horizon-prepare <args> --root <build>`, streaming its output as
 /// progress. Its output is `<build>/.local/horizon-client/<version>`.
 async fn run_horizon_prepare(
     app: AppHandle,
     build_dir: PathBuf,
-    mc_dir: PathBuf,
-    server_jar: PathBuf,
-    java_home: PathBuf,
+    args: Vec<std::ffi::OsString>,
+    java_home: Option<PathBuf>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let exe = build_dir.join(hz::PREPARE_EXE);
@@ -864,18 +856,16 @@ async fn run_horizon_prepare(
             ));
         }
         let mut cmd = Command::new(&exe);
-        cmd.arg("--prepare")
+        cmd.args(args)
             .arg("--root")
             .arg(&build_dir)
-            .arg("--minecraft-dir")
-            .arg(&mc_dir)
-            .arg("--server-jar")
-            .arg(&server_jar)
             .current_dir(&build_dir)
-            .env("JAVA_HOME", &java_home)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if let Some(java_home) = java_home {
+            cmd.env("JAVA_HOME", java_home);
+        }
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
         let mut child = cmd
@@ -921,6 +911,51 @@ async fn run_horizon_prepare(
     .map_err(|e| e.to_string())?
 }
 
+/// `--prepare` leaves the sounds out; this copies them from the Minecraft files.
+async fn add_horizon_sounds(
+    app: &AppHandle,
+    build_dir: &Path,
+    mc_dir: &Path,
+) -> Result<(), String> {
+    emit_horizon_progress(app, "Adding the game's sounds (about 380 MB)", 90.0);
+    let args = vec!["sounds".into(), "--minecraft-dir".into(), mc_dir.into()];
+    run_horizon_prepare(app.clone(), build_dir.to_path_buf(), args, None).await
+}
+
+/// Gets what `game` needs and prepares `build_dir` with it. Returns a warning
+/// when the build is playable but its sounds could not be added.
+async fn prepare_build(
+    app: &AppHandle,
+    state: &AppState,
+    build_dir: &Path,
+    game: &hz::BuildGame,
+) -> Result<Option<String>, String> {
+    let layout = horizon_layout(state);
+    let mc_dir = ensure_minecraft(app, state, &game.version).await?;
+    let java_home = ensure_java(app, game.java_major).await?;
+    let server_jar = ensure_server_jar(app, state, &layout, &mc_dir, &game.version).await?;
+    emit_horizon_progress(
+        app,
+        "Preparing Horizon's resources (a few minutes the first time)",
+        40.0,
+    );
+    let args = vec![
+        "--prepare".into(),
+        "--minecraft-dir".into(),
+        mc_dir.clone().into(),
+        "--server-jar".into(),
+        server_jar.into(),
+    ];
+    run_horizon_prepare(app.clone(), build_dir.to_path_buf(), args, Some(java_home)).await?;
+    if !hz::is_playable(build_dir) {
+        return Err("Horizon's resources were not created".into());
+    }
+    Ok(add_horizon_sounds(app, build_dir, &mc_dir)
+        .await
+        .err()
+        .map(|e| format!("Horizon is ready, but it will be silent: {e}")))
+}
+
 /// Downloads, verifies, unpacks and prepares the latest nightly, then makes it
 /// the current build and keeps the old current one for rollback. Used by both
 /// install (`must_be_installed = false`) and update (`true`).
@@ -961,9 +996,6 @@ async fn install_build(
 ) -> Result<(), String> {
     let layout = horizon_layout(state);
     let id = hz::build_id(latest.release.name.as_deref(), &latest.zip_sha256);
-    let mc_dir = ensure_minecraft_26_3(app, state).await?;
-    let java_home = ensure_java_25(app).await?;
-    let server_jar = ensure_server_jar(app, state, &layout, &mc_dir).await?;
 
     emit_horizon_progress(app, "Downloading Horizon nightly", 10.0);
     let zip_path = layout.zip_path(&id);
@@ -989,27 +1021,18 @@ async fn install_build(
     }
     let _ = std::fs::remove_file(&zip_path);
 
-    emit_horizon_progress(
-        app,
-        "Preparing Horizon's resources (a few minutes the first time)",
-        40.0,
-    );
-    if let Err(e) = run_horizon_prepare(
-        app.clone(),
-        build_dir.clone(),
-        mc_dir,
-        server_jar,
-        java_home,
-    )
-    .await
-    {
-        let _ = std::fs::remove_dir_all(&build_dir);
-        return Err(e);
-    }
-    if !hz::is_playable(&build_dir) {
-        let _ = std::fs::remove_dir_all(&build_dir);
-        return Err("Horizon's resources were not created".into());
-    }
+    // Which Minecraft files to get is only known once the build is unpacked.
+    let prepared = match hz::declared_game(&build_dir) {
+        Ok(game) => prepare_build(app, state, &build_dir, &game).await,
+        Err(e) => Err(e.to_string()),
+    };
+    let warning = match prepared {
+        Ok(warning) => warning,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&build_dir);
+            return Err(e);
+        }
+    };
 
     let record = BuildRecord {
         id,
@@ -1035,7 +1058,11 @@ async fn install_build(
     let mut install = load_horizon_state(&layout)?;
     install.promote(record);
     save_horizon_state(&layout, &install)?;
-    emit_horizon_progress(app, "Horizon is ready", 100.0);
+    emit_horizon_progress(
+        app,
+        warning.unwrap_or_else(|| "Horizon is ready".into()),
+        100.0,
+    );
     Ok(())
 }
 
@@ -1287,9 +1314,6 @@ async fn install_official_build(
     dest: &Path,
 ) -> Result<(), String> {
     let layout = horizon_layout(state);
-    let mc_dir = ensure_minecraft_26_3(app, state).await?;
-    let java_home = ensure_java_25(app).await?;
-    let server_jar = ensure_server_jar(app, state, &layout, &mc_dir).await?;
 
     emit_horizon_progress(app, "Downloading Horizon", 10.0);
     let zip_path = layout.zip_path(id);
@@ -1313,29 +1337,24 @@ async fn install_official_build(
             .map_err(|e| e.to_string())??;
     }
     let _ = std::fs::remove_file(&zip_path);
-    emit_horizon_progress(
-        app,
-        "Preparing Horizon's resources (a few minutes the first time)",
-        40.0,
-    );
-    if let Err(e) = run_horizon_prepare(
-        app.clone(),
-        dest.to_path_buf(),
-        mc_dir,
-        server_jar,
-        java_home,
-    )
-    .await
-    {
-        let _ = std::fs::remove_dir_all(dest);
-        return Err(e);
+    let prepared = match hz::declared_game(dest) {
+        Ok(game) => prepare_build(app, state, dest, &game).await,
+        Err(e) => Err(e.to_string()),
+    };
+    match prepared {
+        Ok(warning) => {
+            emit_horizon_progress(
+                app,
+                warning.unwrap_or_else(|| format!("{id} is ready to play")),
+                100.0,
+            );
+            Ok(())
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(dest);
+            Err(e)
+        }
     }
-    if !hz::is_playable(dest) {
-        let _ = std::fs::remove_dir_all(dest);
-        return Err("Horizon's resources were not created".into());
-    }
-    emit_horizon_progress(app, format!("{id} is ready to play"), 100.0);
-    Ok(())
 }
 
 /// Deletes one of the Horizon launcher's builds. Refused while Horizon runs,
@@ -1465,6 +1484,22 @@ pub async fn horizon_launch(
     let resources = hz::resources_dir(&build)
         .ok_or_else(|| "Horizon's prepared resources are missing. Update Horizon.".to_string())?;
 
+    // Builds prepared before sounds were copied would play silent. A failure
+    // here must not stop the game from starting.
+    let mut sounds_error = None;
+    if !hz::has_prepared_sounds(&resources) {
+        let version = hz::build_game_version(&build).map_err(|e| e.to_string())?;
+        let added = match ensure_minecraft(&app, &state, &version).await {
+            Ok(mc_dir) => add_horizon_sounds(&app, &build, &mc_dir).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = added {
+            let message = format!("Horizon will be silent, sounds could not be added: {e}");
+            emit_horizon_progress(&app, message.clone(), 100.0);
+            sounds_error = Some(message);
+        }
+    }
+
     let session = horizon_session(&state.http).await?;
     std::fs::create_dir_all(&game_dir).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&home_dir).map_err(|e| e.to_string())?;
@@ -1508,6 +1543,9 @@ pub async fn horizon_launch(
 
     let registry = state.java_processes.clone();
     let _ = registry.register(hz::PROCESS_KEY, pid);
+    if let Some(message) = &sounds_error {
+        registry.push_log_line(hz::PROCESS_KEY, message);
+    }
     let _ = app.emit(
         HORIZON_PROCESS_EVENT,
         HorizonProcessPayload {
@@ -1563,6 +1601,15 @@ pub async fn horizon_launch(
         ));
     }
 
+    super::integrations::discord_playing_until_exit(
+        &app,
+        hz::PROCESS_KEY,
+        pid,
+        gl_integrations::discord::Game {
+            edition: gl_integrations::discord::Edition::Horizon,
+            detail: String::new(),
+        },
+    );
     tauri::async_runtime::spawn_blocking(move || {
         let code = child.wait().ok().and_then(|s| s.code());
         registry.mark_exited(hz::PROCESS_KEY);

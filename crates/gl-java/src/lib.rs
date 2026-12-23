@@ -16,6 +16,7 @@ pub mod error;
 pub mod import;
 pub mod install_service;
 pub mod instance_service;
+pub mod java_resolve;
 pub mod launcher;
 pub mod loader;
 pub mod mod_analyzer;
@@ -37,10 +38,13 @@ pub use error::{JavaError, Result};
 pub use import::{DetectedLauncher, ImportCandidate, SourceLauncher};
 pub use install_service::{InstallProgress, InstallService};
 pub use instance_service::{split_loader_profile_id, InstanceService};
+pub use java_resolve::{
+    ensure_java, required_major, resolve_java, JavaSearch, ResolvedJava, JAVA_UNAVAILABLE_PREFIX,
+};
 pub use launcher::{
     build_classpath, build_game_args, build_jvm_args, detect_java_major, load_classpath,
-    offline_uuid, read_version_profile, resolve_java_runtime, spawn, AuthValues, LaunchOptions,
-    LibraryEntry, VersionProfile,
+    offline_uuid, read_version_profile, spawn, AuthValues, LaunchOptions, LibraryEntry,
+    VersionProfile,
 };
 pub use mod_analyzer::{ModInfo, ModReport};
 pub use mod_loader::{

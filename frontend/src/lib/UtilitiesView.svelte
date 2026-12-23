@@ -582,6 +582,7 @@
   type SystemSnapshot = {
     cpu_name: string
     cpu_cores: number
+    gpus: { name: string; vram_bytes: number; driver_version: string }[]
     total_ram_bytes: number
     used_ram_bytes: number
     os: string
@@ -615,6 +616,7 @@
       `Memory:     ${formatBytes(s.total_ram_bytes)}`,
       `OS:         ${s.os} (${s.arch})`,
     ]
+    for (const g of s.gpus) lines.push(`GPU:        ${g.name} (driver ${g.driver_version || 'unknown'})`)
     for (const d of s.disks)
       lines.push(`Disk ${d.name.padEnd(3)}    ${formatBytes(d.free_bytes)} free of ${formatBytes(d.total_bytes)}`)
     try {
@@ -881,15 +883,7 @@
         {@render ic('lock')}
         <span>{t('empty.shadersUnavailable')}</span>
         <small>{shaderBlockReason}</small>
-        <!-- The original offers "Enable Developer Mode" here; there is no
-             `enable_developer_mode` command, so the button stays disabled
-             rather than pretending to work. -->
-        <button
-          class="btn-sm gap-top"
-          disabled
-          data-tooltip={t('tt.notWiredYetThisNeedsEnable')}
-          onmousedown={(e) => e.stopPropagation()}
-        >
+        <button class="btn-sm gap-top" onclick={() => invoke('open_developer_settings').catch((e) => toast(String(e), 'error'))} onmousedown={(e) => e.stopPropagation()}>
           {@render ic('shield-halved')}<span>{t('empty.enableDeveloperMode')}</span>
         </button>
       </div>
@@ -1167,15 +1161,17 @@
         </div>
       </div>
 
-      <span class="panel-section-label">{t('x.graphics')}</span>
-      <div class="setting-row">
-        <div class="setting-meta">
-          <span class="setting-label">{t('x.gpuDetailsUnavailable')}</span>
-          <span class="setting-hint">
-            Name, VRAM and driver came from WMI in the original launcher; no backend command exposes them here.
-          </span>
-        </div>
-      </div>
+      {#if sysInfo.gpus.length > 0}
+        <span class="panel-section-label">{t('x.graphics')}</span>
+        {#each sysInfo.gpus as gpu, i (i)}
+          <div class="setting-row">
+            <div class="setting-meta">
+              <span class="setting-label">{gpu.name}</span>
+              <span class="setting-hint">{[gpu.vram_bytes ? `${formatBytes(gpu.vram_bytes)} memory` : '', gpu.driver_version ? `Driver ${gpu.driver_version}` : ''].filter(Boolean).join(' · ')}</span>
+            </div>
+          </div>
+        {/each}
+      {/if}
 
       <span class="panel-section-label">{t('x.system')}</span>
       <div class="setting-row">

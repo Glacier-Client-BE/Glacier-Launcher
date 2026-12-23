@@ -1708,8 +1708,8 @@ code {
 .home-hero-right .btn-row .home-chip-btn { display: inline-flex; align-items: center; gap: 8px; width: auto; }
 .home-more { position: relative; }
 .home-more-menu {
-    position: absolute; left: 0; top: 44px; z-index: 30; width: 180px; padding: 4px;
-    display: flex; flex-direction: column; gap: 2px; border-radius: 12px;
+    position: absolute; left: 0; top: 44px; z-index: 30; width: 296px; padding: 4px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: 12px;
     background: var(--bg-panel); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop);
 }
 .home-more-menu button {
@@ -2170,6 +2170,11 @@ input[type="checkbox"]:checked::after {
 .top-bar #tb-account .footer-profile-area { position: static; inset: auto; max-width: 200px; height: 40px; border-radius: 10px; }
 .top-bar #tb-account .footer-profile-area .username { max-width: 130px; }
 @media (max-width: 1100px) { #tb-lead .panel-subtitle { display: none; } }
+
+/* Tabs and a source switch together need the title's room; the active tab names the page. */
+@media (max-width: 900px) {
+    .top-bar:has(.subtabs .vcs-btn:nth-child(4)):has(#tb-actions .seg-control) .view-title-block { display: none; }
+}
 
 /* Four-tab strips drop their icons so labels stay readable in the centre slot. */
 .tb-center .subtabs:has(.vcs-btn:nth-child(4)) .vcs-btn i,

@@ -21,7 +21,7 @@
     instanceId?: string
     /** Bedrock keeps its logs outside the instance folder (content log,
      *  client logs), so the panel asks the backend where they are. */
-    edition?: 'java' | 'bedrock'
+    edition?: 'java' | 'bedrock' | 'horizon'
     geminiApiKey?: string
     onBack?: () => void
     embedded?: boolean
@@ -31,7 +31,9 @@
   import { onMount } from 'svelte'
   let instances = $state<JavaInstance[]>([])
   let dirOverride = $state('')
-  const dir = $derived(dirOverride || instanceDir)
+  /** Horizon's game folder; the backend knows it, not the caller. */
+  let horizonDir = $state('')
+  const dir = $derived(dirOverride || (edition === 'horizon' ? horizonDir : instanceDir))
   const showPicker = $derived(!embedded && edition === 'java' && instances.length > 1)
   onMount(() => {
     if (!embedded && edition === 'java') {
@@ -100,6 +102,10 @@
     loading = true
     error = ''
     try {
+      if (edition === 'horizon' && !horizonDir) {
+        const mods = await invoke<string>('horizon_content_folder', { kind: 'mod' })
+        horizonDir = mods.replace(/[\\/][^\\/]+[\\/]?$/, '')
+      }
       const extraDirs = edition === 'bedrock' ? await invoke<string[]>('bedrock_log_dirs').catch(() => []) : []
       files = await invoke<LogFile[]>('list_logs', { instanceDir: dir, extraDirs })
     } catch (e) {

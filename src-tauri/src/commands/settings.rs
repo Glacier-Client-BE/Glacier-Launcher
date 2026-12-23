@@ -22,10 +22,20 @@ fn for_window(mut settings: LauncherSettings) -> LauncherSettings {
 }
 
 /// Keeps the window's copy current when the backend changes settings itself
-/// (token refreshes, window size, login).
+/// (token refreshes, window size, login), and Discord presence in step with
+/// its switch.
 pub fn forward_changes(app: tauri::AppHandle) {
-    use tauri::Emitter;
+    use tauri::{Emitter, Manager};
+    let discord = |app: &tauri::AppHandle, settings: &LauncherSettings| {
+        if let Some(state) = app.try_state::<crate::state::AppState>() {
+            state.discord.set_enabled(settings.discord_rich_presence);
+        }
+    };
+    if let Ok(settings) = gl_settings::load() {
+        discord(&app, &settings);
+    }
     gl_settings::on_change(move |settings| {
+        discord(&app, settings);
         let _ = app.emit(SETTINGS_CHANGED_EVENT, for_window(settings.clone()));
     });
 }

@@ -198,7 +198,7 @@ fn load_version_cache() -> Vec<WuVersion> {
 #[tauri::command]
 pub async fn list_vanilla_bedrock_versions(
     state: State<'_, AppState>,
-) -> Result<Vec<WuVersion>, String> {
+) -> Result<Vec<ListedVersion>, String> {
     use std::collections::HashMap;
 
     let cache = gl_download::TextCache::new(gl_settings::launcher_root().join("cache"));
@@ -223,14 +223,13 @@ pub async fn list_vanilla_bedrock_versions(
     }
 
     let mut merged: HashMap<String, WuVersion> = HashMap::new();
-    for v in community.unwrap_or_default() {
-        merged.insert(merge_key(&v), v);
-    }
-    for v in wu.unwrap_or_default() {
-        merged.insert(merge_key(&v), v);
-    }
-    for v in gdk.unwrap_or_default() {
-        merged.insert(merge_key(&v), v);
+    for v in community
+        .unwrap_or_default()
+        .into_iter()
+        .chain(wu.unwrap_or_default())
+        .chain(gdk.unwrap_or_default())
+    {
+        merge_version(&mut merged, v);
     }
 
     let mut versions: Vec<WuVersion> = merged.into_values().collect();
@@ -238,16 +237,49 @@ pub async fn list_vanilla_bedrock_versions(
 
     if !versions.is_empty() {
         save_version_cache(&versions);
-        Ok(versions)
+        Ok(versions.into_iter().map(ListedVersion::from).collect())
     } else {
         let cached = load_version_cache();
         if !cached.is_empty() {
-            Ok(cached)
+            Ok(cached.into_iter().map(ListedVersion::from).collect())
         } else if !errors.is_empty() {
             Err(errors.join(" | "))
         } else {
-            Ok(versions)
+            Ok(Vec::new())
         }
+    }
+}
+
+/// A build as listed: the version's own fields plus whether it can be installed.
+#[derive(serde::Serialize)]
+pub struct ListedVersion {
+    #[serde(flatten)]
+    version: WuVersion,
+    installable: bool,
+    reason: &'static str,
+}
+
+impl From<WuVersion> for ListedVersion {
+    fn from(version: WuVersion) -> Self {
+        let block = gl_bedrock::gdk::install_block(&version);
+        Self {
+            installable: block.is_none(),
+            reason: block.unwrap_or_default(),
+            version,
+        }
+    }
+}
+
+/// A later source wins a tie, except that it may not replace an installable
+/// build with one that cannot be installed.
+fn merge_version(merged: &mut std::collections::HashMap<String, WuVersion>, v: WuVersion) {
+    let key = merge_key(&v);
+    let worse = gl_bedrock::gdk::install_block(&v).is_some()
+        && merged
+            .get(&key)
+            .is_some_and(|old| gl_bedrock::gdk::install_block(old).is_none());
+    if !worse {
+        merged.insert(key, v);
     }
 }
 
@@ -284,14 +316,11 @@ pub async fn download_vanilla_bedrock_version(
     // entries carry a direct URL and a published hash; Windows Update entries
     // resolve theirs from the update id and have nothing to verify against.
     // GDK entries fail closed: no usable published digest means no install.
+    if let Some(reason) = gl_bedrock::gdk::install_block(&version) {
+        return Err(reason.to_string());
+    }
     let is_gdk = version.source.eq_ignore_ascii_case(gl_bedrock::gdk::SOURCE);
     let (url, gdk_sha) = if is_gdk {
-        if version.download_url.is_empty() {
-            return Err(
-                "This archive entry has no download URL. Refresh the list and try again."
-                    .to_string(),
-            );
-        }
         let sha = gl_bedrock::gdk::require_sha256(&version).map_err(|e| e.to_string())?;
         (version.download_url.clone(), Some(sha))
     } else {
@@ -464,6 +493,36 @@ pub fn parse_release_notes(text: &str) -> HashMap<String, String> {
     }
     finish(current.take(), &mut out);
     out
+}
+
+#[cfg(test)]
+mod listing_tests {
+    use super::{merge_version, ListedVersion, WuVersion};
+
+    #[test]
+    fn an_unpackable_mirror_entry_does_not_hide_an_installable_build() {
+        let update = WuVersion {
+            version: "1.21.100.0".into(),
+            channel: "Release".into(),
+            update_id: "abc".into(),
+            ..Default::default()
+        };
+        let mirror = WuVersion {
+            source: "gdk".into(),
+            update_id: String::new(),
+            download_url: "http://x/a.msixvc".into(),
+            ..update.clone()
+        };
+        let mut merged = std::collections::HashMap::new();
+        merge_version(&mut merged, update);
+        merge_version(&mut merged, mirror.clone());
+        assert_eq!(merged.values().next().unwrap().update_id, "abc");
+
+        let json = serde_json::to_value(ListedVersion::from(mirror)).unwrap();
+        assert_eq!(json["installable"], false);
+        assert_eq!(json["version"], "1.21.100.0");
+        assert!(!json["reason"].as_str().unwrap().is_empty());
+    }
 }
 
 #[cfg(test)]

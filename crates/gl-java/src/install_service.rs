@@ -199,9 +199,6 @@ impl InstallService {
         let version_json_path = version_dir.join(format!("{}.json", version.id));
         // TODO: replace with gl_download once available
         let version_json_text = download::get_string(&self.client, &version.url).await?;
-        tokio::fs::write(&version_json_path, &version_json_text)
-            .await
-            .map_err(io_err(&version_json_path))?;
 
         let root: Value = serde_json::from_str(&version_json_text)?;
 
@@ -352,13 +349,81 @@ impl InstallService {
                     let _ = tokio::fs::create_dir_all(parent).await;
                 }
                 if !dest.exists() {
-                    let _ = tokio::fs::copy(&job.dest, &dest).await;
+                    let part = part_path(&dest);
+                    if tokio::fs::copy(&job.dest, &part).await.is_ok() {
+                        let _ = tokio::fs::rename(&part, &dest).await;
+                    }
                 }
             }
         }
 
+        // Written last: its presence is what marks the version as installed,
+        // so an interrupted install never looks finished.
+        crate::util::write_atomic(&version_json_path, &version_json_text)?;
+
         tick("Done", 100.0, 0, 0, &mut report);
         Ok(())
+    }
+
+    /// Downloads the missing libraries that `id` or a version it inherits
+    /// from names a source for. This is how mod loader libraries (Fabric and
+    /// Quilt profiles only list Maven coordinates) reach the disk.
+    pub async fn repair_libraries(&self, id: &str, mc_dir: &Path) -> Result<()> {
+        let mut jobs: Vec<(String, PathBuf, String, Option<String>)> = Vec::new();
+        let mut cur = Some(id.to_string());
+        for _ in 0..16 {
+            let Some(version) = cur.take() else { break };
+            let path = mc_dir
+                .join("versions")
+                .join(&version)
+                .join(format!("{version}.json"));
+            // A missing parent is the vanilla install's job.
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                break;
+            };
+            let root: Value = serde_json::from_str(&text)?;
+            for job in collect_libraries(&root, mc_dir).0 {
+                if let Some(expected) = job.expected {
+                    jobs.push((job.url, job.dest, expected.rel, Some(expected.sha1)));
+                }
+            }
+            jobs.extend(maven_libraries(&root, mc_dir));
+            cur = root
+                .get("inheritsFrom")
+                .and_then(Value::as_str)
+                .filter(|parent| !parent.is_empty())
+                .map(str::to_string);
+        }
+        jobs.retain(|(_, dest, _, _)| !dest.is_file());
+
+        let roots = Arc::new(reuse::discover_roots(mc_dir));
+        let index = Arc::new(Mutex::new(FileIndex::load(
+            &mc_dir.join(reuse::INDEX_FILE_NAME),
+        )));
+        for_each_bounded(
+            jobs,
+            DOWNLOAD_CONCURRENCY,
+            |(url, dest, rel, sha1)| {
+                let (client, roots, index) =
+                    (self.client.clone(), Arc::clone(&roots), Arc::clone(&index));
+                async move {
+                    // Maven repositories publish each file's SHA-1 beside it.
+                    let sha1 = match sha1 {
+                        Some(sha1) => sha1,
+                        None => download::get_string(&client, &format!("{url}.sha1"))
+                            .await?
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .to_string(),
+                    };
+                    let expected = Some(Expected::new(rel, sha1));
+                    ensure_file(client, roots, index, url, dest, expected).await
+                }
+            },
+            |_| {},
+        )
+        .await
     }
 
     async fn resolve_assets(
@@ -514,6 +579,38 @@ fn collect_libraries(root: &Value, mc_dir: &Path) -> (Vec<DownloadJob>, Vec<Path
     (jobs, natives)
 }
 
+/// `(url, destination, path relative to the base folder, sha1 if listed)` for
+/// libraries given as a Maven coordinate plus repository `url`.
+fn maven_libraries(root: &Value, mc_dir: &Path) -> Vec<(String, PathBuf, String, Option<String>)> {
+    let libraries_dir = mc_dir.join("libraries");
+    let Some(libs) = root.get("libraries").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    libs.iter()
+        .filter(|lib| rules_allow(lib) && lib.get("downloads").is_none())
+        .filter_map(|lib| {
+            let name = lib.get("name")?.as_str()?;
+            let base = lib.get("url")?.as_str()?.trim_end_matches('/');
+            let path = crate::launcher::maven_coord_to_path(mc_dir, name)?;
+            let rel = path
+                .strip_prefix(&libraries_dir)
+                .ok()?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let dest = safe_join(&libraries_dir, &rel)?;
+            let sha1 = lib.get("sha1").and_then(Value::as_str).map(str::to_string);
+            (!base.is_empty()).then(|| {
+                (
+                    format!("{base}/{rel}"),
+                    dest,
+                    format!("libraries/{rel}"),
+                    sha1,
+                )
+            })
+        })
+        .collect()
+}
+
 fn rules_allow(el: &Value) -> bool {
     let Some(rules) = el.get("rules").and_then(|v| v.as_array()) else {
         return true;
@@ -536,6 +633,13 @@ fn rules_allow(el: &Value) -> bool {
     allowed
 }
 
+/// `<file>.part` beside `path`, for writing before the rename.
+fn part_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".part");
+    PathBuf::from(name)
+}
+
 fn extract_native_jar(jar_path: &Path, dest_dir: &Path) -> Result<()> {
     let file = std::fs::File::open(jar_path).map_err(io_err(jar_path))?;
     let mut archive = zip::ZipArchive::new(file)?;
@@ -552,8 +656,15 @@ fn extract_native_jar(jar_path: &Path, dest_dir: &Path) -> Result<()> {
             continue;
         }
         let dest = dest_dir.join(file_name);
-        let mut out = std::fs::File::create(&dest).map_err(io_err(&dest))?;
-        std::io::copy(&mut entry, &mut out).map_err(io_err(&dest))?;
+        // Leave a complete file alone: a running game keeps its DLLs locked.
+        if std::fs::metadata(&dest).is_ok_and(|m| m.len() == entry.size()) {
+            continue;
+        }
+        let part = part_path(&dest);
+        let mut out = std::fs::File::create(&part).map_err(io_err(&part))?;
+        std::io::copy(&mut entry, &mut out).map_err(io_err(&part))?;
+        drop(out);
+        std::fs::rename(&part, &dest).map_err(io_err(&dest))?;
     }
     Ok(())
 }
@@ -590,6 +701,21 @@ mod tests {
                 .join("com")
                 .join("ok")
                 .join("ok-1.0.jar")
+        );
+    }
+
+    #[test]
+    fn mod_loader_maven_libraries_have_a_download_source() {
+        let root = serde_json::json!({ "libraries": [
+            { "name": "net.fabricmc:fabric-loader:0.15.0", "url": "https://maven.fabricmc.net/" },
+            { "name": "a:b:1", "url": "" },
+            { "name": "..:..:..", "url": "https://maven.fabricmc.net/" }
+        ]});
+        let jobs = maven_libraries(&root, Path::new("mc"));
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(
+            jobs[0].0,
+            "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.15.0/fabric-loader-0.15.0.jar"
         );
     }
 

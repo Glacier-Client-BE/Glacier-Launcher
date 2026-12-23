@@ -169,6 +169,9 @@ impl VersionService {
             if !json_path.is_file() {
                 continue;
             }
+            let installed = versions_dir
+                .parent()
+                .is_some_and(|mc_dir| crate::launcher::is_version_installed(id, mc_dir));
             let has_jar = path.join(format!("{id}.jar")).is_file();
             let is_active = active_version_id
                 .map(|a| a.eq_ignore_ascii_case(id))
@@ -176,7 +179,7 @@ impl VersionService {
             results.push(JavaVersion {
                 id: id.to_string(),
                 kind: "custom".to_string(),
-                is_installed: true,
+                is_installed: installed,
                 has_jar,
                 is_active,
                 ..Default::default()
@@ -259,7 +262,11 @@ fn load_cache_file(cache_file: &Path) -> Vec<JavaVersion> {
 fn annotate_installed(versions: &mut [JavaVersion], versions_dir: &Path, active: Option<&str>) {
     for v in versions.iter_mut() {
         let dir = versions_dir.join(&v.id);
-        v.is_installed = dir.join(format!("{}.json", v.id)).is_file();
+        // The JSON check first keeps versions that were never installed cheap.
+        v.is_installed = dir.join(format!("{}.json", v.id)).is_file()
+            && versions_dir
+                .parent()
+                .is_some_and(|mc_dir| crate::launcher::is_version_installed(&v.id, mc_dir));
         v.has_jar = dir.join(format!("{}.jar", v.id)).is_file();
         v.is_active = Some(v.id.as_str()) == active;
     }
@@ -272,4 +279,28 @@ fn dirs_home() -> PathBuf {
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_version_json_without_its_jar_is_not_listed_as_installed() {
+        let mc = tempfile::tempdir().unwrap();
+        let dir = mc.path().join("versions").join("1.0");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("1.0.json"), r#"{"mainClass":"M"}"#).unwrap();
+        let mut versions = vec![JavaVersion {
+            id: "1.0".into(),
+            ..Default::default()
+        }];
+
+        annotate_installed(&mut versions, &mc.path().join("versions"), None);
+        assert!(!versions[0].is_installed);
+
+        std::fs::write(dir.join("1.0.jar"), b"x").unwrap();
+        annotate_installed(&mut versions, &mc.path().join("versions"), None);
+        assert!(versions[0].is_installed);
+    }
 }

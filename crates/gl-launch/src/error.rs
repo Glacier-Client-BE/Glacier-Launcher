@@ -9,15 +9,10 @@ pub enum LaunchError {
     #[error("Version {0} isn't installed. Click Install on the row in Versions to download it.")]
     VersionNotInstalled(String),
 
-    #[error(
-        "Could not find javaw.exe. Set Settings → Java Runtime, or install a Java {0} runtime."
-    )]
-    JavaRuntimeNotFound(u32),
-
     #[error("Couldn't resolve any libraries on disk. Run this version once in the official launcher so libraries download, then retry.")]
     NoClasspath,
 
-    #[error("{count} required librar{plural} missing on disk: {first}{more}. Try installing this version from the Versions tab first.", plural = if *count == 1 { "y is" } else { "ies are" }, more = if *count > 1 { format!(" (+{} more)", count - 1) } else { String::new() })]
+    #[error("{count} required librar{plural} missing on disk: {first}{more}. Connect to the internet and press Play again to repair them. For a mod loader, reinstall it from the instance's settings.", plural = if *count == 1 { "y is" } else { "ies are" }, more = if *count > 1 { format!(" (+{} more)", count - 1) } else { String::new() })]
     MissingLibraries { count: usize, first: String },
 
     #[error("This Java instance is already launching or running.")]

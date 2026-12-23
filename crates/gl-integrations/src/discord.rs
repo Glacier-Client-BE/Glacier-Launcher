@@ -1,30 +1,49 @@
-//! Discord Rich Presence integration.
+//! Discord Rich Presence.
 //!
-//! Ported from `Services/DiscordRpcService.cs`. Uses a local IPC connection
-//! (named pipe on Windows, unix socket elsewhere) to the running Discord
-//! client via the `discord-rich-presence` crate rather than hand-rolling the
-//! Discord IPC protocol.
-//!
-//! The service is "enabled" once the user turns RPC on, and stays enabled
-//! even when Discord isn't running. Every presence update reconnects on demand,
-//! so Discord can be opened or restarted after the launcher without the
-//! user toggling RPC again.
+//! The service keeps the wanted state (on or off, and which games run) and one
+//! background thread makes Discord match it. Callers only report what happens;
+//! they never wait for Discord, and it doesn't matter whether Discord is open
+//! yet: the thread keeps trying quietly while presence is on.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use discord_rich_presence::activity::{Activity, Assets, Timestamps};
 use discord_rich_presence::{DiscordIpc, DiscordIpcClient};
-use tracing::warn;
+use tracing::{debug, info};
 
 const APPLICATION_ID: &str = "1482726422094024779";
 
-/// Manages a connection to the local Discord client and pushes Rich Presence
-/// updates for the launcher's various states (idle, in-game Bedrock, in-game
-/// Java).
+/// How often to look for Discord while it is closed.
+const RETRY: Duration = Duration::from_secs(15);
+/// How often to send the same state again, which is how a restarted Discord is
+/// noticed. Discord allows five updates per twenty seconds.
+const REFRESH: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edition {
+    Bedrock,
+    Java,
+    Horizon,
+}
+
+/// A running game. `detail` is the second line in Discord, for example
+/// "1.21.1 · Fabric"; empty shows no second line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Game {
+    pub edition: Edition,
+    pub detail: String,
+}
+
+enum Event {
+    Enabled(bool),
+    Started { key: String, game: Game, at: i64 },
+    Stopped { key: String },
+}
+
+/// Handle to the presence thread.
 pub struct DiscordRpcService {
-    client: Option<DiscordIpcClient>,
-    /// User wants RPC on. Stays true while Discord is closed so we can connect later.
-    enabled: bool,
+    events: Sender<Event>,
 }
 
 impl Default for DiscordRpcService {
@@ -35,183 +54,229 @@ impl Default for DiscordRpcService {
 
 impl DiscordRpcService {
     pub fn new() -> Self {
-        Self {
-            client: None,
-            enabled: false,
+        let (events, inbox) = mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("discord-presence".into())
+            .spawn(move || run(&inbox));
+        if let Err(err) = spawned {
+            tracing::warn!("[Discord RPC] could not start: {err}");
+        }
+        Self { events }
+    }
+
+    /// Follows the user's setting. Safe to call on every settings change.
+    pub fn set_enabled(&self, on: bool) {
+        let _ = self.events.send(Event::Enabled(on));
+    }
+
+    /// `key` identifies the game until [`Self::game_stopped`].
+    pub fn game_started(&self, key: impl Into<String>, game: Game) {
+        let _ = self.events.send(Event::Started {
+            key: key.into(),
+            game,
+            at: now_unix(),
+        });
+    }
+
+    pub fn game_stopped(&self, key: impl Into<String>) {
+        let _ = self.events.send(Event::Stopped { key: key.into() });
+    }
+}
+
+/// What Discord should show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Card {
+    details: String,
+    state: String,
+    image: &'static str,
+    image_text: String,
+    since: i64,
+}
+
+struct Wanted {
+    enabled: bool,
+    launcher_since: i64,
+    /// In start order; the newest one is shown.
+    games: Vec<(String, Game, i64)>,
+}
+
+impl Wanted {
+    fn apply(&mut self, event: Event) {
+        match event {
+            Event::Enabled(on) => self.enabled = on,
+            Event::Started { key, game, at } => {
+                self.games.retain(|(k, _, _)| *k != key);
+                self.games.push((key, game, at));
+            }
+            Event::Stopped { key } => self.games.retain(|(k, _, _)| *k != key),
         }
     }
 
-    /// True while an IPC connection to Discord is open.
-    pub fn is_running(&self) -> bool {
-        self.client.is_some()
-    }
-
-    /// Enables RPC and connects to the local Discord client, then sets the idle
-    /// presence. Returns an error when Discord isn't reachable, so the UI can
-    /// tell the user why nothing shows. RPC stays enabled either way and
-    /// reconnects on the next presence update.
-    pub fn start(&mut self) -> Result<(), String> {
-        self.enabled = true;
-        if self.client.is_some() {
-            return Ok(());
-        }
-        self.connect()?;
-        self.set_idle_presence();
-        Ok(())
-    }
-
-    /// Clears the presence, closes the IPC connection and disables RPC.
-    pub fn stop(&mut self) {
-        self.enabled = false;
-        if let Some(mut client) = self.client.take() {
-            let _ = client.clear_activity();
-            let _ = client.close();
-        }
-    }
-
-    /// Sets the "In the Launcher / Selecting a version" idle presence.
-    pub fn set_idle_presence(&mut self) {
-        let activity = Activity::new()
-            .details("In the Launcher")
-            .state("Selecting a version")
-            .assets(
-                Assets::new()
-                    .large_image("glacier_logo")
-                    .large_text("Glacier Launcher"),
-            )
-            .timestamps(Timestamps::new().start(now_unix()));
-        self.push(activity);
-    }
-
-    /// Sets the "Playing Minecraft Bedrock" presence.
-    ///
-    /// `client_name` mirrors the C# switch over the Bedrock client variant
-    /// (Flarial, OderSo, Custom DLL, Vanilla, default = Latite).
-    pub fn set_in_game_presence(&mut self, version_tag: &str, client_name: Option<&str>) {
-        let state = match client_name {
-            Some("Flarial Client") => "Using Flarial".to_string(),
-            Some("OderSo Client") => {
-                if version_tag.is_empty() {
-                    "Using OderSo".to_string()
-                } else {
-                    format!("Using OderSo · {version_tag}")
-                }
-            }
-            Some("Custom DLL") => {
-                if version_tag.is_empty() {
-                    "Using a custom DLL".to_string()
-                } else {
-                    format!("Using {version_tag}")
-                }
-            }
-            Some("Vanilla") => "Playing Vanilla".to_string(),
-            _ => {
-                if version_tag.is_empty() {
-                    "Using Latite".to_string()
-                } else {
-                    format!("Using Latite · {version_tag}")
-                }
-            }
-        };
-
-        let activity = Activity::new()
-            .details("Playing Minecraft Bedrock")
-            .state(&state)
-            .assets(
-                Assets::new()
-                    .large_image("minecraft_icon")
-                    .large_text("Minecraft Bedrock")
-                    .small_image("glacier_logo")
-                    .small_text("Glacier Launcher"),
-            )
-            .timestamps(Timestamps::new().start(now_unix()));
-        self.push(activity);
-    }
-
-    /// Sets the "Playing Minecraft Java" presence.
-    ///
-    /// `variant` mirrors the C# switch over Lunar / Badlion / default.
-    pub fn set_java_in_game_presence(&mut self, version_id: &str, variant: Option<&str>) {
-        let state = match variant {
-            Some("Lunar") => {
-                if version_id.is_empty() {
-                    "Using Lunar Client".to_string()
-                } else {
-                    format!("Lunar · {version_id}")
-                }
-            }
-            Some("Badlion") => {
-                if version_id.is_empty() {
-                    "Using Badlion".to_string()
-                } else {
-                    format!("Badlion · {version_id}")
-                }
-            }
-            _ => {
-                if version_id.is_empty() {
-                    "In the menu".to_string()
-                } else {
-                    format!("Playing {version_id}")
-                }
-            }
-        };
-
-        let large_text = format!("Minecraft Java {version_id}");
-        let large_text = large_text.trim_end();
-
-        let activity = Activity::new()
-            .details("Playing Minecraft Java")
-            .state(&state)
-            .assets(
-                Assets::new()
-                    .large_image("minecraft_java")
-                    .large_text(large_text)
-                    .small_image("glacier_logo")
-                    .small_text("Glacier Launcher"),
-            )
-            .timestamps(Timestamps::new().start(now_unix()));
-        self.push(activity);
-    }
-
-    /// Opens the IPC connection if RPC is enabled and Discord is reachable.
-    fn connect(&mut self) -> Result<(), String> {
-        let mut client = DiscordIpcClient::new(APPLICATION_ID)
-            .map_err(|e| format!("failed to construct Discord client: {e}"))?;
-        client
-            .connect()
-            .map_err(|e| format!("Discord isn't running or refused the connection ({e})"))?;
-        self.client = Some(client);
-        Ok(())
-    }
-
-    /// Sends one activity. Does nothing when RPC is off. Connects on demand, so
-    /// Discord opened after the launcher still gets the presence. If the send
-    /// fails (Discord closed or restarted), the connection is dropped and the
-    /// next update reconnects.
-    fn push(&mut self, activity: Activity) {
+    fn card(&self) -> Option<Card> {
         if !self.enabled {
-            return;
+            return None;
         }
-        if self.client.is_none() {
-            if let Err(err) = self.connect() {
-                warn!("[Discord RPC] {err}");
-                return;
-            }
-        }
-        let Some(client) = self.client.as_mut() else {
-            return;
+        let Some((_, game, since)) = self.games.last() else {
+            return Some(Card {
+                details: "In the launcher".into(),
+                state: "Choosing what to play".into(),
+                image: "glacier_logo",
+                image_text: "Glacier Launcher".into(),
+                since: self.launcher_since,
+            });
         };
-        if let Err(err) = client.set_activity(activity) {
-            warn!("[Discord RPC] failed to set presence, will reconnect: {err}");
-            self.client = None;
+        let (name, image) = match game.edition {
+            Edition::Bedrock => ("Minecraft Bedrock", "minecraft_icon"),
+            Edition::Java => ("Minecraft Java", "minecraft_java"),
+            Edition::Horizon => ("Minecraft on Horizon", "minecraft_java"),
+        };
+        Some(Card {
+            details: format!("Playing {name}"),
+            state: game.detail.chars().take(120).collect(),
+            image,
+            image_text: name.into(),
+            since: *since,
+        })
+    }
+}
+
+fn run(inbox: &mpsc::Receiver<Event>) {
+    let mut wanted = Wanted {
+        enabled: false,
+        launcher_since: now_unix(),
+        games: Vec::new(),
+    };
+    let mut client: Option<DiscordIpcClient> = None;
+    let mut shown: Option<Card> = None;
+    loop {
+        let wait = match (wanted.enabled, client.is_some()) {
+            (false, _) => Duration::MAX,
+            (true, false) => RETRY,
+            (true, true) => REFRESH,
+        };
+        let refresh = match inbox.recv_timeout(wait) {
+            Ok(event) => {
+                wanted.apply(event);
+                // Several changes at once become one update.
+                while let Ok(event) = inbox.try_recv() {
+                    wanted.apply(event);
+                }
+                false
+            }
+            Err(RecvTimeoutError::Timeout) => true,
+            // The launcher is closing. Discord clears the card by itself.
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+
+        let card = wanted.card();
+        if !refresh && client.is_some() && card == shown {
+            continue;
+        }
+        let Some(card) = card else {
+            if let Some(mut open) = client.take() {
+                let _ = open.clear_activity();
+                let _ = open.close();
+            }
+            shown = None;
+            continue;
+        };
+        if client.is_none() {
+            client = connect();
+        }
+        if let Some(open) = client.as_mut() {
+            match send(open, &card) {
+                Ok(()) => shown = Some(card),
+                Err(err) => {
+                    debug!("[Discord RPC] lost the connection: {err}");
+                    client = None;
+                    shown = None;
+                }
+            }
         }
     }
 }
 
-impl Drop for DiscordRpcService {
-    fn drop(&mut self) {
-        self.stop();
+fn connect() -> Option<DiscordIpcClient> {
+    let mut client = DiscordIpcClient::new(APPLICATION_ID).ok()?;
+    match client.connect() {
+        Ok(()) => {
+            info!("[Discord RPC] connected");
+            Some(client)
+        }
+        // Normal while Discord is closed.
+        Err(_) => None,
     }
+}
+
+fn send(client: &mut DiscordIpcClient, card: &Card) -> Result<(), String> {
+    let mut activity = Activity::new()
+        .details(&card.details)
+        .timestamps(Timestamps::new().start(card.since));
+    let mut assets = Assets::new()
+        .large_image(card.image)
+        .large_text(&card.image_text);
+    if card.image != "glacier_logo" {
+        assets = assets
+            .small_image("glacier_logo")
+            .small_text("Glacier Launcher");
+    }
+    activity = activity.assets(assets);
+    // Discord refuses a state shorter than two characters.
+    if card.state.chars().count() >= 2 {
+        activity = activity.state(&card.state);
+    }
+    client.set_activity(activity).map_err(|e| e.to_string())?;
+    // Every update is answered. Unread answers would fill the pipe.
+    let (opcode, answer) = client.recv().map_err(|e| e.to_string())?;
+    if opcode == 2 {
+        return Err(format!("closed by Discord: {answer}"));
+    }
+    if answer["evt"] == "ERROR" {
+        debug!("[Discord RPC] update refused: {}", answer["data"]);
+    }
+    Ok(())
+}
+
+/// The client a Bedrock DLL belongs to. Never guesses: an unknown file is a
+/// "custom client".
+pub fn bedrock_client_name(dll_path: Option<&str>) -> &'static str {
+    let Some(path) = dll_path.filter(|p| !p.trim().is_empty()) else {
+        return "Vanilla";
+    };
+    // The file and its folder only, so a Windows user name can't match.
+    let tail = path
+        .rsplit(['/', '\\'])
+        .take(2)
+        .collect::<Vec<_>>()
+        .join("/")
+        .to_lowercase();
+    [
+        ("flarial", "Flarial"),
+        ("latite", "Latite"),
+        ("oderso", "OderSo"),
+        ("levi", "LeviLamina"),
+        ("glacier", "Glacier Client"),
+    ]
+    .into_iter()
+    .find(|(needle, _)| tail.contains(needle))
+    .map_or("Custom client", |(_, name)| name)
+}
+
+/// "fabric-loader-0.16.5-1.21.1" becomes "1.21.1 · Fabric".
+pub fn java_version_label(version_id: &str) -> String {
+    let id = version_id.trim();
+    for (prefix, name) in [("fabric-loader-", "Fabric"), ("quilt-loader-", "Quilt")] {
+        if let Some((_, game)) = id.strip_prefix(prefix).and_then(|r| r.split_once('-')) {
+            return format!("{game} · {name}");
+        }
+    }
+    if let Some(version) = id.strip_prefix("neoforge-") {
+        return format!("NeoForge {version}");
+    }
+    if let Some((game, _)) = id.split_once("-forge") {
+        return format!("{game} · Forge");
+    }
+    id.to_string()
 }
 
 fn now_unix() -> i64 {
@@ -219,4 +284,85 @@ fn now_unix() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn started(key: &str, edition: Edition, at: i64) -> Event {
+        Event::Started {
+            key: key.into(),
+            game: Game {
+                edition,
+                detail: "x1".into(),
+            },
+            at,
+        }
+    }
+
+    #[test]
+    fn closing_one_game_goes_back_to_the_other_with_its_own_time() {
+        let mut w = Wanted {
+            enabled: true,
+            launcher_since: 1,
+            games: Vec::new(),
+        };
+        assert_eq!(w.card().unwrap().since, 1);
+        w.apply(started("java", Edition::Java, 10));
+        w.apply(started("bedrock", Edition::Bedrock, 20));
+        assert_eq!(w.card().unwrap().details, "Playing Minecraft Bedrock");
+        w.apply(Event::Stopped {
+            key: "bedrock".into(),
+        });
+        let card = w.card().unwrap();
+        assert_eq!(
+            (card.details.as_str(), card.since),
+            ("Playing Minecraft Java", 10)
+        );
+        w.apply(Event::Stopped { key: "java".into() });
+        assert_eq!(w.card().unwrap().details, "In the launcher");
+    }
+
+    #[test]
+    fn a_game_started_while_presence_is_off_shows_once_it_is_turned_on() {
+        let mut w = Wanted {
+            enabled: false,
+            launcher_since: 1,
+            games: Vec::new(),
+        };
+        w.apply(started("h", Edition::Horizon, 10));
+        assert_eq!(w.card(), None);
+        w.apply(Event::Enabled(true));
+        assert_eq!(w.card().unwrap().details, "Playing Minecraft on Horizon");
+    }
+
+    #[test]
+    fn clients_are_named_by_their_file_and_never_guessed() {
+        assert_eq!(bedrock_client_name(None), "Vanilla");
+        assert_eq!(
+            bedrock_client_name(Some(r"C:\Users\latite\clients\flarial\Flarial.dll")),
+            "Flarial"
+        );
+        assert_eq!(
+            bedrock_client_name(Some(r"C:\g\clients\oderso\v3.dll")),
+            "OderSo"
+        );
+        assert_eq!(
+            bedrock_client_name(Some(r"C:\Users\latite\Desktop\my.dll")),
+            "Custom client"
+        );
+    }
+
+    #[test]
+    fn loader_versions_read_like_a_person_would_say_them() {
+        for (id, label) in [
+            ("1.21.1", "1.21.1"),
+            ("fabric-loader-0.16.5-1.21.1", "1.21.1 · Fabric"),
+            ("1.20.1-forge-47.2.0", "1.20.1 · Forge"),
+            ("neoforge-21.1.77", "NeoForge 21.1.77"),
+        ] {
+            assert_eq!(java_version_label(id), label);
+        }
+    }
 }

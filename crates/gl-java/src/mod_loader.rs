@@ -580,7 +580,7 @@ fn read_jar_entry_string(jar_path: &Path, entry: &str) -> Result<String> {
 /// The Java major version Forge/NeoForge require to run their installer
 /// processors, by Minecraft version bracket (matches Mojang's own bundled-
 /// runtime brackets, which Forge/NeoForge track).
-fn required_java_major(minecraft_version: &str) -> u32 {
+pub(crate) fn required_java_major(minecraft_version: &str) -> u32 {
     let parts: Vec<u32> = minecraft_version
         .split(['.', '-'])
         .map(|p| p.parse::<u32>().unwrap_or(0))
@@ -588,7 +588,10 @@ fn required_java_major(minecraft_version: &str) -> u32 {
     let major = parts.first().copied().unwrap_or(1);
     let minor = parts.get(1).copied().unwrap_or(0);
     let patch = parts.get(2).copied().unwrap_or(0);
-    if major == 1 && (minor > 20 || (minor == 20 && patch >= 5)) {
+    // Year-numbered releases (26.1 and later).
+    if major >= 26 {
+        25
+    } else if major == 1 && (minor > 20 || (minor == 20 && patch >= 5)) {
         21
     } else if major == 1 && minor >= 18 {
         17

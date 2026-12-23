@@ -111,11 +111,9 @@ document.addEventListener('keydown', e => {
     if (e.ctrlKey && !e.shiftKey && e.key === '4') { e.preventDefault(); kb('addons');   return; }
     if (e.ctrlKey && !e.shiftKey && e.key === '5') { e.preventDefault(); kb('servers');  return; }
     if (e.ctrlKey && (e.key === ',' || e.key === '?')) { e.preventDefault(); kb('settings'); return; }
-    if (e.ctrlKey && (e.key === 'Tab' || e.code === 'Tab')) { e.preventDefault(); kb('cycle'); return; }
-    if (e.ctrlKey && e.shiftKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); kb('refresh'); return; }
-    if (e.ctrlKey && e.shiftKey && (e.key === 't' || e.key === 'T')) { e.preventDefault(); kb('cycletheme'); return; }
-    if (e.ctrlKey && e.shiftKey && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); kb('cycleaccent'); return; }
-    if (e.ctrlKey && e.shiftKey && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); kb('diagnostics'); return; }
+    if (e.ctrlKey && (e.key === 'Tab' || e.code === 'Tab')) { e.preventDefault(); kb(e.shiftKey ? 'cycleback' : 'cycle'); return; }
+    // Would reload the whole window.
+    if (e.ctrlKey && e.shiftKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); return; }
     // Ctrl+F focuses the filter box of the open panel (Ctrl+K stays global search).
     if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F')) {
         const box = [...document.querySelectorAll('.panel-search-input')].find(el => el.offsetParent !== null);

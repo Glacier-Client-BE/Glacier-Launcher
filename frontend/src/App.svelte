@@ -136,7 +136,7 @@
   /// the root of every chain.
   type NavEntry = { view: View; label: string }
   let navHistory = $state<NavEntry[]>([])
-  let contentInitialTab = $state('worlds')
+  let contentInitialTab = $state('')
   /// World whose level.dat is open in the NBT editor - the original's
   /// `levelDatEditing` deep-link from a world row.
   let levelDatWorldDir = $state('')
@@ -734,19 +734,6 @@
   /// to search across all of them, same as before).
   let searchCategoryFilter = $state<string | null>(null)
 
-  /// Port of `RecentsForCurrentEdition`: Java entries are prefixed "Java "
-  /// and only shown on the Java edition; Bedrock shows everything else.
-  const editionRecents = $derived(
-    (settings?.RecentlyLaunched ?? []).filter((r) =>
-      isBedrock ? !r.startsWith('Java ') : r.startsWith('Java '),
-    ),
-  )
-
-  /// Port of `RecentDisplayLabel`: strips the "Java " routing prefix.
-  function recentDisplayLabel(raw: string): string {
-    return raw.startsWith('Java ') ? raw.slice(5) : raw
-  }
-
   function selectClient(name: string) {
     if (!settings) return
     saveSettings({ ...settings, SelectedClient: name })
@@ -755,6 +742,7 @@
   const B: SearchResult['editions'] = ['bedrock']
   const J: SearchResult['editions'] = ['java']
   const H: SearchResult['editions'] = ['horizon']
+  const BJ: SearchResult['editions'] = ['bedrock', 'java']
   const ALL_EDITIONS: SearchResult['editions'] = ['bedrock', 'java', 'horizon']
 
   /// What Launch starts, for the Launch Game entry's second line.
@@ -798,7 +786,7 @@
     { icon: 'fa-solid fa-download', label: 'Downloads', category: 'Quick Actions', sub: 'Active and recent downloads', run: () => { closeSearch(); openPanel('downloads') } },
     { icon: 'fa-solid fa-expand', label: 'Toggle Fullscreen', category: 'Quick Actions', sub: 'F11 fullscreen mode', shortcut: 'F11', run: () => { closeSearch(); toggleFullscreen() } },
     { icon: 'fa-solid fa-puzzle-piece', label: 'Manage Clients', category: 'Quick Actions', sub: 'Flarial, Latite, OderSo, Custom DLL', shortcut: 'Ctrl+2', editions: B, run: () => { closeSearch(); openPanel('clients') } },
-    { icon: 'fa-solid fa-server', label: 'Servers', category: 'Quick Actions', sub: 'Quick-launch into saved servers', shortcut: 'Ctrl+5', editions: B, run: () => { closeSearch(); openPanel('servers') } },
+    { icon: 'fa-solid fa-server', label: 'Servers', category: 'Quick Actions', sub: 'Quick-launch into saved servers', shortcut: 'Ctrl+5', editions: BJ, run: () => { closeSearch(); openPanel('servers') } },
     { icon: 'fa-solid fa-toolbox', label: 'Pack tools', category: 'Quick Actions', sub: 'Check, shrink, recolor and compare resource packs', editions: ALL_EDITIONS, run: () => { closeSearch(); openPanel('pack-tools') } },
     { icon: 'fa-solid fa-screwdriver-wrench', label: 'Utilities', category: 'Quick Actions', sub: 'Game options, shaders, client library, system info', editions: B, run: () => { closeSearch(); openPanel('utilities') } },
 
@@ -821,7 +809,9 @@
     { icon: 'fa-solid fa-puzzle-piece', label: 'Mods', category: 'Java', sub: 'Manage installed mods', editions: J, run: () => { closeSearch(); openPanel('java-mods') } },
     { icon: 'fa-solid fa-cubes', label: 'Browse Modpacks', category: 'Java', sub: 'Install CurseForge / Modrinth modpacks into an instance', editions: J, run: () => { closeSearch(); openPanel('modpacks') } },
     { icon: 'fa-solid fa-magnifying-glass', label: 'Browse Mods', category: 'Java', sub: 'Search Modrinth and add mods to an instance', editions: J, run: () => { closeSearch(); openPanel('modrinth-browse-v2') } },
-    { icon: 'fa-solid fa-file-lines', label: 'Logs and Crashes', category: 'Java', sub: 'View logs, detect crashes, share to mclo.gs', editions: J, run: () => { closeSearch(); openPanel('logs') } },
+    { icon: 'fa-solid fa-arrows-rotate', label: 'Sync Packs', category: 'Java', sub: 'Keep mods and options the same across instances', editions: J, run: () => { closeSearch(); openPanel('sync-packs') } },
+    { icon: 'fa-solid fa-right-to-bracket', label: 'Import from Another Launcher', category: 'Java', sub: 'Bring instances over', editions: J, run: () => { closeSearch(); openPanel('import-launcher') } },
+    { icon: 'fa-solid fa-file-lines', label: 'Logs and Crashes', category: 'Navigation', sub: 'View logs, detect crashes, share to mclo.gs', run: () => { closeSearch(); openPanel('logs') } },
     { icon: 'fa-solid fa-clock-rotate-left', label: 'Java Backups', category: 'Java', sub: 'Back up and restore Java worlds', editions: J, run: () => { closeSearch(); openPanel('java-backups') } },
     { icon: 'fa-solid fa-images', label: 'Photos', category: 'Java', sub: 'Java screenshots gallery', editions: J, run: () => { closeSearch(); openPanel('java-screenshots') } },
     { icon: 'fa-solid fa-rocket', label: 'Launchers', category: 'Java', sub: 'Lunar, Badlion and other launchers', editions: J, run: () => { closeSearch(); openPanel('launchers') } },
@@ -1076,6 +1066,26 @@
   /// Tabbed by category (one at a time), matching News' changelog tabs.
   let moreOpen = $state(false)
   let homeMoreOpen = $state(false)
+  /** Slides the menu left when the narrow Home column would cut it off. */
+  function keepInsideHome(node: HTMLElement) {
+    const edge = node.closest('.home-main')?.getBoundingClientRect().right ?? innerWidth
+    // offsetWidth ignores the scale of the opening animation.
+    const start = node.parentElement?.getBoundingClientRect().left ?? 0
+    const over = start + node.offsetWidth - edge + 8
+    if (over > 0) node.style.left = `${-over}px`
+  }
+
+  /** Home > More: the screens the rail and the buttons beside it don't open directly. */
+  const homeMoreItems = $derived<[View, string][]>([
+    ...((isBedrock
+      ? [['bedrock-versions', 'Versions'], ['bedrockworlds', 'Worlds'], ['servers', 'Servers'], ['bedrock-addons', 'Browse add-ons'], ['tweaks', 'Tweaks'], ['bedrockscreenshots', 'Photos'], ['pack-tools', 'Pack tools']]
+      : isHorizon
+        ? [['horizon-launch', 'Launch options'], ['horizon-servers', 'Servers']]
+        : [['mc-versions', 'Versions'], ['servers', 'Servers'], ['tweaks', 'Tweaks'], ['java-screenshots', 'Photos'], ['pack-tools', 'Pack tools']]) as [View, string][]),
+    ['profile', 'Profile'],
+    ['stats', 'Play stats'],
+    ...((isJava ? [] : [['logs', 'Logs']]) as [View, string][]),
+  ])
   let moreCategory = $state('')
 
   const moreItems = $derived(searchIndex.filter((r) => r.category === moreCategory))
@@ -1349,7 +1359,8 @@
     const d = Math.floor(h / 24)
     return d === 1 ? 'Yesterday' : d < 14 ? `${d} days ago` : `${Math.floor(d / 7)} weeks ago`
   }
-  /** Home "What's new": the newest launcher release's changelog, as short bullet lines. */
+  const normalizeTag = (t: string) => t.replace(/^v/i, '')
+  /** Home "What's new": the running version's changelog, or the newest one, as short bullet lines. */
   let newsSection = $state<'glacier' | 'latite' | 'launcher'>('glacier')
   let homeRelease = $state<{ tag: string; published_at: string; lines: string[] } | null>(null)
   function changelogLines(md: string): string[] {
@@ -1362,16 +1373,18 @@
     if (currentView !== 'home') return
     let live = true
     invokeCached<{ tag: string; published_at: string; changelog: string }[]>('list_launcher_releases', { max: 12 }, 10 * 60 * 1000)
-      .then((r) => { const x = r?.[0]; if (live) homeRelease = x ? { tag: x.tag, published_at: x.published_at, lines: changelogLines(x.changelog ?? '') } : null })
+      .then((r) => { const x = r?.find((v) => normalizeTag(v.tag) === normalizeTag(currentVersion)) ?? r?.[0]; if (live) homeRelease = x ? { tag: x.tag, published_at: x.published_at, lines: changelogLines(x.changelog ?? '') } : null })
       .catch(() => { if (live) homeRelease = null })
     return () => { live = false }
   })
+  /** The notes shown belong to the version that runs, or are named as another one. */
+  const homeReleaseIsInstalled = $derived(!!homeRelease && normalizeTag(homeRelease.tag) === normalizeTag(currentVersion))
   function openChangelog() { newsSection = 'launcher'; openPanel('news') }
 
   type HomeRow = { key: string; title: string; sub: string; when: string; icon: string; kind: 'world' | 'server'; open: () => void }
   let homeBedrockWorlds = $state<{ name: string; folder_path: string; modified_at: string; icon_path: string | null }[]>([])
   let homeJavaWorlds = $state<{ name: string; path: string; modified_at: string }[]>([])
-  let homeServers = $state<{ name: string; address: string; port: number; icon: string; favorite?: boolean }[]>([])
+  let homeServers = $state<{ name: string; address: string; port: number; icon: string; favorite?: boolean; edition: string }[]>([])
   /** Home "Worlds & servers" mixes both editions, like the board: Bedrock + Java worlds and saved servers. */
   $effect(() => {
     if (currentView !== 'home') return
@@ -1395,7 +1408,7 @@
       ...homeBedrockWorlds.map((w) => ({ key: 'b:' + w.folder_path, title: w.name, sub: `Bedrock · ${activeBedrockInstance?.name ?? 'Default'}`, when: homeAgo(w.modified_at), at: w.modified_at ?? '', icon: homeFileSrc(w.icon_path), kind: 'world' as const, open: () => openPanel('bedrockworlds') })),
       ...homeJavaWorlds.map((w) => ({ key: 'j:' + w.path, title: w.name, sub: `Java · ${activeJavaInstance?.name ?? 'Default'}`, when: homeAgo(w.modified_at), at: w.modified_at ?? '', icon: homeFileSrc(w.path ? w.path.replace(/[\\/]+$/, '') + '/icon.png' : ''), kind: 'world' as const, open: () => openPanel('java-backups') })),
     ].sort((a, b) => b.at.localeCompare(a.at))
-    const servers: HomeRow[] = [...homeServers].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite)).slice(0, 1).map((v) => ({
+    const servers: HomeRow[] = homeServers.filter((v) => v.edition === (isBedrock ? 'bedrock' : 'java')).sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite)).slice(0, 1).map((v) => ({
       key: 's:' + v.address + ':' + v.port, title: v.name || v.address, sub: v.address, when: 'Server', icon: v.icon || '', kind: 'server' as const, open: () => openPanel('servers'),
     }))
     const rows: HomeRow[] = worlds.slice(0, servers.length ? 3 : 4)
@@ -1440,13 +1453,14 @@
   /** Play button on an instance tile / instance page: starts exactly that
    *  instance. Unlike Home's Launch button this ignores the client chip
    *  (Horizon/Lunar are separate apps, not something an instance runs in). */
-  async function playJavaInstance(id: string) {
+  /** `server` (host:port) joins that server once the game has started. */
+  async function playJavaInstance(id: string, server: string | null = null) {
     if (!settings || isLaunching) return
     isLaunching = true
     try {
       await selectJavaInstance(id)
       await backupBeforeJavaLaunch()
-      await invoke('launch_java_instance', { instanceId: id })
+      await invoke('launch_java_instance', { instanceId: id, server })
       status = 'ready'
       void afterLaunch()
     } catch (e) {
@@ -1463,6 +1477,10 @@
   listen<{ version_id: string; stage: string; percent: number }>('java-install-progress', (e) => {
     if (!isLaunching) return
     status = `Downloading Minecraft ${e.payload.version_id}… ${Math.round(e.payload.percent)}%`
+  })
+
+  listen<{ stage: string }>('horizon-progress', (e) => {
+    if (isLaunching && isHorizon) status = e.payload.stage
   })
 
   // Playtime and "last played" are written when the game exits.
@@ -1828,25 +1846,26 @@
     const instancesView: View = isJava ? 'java-instances' : isHorizon ? 'horizon-instances' : 'instances'
     const modsView: View = isJava ? 'java-mods' : isHorizon ? 'horizon-mods' : 'bedrockpacks'
     const clientsView: View = isJava ? 'launchers' : isHorizon ? 'horizon' : 'clients'
-    const instancesFamily: View[] = ['java-instances', 'instances', 'instance-detail', 'instance-wizard', 'bedrock-versions', 'mc-versions']
-    const modsFamily: View[] = isJava
-      ? ['java-mods', 'modpacks', 'modrinth-browse-v2', 'pack-tools', 'levilamina-mods', 'sync-packs']
-      : ['bedrockpacks', 'bedrock-addons', 'levilamina-mods', 'pack-tools', 'sync-packs']
-    const clientsFamily: View[] = ['clients', 'launchers', 'clientlibrary', 'horizon', 'horizon-mods', 'horizon-instances', 'horizon-worlds', 'horizon-servers', 'horizon-launch']
-    const skinsFamily: View[] = ['skinlibrary', 'profile']
+    // Every screen lights up the place it belongs to.
+    const instancesFamily: View[] = ['java-instances', 'instances', 'horizon-instances', 'instance-detail', 'instance-wizard', 'import-launcher', 'bedrock-versions', 'mc-versions']
+    const modsFamily: View[] = [
+      'java-mods', 'modpacks', 'modrinth-browse-v2', 'sync-packs', 'bedrockpacks', 'bedrock-addons', 'levilamina-mods', 'horizon-mods', 'pack-tools', 'tweaks',
+      'bedrockworlds', 'horizon-worlds', 'leveldat', 'servers', 'horizon-servers', 'bedrockbackups', 'java-backups', 'bedrockscreenshots', 'java-screenshots',
+    ]
+    const clientsFamily: View[] = ['clients', 'versions', 'clientlibrary', 'launchers', 'horizon', 'horizon-launch']
+    const skinsFamily: View[] = ['skinlibrary', 'profile', 'stats']
     return [
-      { id: 'home', label: 'Home', d: RAIL_PATHS.home, view: 'home', family: [] },
+      { id: 'home', label: 'Home', d: RAIL_PATHS.home, view: 'home', family: ['news'] },
       { id: 'instances', label: 'Instances', d: RAIL_PATHS.instances, view: instancesView, family: instancesFamily },
       { id: 'mods', label: 'Mods & content', d: RAIL_PATHS.mods, view: modsView, family: modsFamily },
       { id: 'clients', label: 'Clients', d: RAIL_PATHS.clients, view: clientsView, family: clientsFamily },
       { id: 'skins', label: 'Skins', d: RAIL_PATHS.skins, view: 'skinlibrary', family: skinsFamily },
       { id: 'downloads', label: 'Downloads', d: RAIL_PATHS.downloads, view: 'downloads', family: [] },
-      { id: 'settings', label: 'Settings', d: RAIL_PATHS.settings, view: 'settings', family: ['utilities', 'logs', 'stats', 'news', 'credits', 'tweaks', 'launchers', 'import-launcher'] },
+      { id: 'settings', label: 'Settings', d: RAIL_PATHS.settings, view: 'settings', family: ['utilities', 'logs', 'credits'] },
     ]
   })
 
   function railActive(entry: RailEntry): boolean {
-    if (entry.view === 'home') return currentView === 'home'
     if (currentView === entry.view) return true
     return entry.family.includes(currentView)
   }
@@ -1885,6 +1904,10 @@
     // edition instead of hardcoding the Bedrock panel.
     if (strip === 'versions-instances' && originalView === 'versions') {
       openPanel(isBedrock ? 'bedrock-versions' : 'mc-versions')
+      return
+    }
+    if (strip === 'packs-addons' && !isBedrock && (originalView === 'installed' || originalView === 'addons')) {
+      openPanel('java-mods', originalView === 'installed' ? 'mods' : '')
       return
     }
     const perEdition = EDITION_VIEW_MAP[originalView]
@@ -1982,7 +2005,7 @@
 
   function openPanel(v: View, tab?: string) {
     navigate(() => {
-      if (tab) contentInitialTab = tab
+      contentInitialTab = tab ?? ''
       // Track the chain so `goBack` can return to the actual parent panel
       // instead of always falling back to Home. Opening straight from Home
       // starts a fresh chain; re-opening the view already on screen (e.g. a
@@ -2345,7 +2368,6 @@
   // popping up for a version the user already has installed and running.
   let whatsNewOpen = $state(false)
   let whatsNewChangelog = $state('')
-  const normalizeTag = (t: string) => t.replace(/^v/i, '')
   async function maybeShowWhatsNew() {
     if (!settings || !currentVersion || !settings.OnboardingCompleted) return
     if (settings.LastSeenChangelogVersion === currentVersion) return
@@ -2436,7 +2458,13 @@
       else goBack()
     }
     else if (name === 'settings') openPanel('settings')
-    else if (name === 'clients' && isBedrock) openPanel('clients')
+    else if (name === 'clients' || name === 'addons') railGo(railItems.find((r) => r.id === (name === 'clients' ? 'clients' : 'mods'))!)
+    else if (name === 'versions') openPanel(isBedrock ? 'bedrock-versions' : isHorizon ? 'horizon' : 'mc-versions')
+    else if (name === 'servers') openPanel(isHorizon ? 'horizon-servers' : 'servers')
+    else if (name === 'cycle' || name === 'cycleback') {
+      const at = railItems.findIndex(railActive)
+      railGo(railItems[(Math.max(at, 0) + (name === 'cycle' ? 1 : railItems.length - 1)) % railItems.length])
+    }
     else if (name === 'launch') handleLaunch()
     else if (name === 'fullscreen') toggleFullscreen()
     else if (name === 'search') openSearch()
@@ -3162,27 +3190,10 @@
           </button>
           {#if homeMoreOpen}
             <div class="notif-backdrop" role="presentation" onclick={() => (homeMoreOpen = false)}></div>
-            <div class="home-more-menu" role="menu" tabindex="-1" onmousedown={(e) => e.stopPropagation()}>
-              {#if isBedrock}
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('tweaks') }}>Tweaks</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('bedrockscreenshots') }}>Photos</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('clients') }}>Clients</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('bedrock-addons') }}>Packs</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('bedrockworlds') }}>Worlds</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('bedrock-versions') }}>Versions</button>
-              {:else if isHorizon}
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openHorizon('versions') }}>Versions</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openHorizon('instances') }}>Instances</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openHorizon('mods') }}>Mods</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openHorizon('servers') }}>Servers</button>
-              {:else}
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('tweaks') }}>Tweaks</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('java-screenshots') }}>Photos</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('java-mods') }}>Mods</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('mc-versions') }}>Versions</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('launchers') }}>Launchers</button>
-                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel('profile') }}>Profile</button>
-              {/if}
+            <div class="home-more-menu" use:keepInsideHome role="menu" tabindex="-1" onmousedown={(e) => e.stopPropagation()}>
+              {#each homeMoreItems as [view, label] (view)}
+                <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openPanel(view) }}>{label}</button>
+              {/each}
               <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; void openGameFolder() }}>Open folder</button>
               <button type="button" role="menuitem" onclick={() => { homeMoreOpen = false; openMore() }}>All panels</button>
             </div>
@@ -3303,7 +3314,7 @@
             {/if}
 
             <section class="home-card home-whatsnew">
-              <h2 class="home-card-title">What's new<span class="home-card-link">{homeRelease?.tag ? (homeRelease.tag.startsWith('v') ? homeRelease.tag : 'v' + homeRelease.tag) : 'v' + currentVersion}</span></h2>
+              <h2 class="home-card-title">{!homeRelease || homeReleaseIsInstalled ? "What's new" : 'Latest release'}<span class="home-card-link">{homeRelease?.tag ? (homeRelease.tag.startsWith('v') ? homeRelease.tag : 'v' + homeRelease.tag) : 'v' + currentVersion}</span></h2>
               {#if announcement}
                 <p class="home-card-body"><strong>{announcement.title}.</strong> {announcement.message}</p>
               {/if}
@@ -3327,7 +3338,7 @@
               </div>
             </section>
 
-            <Footer {settings} onChange={saveSettings} onOpenMcVersions={() => openPanel('bedrock-versions')} />
+            <Footer {settings} onChange={saveSettings} onOpenMcVersions={() => openPanel('bedrock-versions')} onOpenProfile={() => openPanel('profile')} />
           </aside>
         </div>
       {/if}
@@ -3490,9 +3501,9 @@
           {canUndoSettings}
         />
       {:else if currentView === 'java-mods'}
-        <LazyView loader={views.JavaModsView} {settings} onBack={goBack} onNavigate={navigateFromPanel} onToast={showToast} />
+        <LazyView loader={views.JavaModsView} {settings} initialTab={contentInitialTab} onBack={goBack} onNavigate={navigateFromPanel} onToast={showToast} />
       {:else if currentView === 'modpacks'}
-        <LazyView loader={views.ModpacksView} {settings} onBack={goBack} />
+        <LazyView loader={views.ModpacksView} {settings} onBack={goBack} onNavigate={navigateFromPanel} />
       {:else if currentView === 'versions'}
         <LazyView loader={views.VersionsView}
           {settings}
@@ -3514,15 +3525,17 @@
         />
       {:else if currentView === 'servers'}
         <LazyView loader={views.ServersView}
+          edition={isBedrock ? 'bedrock' : 'java'}
+          onJoinJava={(address: string) => activeJavaInstance ? playJavaInstance(activeJavaInstance.id, address) : showToast('Create a Java instance first.', 'error')}
           onBack={goBack}
           onNavigate={navigateFromPanel}
           onToast={(m: string, k?: string) => showToast(m, k ?? 'info')}
         />
       {:else if currentView === 'logs'}
         <LazyView loader={views.LogsPanel}
-          instanceDir={(isBedrock ? activeBedrockInstance?.directory : activeJavaInstance?.directory) ?? ''}
-          instanceId={isBedrock ? undefined : activeJavaInstance?.id}
-          edition={isBedrock ? 'bedrock' : 'java'}
+          instanceDir={(isHorizon ? '' : isBedrock ? activeBedrockInstance?.directory : activeJavaInstance?.directory) ?? ''}
+          instanceId={isJava ? activeJavaInstance?.id : undefined}
+          edition={isHorizon ? 'horizon' : isBedrock ? 'bedrock' : 'java'}
           geminiApiKey={settings?.GeminiApiKey ?? ''}
           onBack={goBack}
         />
@@ -3542,7 +3555,7 @@
           onToast={showToast}
         />
       {:else if currentView === 'levilamina-mods'}
-        <LazyView loader={views.LeviLaminaModsView} onBack={goBack} onToast={showToast} />
+        <LazyView loader={views.LeviLaminaModsView} onBack={goBack} onToast={showToast} onOpenClients={() => openPanel('clients')} />
       {:else if currentView === 'mc-versions'}
         <LazyView loader={views.MCVersionsView}
           {settings}

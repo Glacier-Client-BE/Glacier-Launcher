@@ -52,20 +52,9 @@
     onChange({ ...settings, [key]: value })
   }
 
-  async function toggleDiscordRpc() {
-    await once('settings-discord-rpc', async () => {
-      const prev = !!settings.DiscordRichPresence
-      const enabling = !prev
-      // Optimistic: the switch flips at once; if the backend refuses, put it back so the
-      // persisted preference never disagrees with what is actually running.
-      update('DiscordRichPresence', enabling)
-      try {
-        await invoke(enabling ? 'start_discord_presence' : 'stop_discord_presence')
-      } catch (e) {
-        update('DiscordRichPresence', prev)
-        actionMessage = 'Discord presence failed: ' + String(e)
-      }
-    })
+  // The backend follows this setting by itself.
+  function toggleDiscordRpc() {
+    update('DiscordRichPresence', !settings.DiscordRichPresence)
   }
 
   async function connectDiscord() {
@@ -183,7 +172,6 @@
   /** Port of `CategoryMatches`. */
   function categoryVisible(section: string): boolean {
     if (isJava && section === 'injection') return false
-    if (isBedrock && section === 'java') return false
     if (q()) return true
     return category === (section === 'horizon' ? 'java' : section)
   }
@@ -244,11 +232,9 @@
     ['horizon', 'Custom colour', 'horizon accent hex colour color'],
     ['horizon', 'Home background', 'horizon background picture wallpaper'],
     ['horizon', 'Desktop shortcut', 'horizon shortcut desktop'],
-    ['general', 'Show recently launched', 'recent history'],
     ['general', 'Show launch console', 'console log launch window java bedrock output stdout'],
     ['general', 'Collapse instance groups', 'library instances folders collapse expand sections'],
     ['general', 'Minimize to tray', 'tray minimize system'],
-    ['storage', 'Clear recent history', 'clear history recent'],
     ['updates', 'Check for updates on startup', 'update auto check startup'],
     ['updates', 'Check for updates now', 'update manual check'],
     ['storage', 'Open launcher folder', 'launcher folder downloads location'],
@@ -277,13 +263,12 @@
   ]
 
   const navCat = (c: string) => (c === 'horizon' ? 'java' : c)
-  const defApplies = (cat: string) => !(isJava && cat === 'injection') && !(isBedrock && cat === 'java')
+  const defApplies = (cat: string) => !(isJava && cat === 'injection')
 
   /** Port of `VisibleSettingsCount()`. */
   const visibleCount = $derived(
     settingDefs.filter(([cat, label, keywords]) => {
       if (isJava && cat === 'injection') return false
-      if (isBedrock && cat === 'java') return false
       const query = q()
       if (!query && category !== navCat(cat)) return false
       if (query && !label.toLowerCase().includes(query) && !keywords.toLowerCase().includes(query)) return false
@@ -310,7 +295,6 @@
     return settingDefs.filter(
       ([cat, label, keywords]) =>
         !(isJava && cat === 'injection') &&
-        !(isBedrock && cat === 'java') &&
         (label.toLowerCase().includes(query) || keywords.toLowerCase().includes(query)),
     ).length
   })
@@ -649,10 +633,6 @@
   function manualUpdateCheck() {
     onChange({ ...settings, LastUpdateCheck: new Date().toISOString() })
     onCheckForUpdates?.()
-  }
-
-  function clearRecentHistory() {
-    update('RecentlyLaunched', [])
   }
 
   // Appearance changes go through the ported interop.js helpers, exactly as
@@ -1158,22 +1138,6 @@
       </div>
 
       {#if !q()}<span class="settings-group-label">Game folder</span>{/if}
-      <div
-        class="setting-row clickable {hidden('Game files location','minecraft folder glacier location dot directory store') ? 'hidden-by-search' : ''}"
-        role="button"
-        tabindex="0"
-        onclick={() => update('JavaUseDotMinecraft', !settings.JavaUseDotMinecraft)}
-        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') update('JavaUseDotMinecraft', !settings.JavaUseDotMinecraft) }}
-      >
-        <div class="setting-meta">
-          <span class="setting-label">{t('x.storeGameFilesInMinecraft', settings.Language)}</span>
-          <span class="setting-hint">On: use %APPDATA%\.minecraft. Off: keep versions & saves in the Glacier Launcher folder.</span>
-        </div>
-        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-          <Toggle on={settings.JavaUseDotMinecraft} onChanged={() => update('JavaUseDotMinecraft', !settings.JavaUseDotMinecraft)} />
-        </span>
-      </div>
-
       <div class="setting-row {hidden('Open Minecraft folder', 'minecraft folder dot directory open') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
           <span class="setting-label">{t('x.openMinecraftFolder', settings.Language)}</span>
@@ -1902,28 +1866,12 @@
   {/if}
   {#if categoryVisible('general')}
     <div class="settings-section">
-      {#if sectionVisible(['Show recently launched', 'recent history'], ['Minimize to tray', 'tray minimize system'], ['Clear recent history', 'clear history recent'])}
+      {#if sectionVisible(['Minimize to tray', 'tray minimize system'])}
         <span class="panel-section-label">{t('settings.section.qualityOfLife', settings.Language)}</span>
       {/if}
 
 
       {#if !q()}<span class="settings-group-label">Launcher &amp; tray</span>{/if}
-      <div
-        class="setting-row clickable {hidden('Show recently launched','recent history') ? 'hidden-by-search' : ''}"
-        role="button"
-        tabindex="0"
-        onclick={() => update('ShowRecentlyLaunched', !settings.ShowRecentlyLaunched)}
-        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') update('ShowRecentlyLaunched', !settings.ShowRecentlyLaunched) }}
-      >
-        <div class="setting-meta">
-          <span class="setting-label">{t('x.showRecentlyLaunched', settings.Language)}</span>
-          <span class="setting-hint">{t('x.quickAccessChipsOnTheHomeScreen', settings.Language)}</span>
-        </div>
-        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-          <Toggle on={settings.ShowRecentlyLaunched} onChanged={() => update('ShowRecentlyLaunched', !settings.ShowRecentlyLaunched)} />
-        </span>
-      </div>
-
       <div
         class="setting-row clickable {hidden('Show launch console', 'console log launch window java bedrock output stdout') ? 'hidden-by-search' : ''}"
         role="button"
@@ -2053,20 +2001,6 @@
 
     </div>
     {/if}
-    {#if categoryVisible('storage')}
-    <div class="settings-section">
-      <div class="setting-row {hidden('Clear recent history', 'clear history recent') ? 'hidden-by-search' : ''}">
-        <div class="setting-meta">
-          <span class="setting-label">{t('x.clearRecentHistory', settings.Language)}</span>
-          <span class="setting-hint">{settings.RecentlyLaunched.length} item(s)</span>
-        </div>
-        <button class="btn-sm" onclick={clearRecentHistory} onmousedown={(e) => e.stopPropagation()}>
-          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg> Clear
-        </button>
-      </div>
-    </div>
-    {/if}
-
     {#if categoryVisible('updates')}
     <div class="settings-section">
       {#if sectionVisible(['Check for updates on startup', 'update auto check startup'], ['Check for updates now', 'update manual check'])}
@@ -2447,7 +2381,7 @@
       <div class="setting-row {hidden('Keyboard shortcuts', 'shortcuts keyboard help') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
           <span class="setting-label">{t('x.keyboardShortcuts', settings.Language)}</span>
-          <span class="setting-hint">Ctrl+1/2/3/4/5 panels · Ctrl+, settings · Ctrl+Tab cycle · Esc close — the three below can be rebound</span>
+          <span class="setting-hint">Ctrl+1 Settings · 2 Clients · 3 Versions · 4 Mods &amp; content · 5 Servers · Ctrl+Tab next screen · Esc close — the three below can be rebound</span>
         </div>
         <div class="kbs"><kbd>?</kbd></div>
       </div>

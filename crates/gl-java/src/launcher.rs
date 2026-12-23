@@ -52,6 +52,8 @@ pub struct VersionProfile {
     pub game_args: Vec<String>,
     pub min_java_major: String,
     pub jar_version_id: String,
+    /// The version takes `--quickPlay*` arguments (Minecraft 1.20 on).
+    pub supports_quick_play: bool,
 }
 
 /// Read a version JSON (and any `inheritsFrom` ancestors) into a merged
@@ -70,6 +72,7 @@ pub fn read_version_profile(id: &str, mc_dir: &Path) -> Result<VersionProfile> {
     let mut explicit_jar: Option<String> = None;
     let mut root_id: Option<String> = None;
     let mut min_java = String::new();
+    let mut supports_quick_play = false;
 
     let mut visited: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut stack = vec![id.to_string()];
@@ -181,6 +184,9 @@ pub fn read_version_profile(id: &str, mc_dir: &Path) -> Result<VersionProfile> {
                 collect_args(j, &mut jvm_args);
             }
             if let Some(g) = args.get("game") {
+                // Quick play arguments sit behind feature rules, which
+                // `collect_args` drops, so look at the raw list.
+                supports_quick_play |= g.to_string().contains("--quickPlayMultiplayer");
                 collect_args(g, &mut game_args);
             }
         } else if let Some(legacy) = root.get("minecraftArguments").and_then(|v| v.as_str()) {
@@ -221,7 +227,93 @@ pub fn read_version_profile(id: &str, mc_dir: &Path) -> Result<VersionProfile> {
         game_args,
         min_java_major: min_java,
         jar_version_id: jar_id,
+        supports_quick_play,
     })
+}
+
+/// Classpath entries, plus the client jar, that aren't on disk: what stops a
+/// launch. The jar is added by hand because a profile only lists it when it
+/// exists.
+pub fn missing_classpath_files(profile: &VersionProfile, mc_dir: &Path) -> Vec<PathBuf> {
+    let jar_id = &profile.jar_version_id;
+    let jar = mc_dir
+        .join("versions")
+        .join(jar_id)
+        .join(format!("{jar_id}.jar"));
+    let mut missing = build_classpath(profile);
+    missing.retain(|p| !p.is_file());
+    if !jar.is_file() {
+        missing.push(jar);
+    }
+    missing
+}
+
+/// [`missing_classpath_files`] plus native jars. These only matter for
+/// repairing: a game whose natives are already extracted starts without them.
+pub fn missing_files(profile: &VersionProfile, mc_dir: &Path) -> Vec<PathBuf> {
+    let mut missing = missing_classpath_files(profile, mc_dir);
+    missing.extend(
+        profile
+            .libraries
+            .iter()
+            .filter(|l| l.is_native && !l.path.is_file())
+            .map(|l| l.path.clone()),
+    );
+    missing
+}
+
+/// Whether the version and everything it inherits from can be launched. Only
+/// stats files, never hashes, so it is cheap enough for the version list.
+pub fn is_version_installed(id: &str, mc_dir: &Path) -> bool {
+    read_version_profile(id, mc_dir).is_ok_and(|p| missing_files(&p, mc_dir).is_empty())
+}
+
+/// How many asset objects are missing (at least 1 when the index itself is).
+pub fn missing_assets(profile: &VersionProfile) -> usize {
+    let index = profile
+        .assets_dir
+        .join("indexes")
+        .join(format!("{}.json", profile.assets_index));
+    let Some(index) = std::fs::read(index)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    else {
+        return 1;
+    };
+    let objects = profile.assets_dir.join("objects");
+    index
+        .get("objects")
+        .and_then(Value::as_object)
+        .map_or(0, |map| {
+            map.values()
+                .filter_map(|o| o.get("hash").and_then(Value::as_str))
+                .filter(|h| h.len() > 2 && h.is_ascii())
+                .filter(|h| !objects.join(&h[..2]).join(h).is_file())
+                .count()
+        })
+}
+
+/// The first version in `id`'s `inheritsFrom` chain whose JSON is missing or
+/// unreadable, i.e. the one that has to be installed again.
+pub fn broken_version_in_chain(id: &str, mc_dir: &Path) -> Option<String> {
+    let mut cur = id.to_string();
+    for _ in 0..MAX_INHERITANCE_DEPTH {
+        let path = mc_dir
+            .join("versions")
+            .join(&cur)
+            .join(format!("{cur}.json"));
+        let Some(json) = std::fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        else {
+            return Some(cur);
+        };
+        match json.get("inheritsFrom").and_then(Value::as_str) {
+            Some(parent) if !parent.is_empty() => cur = parent.to_string(),
+            _ => break,
+        }
+    }
+    None
 }
 
 fn collect_args(arr: &Value, sink: &mut Vec<String>) {
@@ -283,7 +375,7 @@ fn features_match(rule: &Value) -> bool {
     obj.values().all(|v| v.as_bool() == Some(false))
 }
 
-fn maven_coord_to_path(mc_dir: &Path, coord: &str) -> Option<PathBuf> {
+pub(crate) fn maven_coord_to_path(mc_dir: &Path, coord: &str) -> Option<PathBuf> {
     let (coord, ext) = match coord.split_once('@') {
         Some((c, e)) => (c, e.to_string()),
         None => (coord, "jar".to_string()),
@@ -417,6 +509,103 @@ pub struct LaunchOptions {
     pub server_address: String,
     pub server_port: i32,
     pub auth_xuid: String,
+    /// See [`QuickPlay::parse`]. Takes priority over `server_address`.
+    pub quick_play: Option<String>,
+}
+
+/// Where the game should go straight after starting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QuickPlay<'a> {
+    Server(&'a str),
+    /// A world's folder name under `saves`.
+    World(&'a str),
+    Realm(&'a str),
+}
+
+impl<'a> QuickPlay<'a> {
+    /// The stored format of `quick_play`: `server:host[:port]`,
+    /// `world:<folder name>` or `realm:<id>`. A value with none of these
+    /// prefixes is a server address.
+    pub fn parse(raw: &'a str) -> Option<Self> {
+        let raw = raw.trim();
+        let (kind, value): (fn(&'a str) -> Self, &str) = if let Some(v) = raw.strip_prefix("world:")
+        {
+            (Self::World, v)
+        } else if let Some(v) = raw.strip_prefix("realm:") {
+            (Self::Realm, v)
+        } else {
+            (Self::Server, raw.strip_prefix("server:").unwrap_or(raw))
+        };
+        let value = value.trim();
+        (!value.is_empty()).then(|| kind(value))
+    }
+}
+
+/// `host` and the port written after it, if any. A bare IPv6 address is all
+/// host.
+fn split_address(address: &str) -> (&str, Option<u16>) {
+    if let Some((host, port)) = address.rsplit_once(':') {
+        if !host.contains(':') || host.ends_with(']') {
+            if let Ok(port) = port.parse() {
+                return (host, Some(port));
+            }
+        }
+    }
+    (address, None)
+}
+
+/// The join arguments, plus a note for the console when the request can't be
+/// honoured. Never emits both the quick play and the `--server` form.
+pub fn quick_join_args(
+    profile: &VersionProfile,
+    opts: &LaunchOptions,
+) -> (Vec<String>, Option<String>) {
+    let own = opts.quick_play.as_deref().and_then(QuickPlay::parse);
+    let global = opts.server_address.trim();
+    let global_port = opts.server_port.clamp(1, 65535) as u16;
+    let (target, default_port) = match own {
+        Some(target) => (target, None),
+        None if global.is_empty() => return (Vec::new(), None),
+        None => (QuickPlay::Server(global), Some(global_port)),
+    };
+
+    let pair = |flag: &str, value: String| vec![flag.to_string(), value];
+    if profile.supports_quick_play {
+        let args = match target {
+            QuickPlay::Server(address) => {
+                let address = match (split_address(address).1, default_port) {
+                    (None, Some(port)) if port != 25565 => format!("{address}:{port}"),
+                    _ => address.to_string(),
+                };
+                pair("--quickPlayMultiplayer", address)
+            }
+            QuickPlay::World(folder) => pair("--quickPlaySingleplayer", folder.to_string()),
+            QuickPlay::Realm(id) => pair("--quickPlayRealms", id.to_string()),
+        };
+        return (args, None);
+    }
+
+    match target {
+        QuickPlay::Server(address) => {
+            let (host, port) = split_address(address);
+            let mut args = pair("--server", host.to_string());
+            args.extend(pair(
+                "--port",
+                port.or(default_port).unwrap_or(25565).to_string(),
+            ));
+            (args, None)
+        }
+        QuickPlay::World(folder) => (
+            Vec::new(),
+            Some(format!(
+                "This Minecraft version can't open a world directly, so \"{folder}\" wasn't opened. Pick it under Singleplayer."
+            )),
+        ),
+        QuickPlay::Realm(_) => (
+            Vec::new(),
+            Some("This Minecraft version can't join a Realm directly. Pick it under Minecraft Realms.".to_string()),
+        ),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -586,12 +775,7 @@ pub fn build_game_args(
         out.push(opts.window_height.clamp(240, 4320).to_string());
     }
 
-    if !opts.server_address.trim().is_empty() {
-        out.push("--server".to_string());
-        out.push(opts.server_address.trim().to_string());
-        out.push("--port".to_string());
-        out.push(opts.server_port.clamp(1, 65535).to_string());
-    }
+    out.extend(quick_join_args(profile, opts).0);
 
     out
 }
@@ -730,169 +914,6 @@ pub fn render_command_line(
     parts.push(main_class.to_string());
     parts.extend(game_args.iter().map(|a| quote_arg(a)));
     parts.join(" ")
-}
-
-/// Resolve a `javaw.exe` to launch with, mirroring `ResolveJavaRuntime`.
-///
-/// Order: explicit `explicit_path` setting -> cached Glacier-downloaded
-/// runtime for `min_java_major` -> any javaw.exe under `runtimes_root` ->
-/// `JAVA_HOME` -> `PATH` -> Windows registry (Eclipse Adoptium / Microsoft
-/// JDK / JavaSoft `JavaHome` values under HKLM then HKCU).
-pub fn resolve_java_runtime(
-    explicit_path: &str,
-    runtimes_root: &Path,
-    min_java_major: &str,
-) -> Option<PathBuf> {
-    if !explicit_path.trim().is_empty() {
-        let p = PathBuf::from(explicit_path.trim());
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-
-    if let Ok(major) = min_java_major.parse::<u32>() {
-        if major > 0 {
-            let svc = crate::RuntimeDownloadService::new(runtimes_root.to_path_buf());
-            if let Some(p) = svc.get_cached_javaw(major) {
-                return Some(p);
-            }
-        }
-    }
-
-    if runtimes_root.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(runtimes_root) {
-            for entry in entries.flatten() {
-                if let Some(p) = find_first_javaw_under(&entry.path()) {
-                    return Some(p);
-                }
-            }
-        }
-    }
-
-    if let Ok(home) = std::env::var("JAVA_HOME") {
-        let p = Path::new(&home).join("bin").join("javaw.exe");
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-
-    if let Ok(path_env) = std::env::var("PATH") {
-        for seg in path_env.split(';') {
-            let seg = seg.trim();
-            if seg.is_empty() {
-                continue;
-            }
-            let p = Path::new(seg).join("javaw.exe");
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-
-    if let Some(p) = find_javaw_in_registry() {
-        return Some(p);
-    }
-
-    None
-}
-
-/// Probe the Windows registry for an installed JDK/JRE, mirroring
-/// `ResolveJavaRuntime`'s registry fallback in the C# original
-/// (`JavaGameLauncher.cs`). Checks, in order, `HKEY_LOCAL_MACHINE` then
-/// `HKEY_CURRENT_USER`, and under each root:
-///   SOFTWARE\Eclipse Adoptium\JDK
-///   SOFTWARE\Eclipse Adoptium\JRE
-///   SOFTWARE\Microsoft\JDK
-///   SOFTWARE\JavaSoft\Java Runtime Environment
-///   SOFTWARE\JavaSoft\JRE
-/// For each subkey found, every version subkey's `JavaHome` string value is
-/// read and `<JavaHome>\bin\javaw.exe` is checked for existence; the first
-/// hit wins.
-#[cfg(windows)]
-fn find_javaw_in_registry() -> Option<PathBuf> {
-    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-    use winreg::RegKey;
-
-    const SUBKEYS: [&str; 5] = [
-        r"SOFTWARE\Eclipse Adoptium\JDK",
-        r"SOFTWARE\Eclipse Adoptium\JRE",
-        r"SOFTWARE\Microsoft\JDK",
-        r"SOFTWARE\JavaSoft\Java Runtime Environment",
-        r"SOFTWARE\JavaSoft\JRE",
-    ];
-
-    for root_hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
-        let root = RegKey::predef(root_hive);
-        for sub in SUBKEYS {
-            let Ok(k) = root.open_subkey(sub) else {
-                continue;
-            };
-            let Ok(names) = k.enum_keys().collect::<std::result::Result<Vec<_>, _>>() else {
-                continue;
-            };
-            for ver in names {
-                let Ok(v) = k.open_subkey(&ver) else {
-                    continue;
-                };
-                let jh: std::result::Result<String, std::io::Error> = v.get_value("JavaHome");
-                let Ok(jh) = jh else {
-                    continue;
-                };
-                if jh.is_empty() {
-                    continue;
-                }
-                let p = Path::new(&jh).join("bin").join("javaw.exe");
-                if p.is_file() {
-                    return Some(p);
-                }
-            }
-        }
-    }
-
-    None
-}
-
-#[cfg(not(windows))]
-fn find_javaw_in_registry() -> Option<PathBuf> {
-    None
-}
-
-fn find_first_javaw_under(dir: &Path) -> Option<PathBuf> {
-    if !dir.is_dir() {
-        return None;
-    }
-    let mut stack = vec![dir.to_path_buf()];
-    // Depth-unbounded but directory-count-bounded in practice (a runtime
-    // component dir), unlike the recursive `EnumerateFiles` in the C#
-    // original which relies on the OS to short-circuit — fine for our sizes.
-    // `visited` guards against a symlink loop under the runtime directory
-    // turning this into an infinite scan; canonicalizing before the check
-    // means a symlinked subdir that cycles back to an ancestor is only
-    // ever walked once.
-    let mut visited: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
-    while let Some(d) = stack.pop() {
-        let canonical = std::fs::canonicalize(&d).unwrap_or_else(|_| d.clone());
-        if !visited.insert(canonical) {
-            continue;
-        }
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(|n| n.eq_ignore_ascii_case("javaw.exe"))
-                .unwrap_or(false)
-            {
-                return Some(p);
-            }
-        }
-    }
-    None
 }
 
 /// Spawn the game process with piped stdout/stderr. Caller owns streaming
@@ -1064,5 +1085,135 @@ mod classpath_cache_tests {
 
         let rebuilt = load_classpath("1.0", mc.path()).unwrap();
         assert!(rebuilt[0].to_string_lossy().contains("b-1.0.jar"));
+    }
+}
+
+#[cfg(test)]
+mod quick_play_and_install_tests {
+    use super::*;
+    use std::fs;
+
+    fn write_version(mc: &Path, id: &str, json: &str) {
+        let dir = mc.join("versions").join(id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(format!("{id}.json")), json).unwrap();
+    }
+
+    const MODERN: &str = r#"{"mainClass":"M","arguments":{"game":[{"rules":[{"action":"allow","features":{"is_quick_play_multiplayer":true}}],"value":["--quickPlayMultiplayer","${quickPlayMultiplayer}"]}]}}"#;
+
+    fn options(quick_play: Option<&str>) -> LaunchOptions {
+        LaunchOptions {
+            server_address: "global.example".into(),
+            server_port: 25566,
+            quick_play: quick_play.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn quick_play_support_is_inherited_and_replaces_server_and_port() {
+        let mc = tempfile::tempdir().unwrap();
+        write_version(mc.path(), "1.21", MODERN);
+        write_version(mc.path(), "loader", r#"{"inheritsFrom":"1.21"}"#);
+        let profile = read_version_profile("loader", mc.path()).unwrap();
+        let join = |q| quick_join_args(&profile, &options(q)).0;
+
+        assert_eq!(
+            join(None),
+            ["--quickPlayMultiplayer", "global.example:25566"]
+        );
+        assert_eq!(
+            join(Some("server:a.b:7")),
+            ["--quickPlayMultiplayer", "a.b:7"]
+        );
+        assert_eq!(join(Some("a.b")), ["--quickPlayMultiplayer", "a.b"]);
+        assert_eq!(
+            join(Some("world:New World")),
+            ["--quickPlaySingleplayer", "New World"]
+        );
+        assert_eq!(join(Some("realm:42")), ["--quickPlayRealms", "42"]);
+    }
+
+    #[test]
+    fn old_versions_use_server_and_port_and_note_an_unsupported_world() {
+        let profile = VersionProfile::default();
+        assert_eq!(
+            quick_join_args(&profile, &options(Some("server:a.b:7"))).0,
+            ["--server", "a.b", "--port", "7"]
+        );
+        let (args, note) = quick_join_args(&profile, &options(Some("world:Home")));
+        assert!(args.is_empty());
+        assert!(note.unwrap().contains("Home"));
+    }
+
+    #[test]
+    fn a_missing_client_jar_blocks_the_launch_but_a_missing_native_jar_does_not() {
+        let mc = tempfile::tempdir().unwrap();
+        write_version(
+            mc.path(),
+            "1.0",
+            r#"{"mainClass":"M","libraries":[{"natives":{"windows":"natives-windows"},"downloads":{"classifiers":{"natives-windows":{"path":"a/n.jar"}}}}]}"#,
+        );
+        let jar = mc.path().join("versions").join("1.0").join("1.0.jar");
+        let profile = read_version_profile("1.0", mc.path()).unwrap();
+        assert_eq!(
+            missing_classpath_files(&profile, mc.path()),
+            vec![jar.clone()]
+        );
+
+        fs::write(&jar, b"x").unwrap();
+        let profile = read_version_profile("1.0", mc.path()).unwrap();
+        assert!(missing_classpath_files(&profile, mc.path()).is_empty());
+        assert_eq!(missing_files(&profile, mc.path()).len(), 1);
+    }
+
+    #[test]
+    fn missing_assets_counts_the_index_and_each_object() {
+        let mc = tempfile::tempdir().unwrap();
+        let profile = VersionProfile {
+            assets_dir: mc.path().to_path_buf(),
+            assets_index: "17".into(),
+            ..Default::default()
+        };
+        assert_eq!(missing_assets(&profile), 1);
+
+        fs::create_dir_all(mc.path().join("indexes")).unwrap();
+        fs::write(
+            mc.path().join("indexes").join("17.json"),
+            r#"{"objects":{"a":{"hash":"abcdef"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(missing_assets(&profile), 1);
+
+        fs::create_dir_all(mc.path().join("objects").join("ab")).unwrap();
+        fs::write(mc.path().join("objects").join("ab").join("abcdef"), b"x").unwrap();
+        assert_eq!(missing_assets(&profile), 0);
+    }
+
+    #[test]
+    fn an_install_missing_a_jar_or_library_is_not_installed() {
+        let mc = tempfile::tempdir().unwrap();
+        write_version(
+            mc.path(),
+            "1.0",
+            r#"{"mainClass":"M","libraries":[{"downloads":{"artifact":{"path":"a/b.jar"}}}]}"#,
+        );
+        write_version(mc.path(), "child", r#"{"inheritsFrom":"1.0"}"#);
+        let jar = mc.path().join("versions").join("1.0").join("1.0.jar");
+        let lib = mc.path().join("libraries").join("a").join("b.jar");
+        fs::create_dir_all(lib.parent().unwrap()).unwrap();
+
+        fs::write(&jar, b"x").unwrap();
+        assert!(!is_version_installed("child", mc.path()));
+        fs::write(&lib, b"x").unwrap();
+        assert!(is_version_installed("child", mc.path()));
+        fs::remove_file(&jar).unwrap();
+        assert!(!is_version_installed("child", mc.path()));
+
+        write_version(mc.path(), "1.0", "{\"mainClass\":");
+        assert_eq!(
+            broken_version_in_chain("child", mc.path()).as_deref(),
+            Some("1.0")
+        );
     }
 }

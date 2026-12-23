@@ -185,8 +185,9 @@ pub struct InstanceSettings {
     pub extra_game_args: Vec<String>,
     #[serde(default)]
     pub custom_jvm_args: Option<String>,
-    /// Reserved for a future quick-play launch target (world/server);
-    /// stored but not yet consumed by `gl_java::launcher::build_game_args`.
+    /// Where the game goes straight after starting: `server:host[:port]`,
+    /// `world:<folder name>` or `realm:<id>`; a bare value is a server. See
+    /// `gl_java::launcher::QuickPlay`.
     #[serde(default)]
     pub quick_play: Option<String>,
 }

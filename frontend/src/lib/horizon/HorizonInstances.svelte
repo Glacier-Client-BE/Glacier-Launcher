@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
+  import { listen } from '@tauri-apps/api/event'
   import { dropZone } from './dropRoute'
   import { horizonSelection } from './selection.svelte'
   import Spinner from '../components/Spinner.svelte'
@@ -145,10 +146,18 @@
     }
   }
 
+  // Play can first fetch missing game files; say what it is doing.
+  let launchStage = $state('')
+  onMount(() => {
+    const stop = listen<{ stage: string }>('horizon-progress', (e) => (launchStage = e.payload.stage))
+    return () => void stop.then((off) => off())
+  })
+
   async function play(inst: Instance) {
     if (launchingId) return
     horizonSelection.id = inst.id
     launchingId = inst.id
+    launchStage = ''
     try {
       await invoke<number>('horizon_launch', { instance: inst.id })
       onToast(`${inst.name} is starting…`, 'success')
@@ -314,6 +323,9 @@
       <strong>Add a shared instance</strong>
       <span>Drop a .mrpack or a game folder .zip here. A resource or shader pack goes into the selected instance.</span>
     </section>
+    {#if launchingId && launchStage}
+      <p class="horizon-hint" role="status">{launchStage}</p>
+    {/if}
     <p class="horizon-hint">Each instance has its own worlds, options and packs.</p>
   </aside>
   </div>
@@ -389,6 +401,8 @@
     border: 1px solid var(--line-strong);
   }
   .horizon-create .vcs-btn {
+    /* .vcs-btn is `flex: 1 1 0`, which in this column squashes it flat. */
+    flex: none;
     width: 100%;
     height: 40px;
     border-radius: 10px;

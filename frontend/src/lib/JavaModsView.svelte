@@ -5,7 +5,6 @@
   import { patchSettings } from './settingsStore'
   import { open, save } from '@tauri-apps/plugin-dialog'
   import PanelHeader from './components/PanelHeader.svelte'
-  import PanelTabs from './components/PanelTabs.svelte'
   import SubTabs from './components/SubTabs.svelte'
   import InlineProgress from './components/InlineProgress.svelte'
   import IconBtn from './components/IconBtn.svelte'
@@ -40,8 +39,11 @@
     onBack,
     onNavigate = () => {},
     onToast,
+    initialTab = '',
   }: {
     settings: LauncherSettings
+    /** 'mods' opens on the installed mods instead of the browser. */
+    initialTab?: string
     onBack?: () => void
     onNavigate?: (view: string, strip?: string) => void
     onToast?: (message: string, kind?: string) => void
@@ -74,7 +76,8 @@
   // (Phase 3) — it needs a CurseForge API key in Settings, same as the
   // CurseForge modpack browser.
 
-  let javaModsTab = $state<JavaModsTab>('modrinth')
+  // svelte-ignore state_referenced_locally
+  let javaModsTab = $state<JavaModsTab>(initialTab === 'mods' ? 'mods' : 'modrinth')
   let javaModsViewMode = $state<ViewMode>(loadViewMode('java-mods'))
   function setJavaModsViewMode(m: ViewMode) {
     javaModsViewMode = m
@@ -318,6 +321,10 @@
     versions: { version_id: string; name: string; file_name: string; download_url: string; size: number; sha1: string }[]
   }
 
+  /** Only the newest search may write its results; a slow older one is dropped. */
+  let cfSeq = 0
+  let mrSeq = 0
+
   async function searchCurseForgeMods(loadMore = false) {
     if (!activeInstanceId) {
       cfError = 'Select a Java instance first.'
@@ -327,6 +334,7 @@
       cfError = 'Set a CurseForge API key in Settings first.'
       return
     }
+    const seq = ++cfSeq
     cfSearching = true
     cfError = ''
     cfHasSearched = true
@@ -338,11 +346,11 @@
         curseforgeApiKey: settings.CurseForgeApiKey,
         offset,
       })
-      cfResults = loadMore ? [...cfResults, ...res] : res
+      if (seq === cfSeq) cfResults = loadMore ? [...cfResults, ...res] : res
     } catch (e) {
-      cfError = String(e)
+      if (seq === cfSeq) cfError = String(e)
     } finally {
-      cfSearching = false
+      if (seq === cfSeq) cfSearching = false
     }
   }
 
@@ -399,6 +407,7 @@ await loadMods()
       mrError = 'Select a Java instance first.'
       return
     }
+    const seq = ++mrSeq
     mrSearching = true
     mrError = ''
     mrHasSearched = true
@@ -422,20 +431,22 @@ await loadMods()
         res = await swr<MrSearchResultPayload>(key, fetchPage, {
           ttlMs: 60_000,
           onUpdate: (fresh) => {
-            if (mrCategory === projectType && mrSearchQuery === query) {
+            if (seq === mrSeq) {
               mrResults = fresh.projects
               mrTotalCount = fresh.total_count
             }
           },
         })
       }
+      if (seq !== mrSeq) return
       mrResults = loadMore ? [...mrResults, ...res.projects] : res.projects
       mrTotalCount = res.total_count
     } catch (e) {
+      if (seq !== mrSeq) return
       if (!loadMore) mrResults = []
       mrError = String(e)
     } finally {
-      mrSearching = false
+      if (seq === mrSeq) mrSearching = false
     }
   }
 
@@ -1273,25 +1284,34 @@ await loadMods()
     {/if}
   {/snippet}
   {#snippet extraActions()}
-    <PanelTabs
-      header
-      tabs={[
-        { id: 'browse', label: 'Browse', icon: '' },
-        { id: 'installed', label: `Installed · ${report.mods.length}`, icon: '' },
-        { id: 'modpacks', label: 'Modpacks', icon: '' },
-      ]}
-      active={javaModsTab === 'modrinth' || javaModsTab === 'curseforge' ? 'browse' : javaModsTab === 'mods' ? 'installed' : ''}
-      onSelect={(id) => {
-        if (id === 'browse') javaModsTab = 'modrinth'
-        else if (id === 'installed') javaModsTab = 'mods'
-        else onNavigate('modpacks')
-      }}
-    />
     <ViewModeToggle mode={javaModsViewMode} onChange={setJavaModsViewMode} />
   {/snippet}
 </PanelHeader>
 
-<SubTabs strip="packs-addons" active="addons" edition="java" onNavigate={(k, s) => onNavigate?.(k, s)} />
+<SubTabs
+  strip="packs-addons"
+  active={javaModsTab === 'modrinth' || javaModsTab === 'curseforge' ? 'addons' : javaModsTab === 'mods' ? 'installed' : ''}
+  edition="java"
+  onNavigate={(k, s) => {
+    if (k === 'addons') javaModsTab = 'modrinth'
+    else if (k === 'installed') javaModsTab = 'mods'
+    else onNavigate?.(k, s)
+  }}
+/>
+
+{#snippet sectionLinks()}
+  <nav class="jm-aside-card" aria-label={t('tt.modsAddonsSections')}>
+    <span class="jm-aside-label">More for this instance</span>
+    <div class="jm-aside-chips">
+      <button type="button" class="jm-aside-chip" onclick={() => (javaModsTab = 'loaders')} onmousedown={(e) => e.stopPropagation()}>Loaders</button>
+      <button type="button" class="jm-aside-chip" onclick={() => (javaModsTab = 'assets')} onmousedown={(e) => e.stopPropagation()}>Assets</button>
+      <button type="button" class="jm-aside-chip" onclick={() => onOpenDatapacksTab()} onmousedown={(e) => e.stopPropagation()}>Datapacks</button>
+      <button type="button" class="jm-aside-chip" onclick={() => (javaModsTab = 'tools')} onmousedown={(e) => e.stopPropagation()}>Tools</button>
+      <button type="button" class="jm-aside-chip" onclick={() => onNavigate('sync-packs')} onmousedown={(e) => e.stopPropagation()}>Sync packs</button>
+      <button type="button" class="jm-aside-chip" onclick={() => onNavigate('pack-tools')} onmousedown={(e) => e.stopPropagation()}>Pack tools</button>
+    </div>
+  </nav>
+{/snippet}
 
 <!--
   IA change: "Mods & Addons" is the single biggest panel in the app (7
@@ -1362,6 +1382,12 @@ await loadMods()
       onmousedown={(e) => e.stopPropagation()}
     >
       <img class="jm-rail-logo" src="/images/loaders/modrinth.svg" alt="" /> Modrinth
+    </button>
+    <button type="button" class="settings-nav-btn" onclick={() => onNavigate('sync-packs')} onmousedown={(e) => e.stopPropagation()}>
+      <i class="fa-solid fa-arrows-rotate"></i> Sync packs
+    </button>
+    <button type="button" class="settings-nav-btn" onclick={() => onNavigate('pack-tools')} onmousedown={(e) => e.stopPropagation()}>
+      <i class="fa-solid fa-compress"></i> Pack tools
     </button>
   </nav>
   {/if}
@@ -2142,27 +2168,7 @@ await loadMods()
           </div>
         </div>
       </div>
-      <label class="jm-aside-sections">
-        <span class="jm-aside-label">Sections</span>
-        <select
-          class="setting-select"
-          aria-label="Section"
-          value={javaModsTab}
-          onchange={(e) => {
-            const v = e.currentTarget.value
-            if (v === 'datapacks') onOpenDatapacksTab()
-            else javaModsTab = v as typeof javaModsTab
-          }}
-        >
-          <option value="loaders">Loaders</option>
-          <option value="mods">Mods</option>
-          <option value="assets">Assets</option>
-          <option value="datapacks">Datapacks</option>
-          <option value="tools">Tools</option>
-          <option value="curseforge">CurseForge</option>
-          <option value="modrinth">Modrinth</option>
-        </select>
-      </label>
+      {@render sectionLinks()}
     </aside>
   </div>
 {/if}
@@ -2253,27 +2259,7 @@ await loadMods()
         </div>
         <button type="button" class="jm-aside-reset" onclick={() => { mrSearchQuery = ''; mrCategory = 'mod'; void searchModrinth() }} onmousedown={(e) => e.stopPropagation()}>Reset filters</button>
       </div>
-      <label class="jm-aside-sections">
-        <span class="jm-aside-label">Sections</span>
-        <select
-          class="setting-select"
-          aria-label="Section"
-          value={javaModsTab}
-          onchange={(e) => {
-            const v = e.currentTarget.value
-            if (v === 'datapacks') onOpenDatapacksTab()
-            else javaModsTab = v as typeof javaModsTab
-          }}
-        >
-          <option value="loaders">Loaders</option>
-          <option value="mods">Mods</option>
-          <option value="assets">Assets</option>
-          <option value="datapacks">Datapacks</option>
-          <option value="tools">Tools</option>
-          <option value="curseforge">CurseForge</option>
-          <option value="modrinth">Modrinth</option>
-        </select>
-      </label>
+      {@render sectionLinks()}
     </aside>
   </div>
 {/if}
@@ -2426,8 +2412,6 @@ await loadMods()
     border: 0;
     border-radius: 0;
   }
-  .jm-aside-sections { padding: 0 4px; display: flex; flex-direction: column; gap: 6px; }
-  .jm-aside-sections .setting-select { height: 36px; border-radius: 10px; }
   .jm-filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
   .jm-filter-row > .jm-dim { margin-left: auto; }
   .jm-bulkbar { gap: 8px; padding: 8px 12px; flex-wrap: wrap; }

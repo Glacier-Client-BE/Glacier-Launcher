@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from './i18nStore.svelte'
-  import { onMount, onDestroy } from 'svelte'
+  import { onMount, onDestroy, untrack } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
   import PanelHeader from './components/PanelHeader.svelte'
@@ -9,13 +9,14 @@
   import InlineProgress from './components/InlineProgress.svelte'
   import Spinner from './components/Spinner.svelte'
   import { horizonSelection } from './horizon/selection.svelte'
+  import { horizonGame, loadHorizonGame } from './horizon/gameVersion.svelte'
   import './horizon/horizon.css'
 
   /**
    * Horizon's Versions panel, laid out like Java's MC Versions: the builds on
    * this PC as cover cards (Launch, play this one, remove, patch notes) and
    * the published builds as small cards with Install. Horizon
-   * (horizon-rust/horizon) is the native Rust rewrite of Java 26.3.
+   * (horizon-rust/horizon) is the native Rust rewrite of Minecraft Java.
    */
   let {
     onBack,
@@ -124,6 +125,12 @@
       releasesError = String(e)
     }
   }
+
+  // Installing, switching or removing a build can change the game version.
+  $effect(() => {
+    void horizon
+    untrack(() => void loadHorizonGame())
+  })
 
   function refresh() {
     void loadHorizon()
@@ -465,7 +472,7 @@
       <div class="empty-state">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" /></svg>
         <span>Horizon isn't installed</span>
-        <small>It plays Minecraft Java 26.3 natively and needs a Microsoft account that owns Java Edition. Install a build below.</small>
+        <small>It plays Minecraft Java{horizonGame.version ? ` ${horizonGame.version}` : ''} natively and needs a Microsoft account that owns Java Edition. Install a build below.</small>
       </div>
     {/if}
 
@@ -528,7 +535,7 @@
       {/if}
       <div class="hv-info">
         <strong>Needs a Java Edition account</strong>
-        <span>Horizon plays Minecraft Java 26.3 natively. Removing a build keeps your worlds and options.</span>
+        <span>{horizonGame.error || `Horizon plays Minecraft Java${horizonGame.version ? ` ${horizonGame.version}` : ''} natively. Removing a build keeps your worlds and options.`}</span>
       </div>
     </aside>
     </div>

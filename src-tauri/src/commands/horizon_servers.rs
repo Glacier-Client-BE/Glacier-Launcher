@@ -373,6 +373,10 @@ pub fn init_args(spec: &NewServer, world: &str, port: u16) -> Vec<String> {
     args
 }
 
+fn resources_pair(resources: &Path) -> String {
+    format!("engine.resources={}", resources.to_string_lossy())
+}
+
 /// The `KEY=VALUE` pairs that finish a new server through `horizon-server config set`.
 pub fn settings_pairs(spec: &NewServer, resources: Option<&Path>, panel_port: u16) -> Vec<String> {
     let mut pairs = vec![
@@ -383,7 +387,7 @@ pub fn settings_pairs(spec: &NewServer, resources: Option<&Path>, panel_port: u1
         format!("panel.bind=127.0.0.1:{panel_port}"),
     ];
     if let Some(r) = resources {
-        pairs.push(format!("engine.resources={}", r.to_string_lossy()));
+        pairs.push(resources_pair(r));
     }
     pairs
 }
@@ -712,14 +716,14 @@ fn servers_root(state: &AppState) -> PathBuf {
     super::launchers::horizon_layout(state).root.join("servers")
 }
 
-/// A server's folder, from the id the UI sends (a folder name under the servers folder).
-fn server_dir(state: &AppState, id: &str) -> Result<PathBuf, String> {
-    let name = super::safe_file_name(id)?;
-    let dir = servers_root(state).join(name);
-    if !dir.join("server.toml").is_file() {
-        return Err(format!("There is no server called {id}."));
-    }
-    Ok(dir)
+/// A server's folder, from the id the UI sends. The id must be exactly the name of
+/// an existing server folder: joining it onto the path would let Windows read
+/// `name.` or `name ` as `name`.
+fn server_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
+    server_dirs(root)
+        .into_iter()
+        .find(|dir| id_of(dir) == id)
+        .ok_or_else(|| format!("There is no server called {id}."))
 }
 
 fn id_of(dir: &Path) -> String {
@@ -864,6 +868,15 @@ fn server_action_blocking(
 ) -> Result<Value, String> {
     match action {
         "start" | "stop" | "restart" => {
+            // After an update the server may still point at the old build's
+            // game files, which can be another Minecraft version.
+            if action != "stop" {
+                if let Some(resources) = program.parent().and_then(hz::resources_dir) {
+                    let mut cmd = vec!["config".to_string(), "set".to_string()];
+                    cmd.push(resources_pair(&resources));
+                    run_program(program, &server_args(dir, &cmd))?;
+                }
+            }
             run_program(program, &server_args(dir, &[action]))?;
             Ok(json!({ "server": summary_of(&id_of(dir), dir, Some(program)) }))
         }
@@ -974,7 +987,7 @@ pub async fn horizon_server_action(
     let id = args["id"].as_str().unwrap_or_default().to_string();
     let action = args["action"].as_str().unwrap_or_default().to_string();
     let program = installed_program(&state)?;
-    let dir = server_dir(&state, &id)?;
+    let dir = server_dir(&servers_root(&state), &id)?;
     tokio::task::spawn_blocking(move || server_action_blocking(&program, &dir, &action, &args))
         .await
         .map_err(|e| e.to_string())?
@@ -992,7 +1005,7 @@ pub async fn horizon_server_console(
     let lines = args["lines"].as_u64().unwrap_or(200).clamp(1, 1000) as usize;
     let argv = console_args(&command, lines)?;
     let program = installed_program(&state)?;
-    let dir = server_dir(&state, &id)?;
+    let dir = server_dir(&servers_root(&state), &id)?;
     let out = tokio::task::spawn_blocking(move || run_program(&program, &server_args(&dir, &argv)))
         .await
         .map_err(|e| e.to_string())??;
@@ -1036,6 +1049,28 @@ mod tests {
 
     fn has_pair(args: &[String], flag: &str, value: &str) -> bool {
         args.windows(2).any(|w| w[0] == flag && w[1] == value)
+    }
+
+    #[test]
+    fn server_dir_takes_only_the_exact_name_of_a_server() {
+        let tmp = std::env::temp_dir().join(format!("glacier-hzsrv-{}", std::process::id()));
+        let root = tmp.join("servers");
+        std::fs::create_dir_all(root.join("friends")).unwrap();
+        std::fs::write(root.join("friends").join("server.toml"), "").unwrap();
+        std::fs::write(tmp.join("server.toml"), "").unwrap();
+        assert_eq!(server_dir(&root, "friends").unwrap(), root.join("friends"));
+        for bad in [
+            "",
+            ".",
+            "..",
+            "friends.",
+            "friends ",
+            "Other",
+            "../servers/friends",
+        ] {
+            assert!(server_dir(&root, bad).is_err(), "{bad:?}");
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

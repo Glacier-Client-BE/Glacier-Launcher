@@ -110,8 +110,21 @@
   let settings = $state<Settings | null>(null)
   let settingsDraft = $state({ motd: '', gameMode: 'survival', difficulty: 'normal', maxPlayers: 10 })
   let backups = $state<Backup[]>([])
+  // Which server the settings, backups and console shown belong to.
+  let settingsFor = $state('')
+  let backupsFor = $state('')
+  let consoleFor = $state('')
+  // Request numbers, so a late answer never replaces a newer one.
+  let listAsked = 0
+  let listShown = 0
+  let settingsAsked = 0
+  let backupsAsked = 0
+  let tailscaleAsked = 0
 
   const selected = $derived(list.servers.find((s) => s.id === selectedId) ?? null)
+  // Primitives: `selected` is a new object after every 4 s poll, these only change with the value.
+  const shownId = $derived(selected?.id ?? '')
+  const shownPort = $derived(selected?.port ?? 25565)
 
   function formatBytes(bytes: number | null): string {
     if (bytes === null || bytes === undefined) return '-'
@@ -148,24 +161,29 @@
   }
 
   async function refresh() {
+    const asked = ++listAsked
     try {
-      list = await invoke<ListResult>('horizon_servers_list', { args: {} })
+      const result = await invoke<ListResult>('horizon_servers_list', { args: {} })
+      if (asked < listShown) return
+      listShown = asked
+      list = result
       if (!selectedId || !list.servers.some((s) => s.id === selectedId)) {
         selectedId = list.servers[0]?.id ?? null
       }
-      error = ''
     } catch (e) {
-      error = errorText(e)
+      if (asked >= listShown) error = errorText(e)
     }
   }
 
   async function refreshTailscale() {
+    const asked = ++tailscaleAsked
     try {
-      tailscale = await invoke<Tailscale>('horizon_tailscale_status', {
-        args: { port: selected?.port ?? 25565 },
+      const result = await invoke<Tailscale>('horizon_tailscale_status', {
+        args: { port: shownPort },
       })
+      if (asked === tailscaleAsked) tailscale = result
     } catch (e) {
-      error = errorText(e)
+      if (asked === tailscaleAsked) error = errorText(e)
     }
   }
 
@@ -177,15 +195,16 @@
     }
   }
 
-  /** A server action: start, stop, restart, panel, backup, backups, settings or setSettings. */
-  async function act(action: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown> | null> {
-    if (!selected) return null
+  /** A server action: start, stop, restart, panel, backup or setSettings. */
+  async function act(action: string, extra: Record<string, unknown> = {}, id = shownId): Promise<Record<string, unknown> | null> {
+    if (!id) return null
     busy = action
-    error = ''
     try {
-      return await invoke<Record<string, unknown>>('horizon_server_action', {
-        args: { id: selected.id, action, ...extra },
+      const result = await invoke<Record<string, unknown>>('horizon_server_action', {
+        args: { id, action, ...extra },
       })
+      error = ''
+      return result
     } catch (e) {
       error = errorText(e)
       return null
@@ -224,14 +243,17 @@
   }
 
   async function sendConsole(command: string) {
-    if (!selected) return
+    const id = shownId
+    if (!id) return
     busy = 'console'
-    error = ''
     try {
       const r = await invoke<{ lines: string[] }>('horizon_server_console', {
-        args: { id: selected.id, command, lines: 200 },
+        args: { id, command, lines: 200 },
       })
+      error = ''
+      if (id !== shownId) return
       consoleLines = r.lines
+      consoleFor = id
     } catch (e) {
       error = errorText(e)
     } finally {
@@ -251,50 +273,73 @@
     await refresh()
   }
 
-  async function loadSettings() {
-    const r = await act('settings')
-    if (r?.settings) {
-      settings = r.settings as Settings
-      settingsDraft = {
-        motd: settings.motd ?? '',
-        gameMode: settings.gameMode ?? 'survival',
-        difficulty: settings.difficulty ?? 'normal',
-        maxPlayers: settings.maxPlayers ?? 10,
-      }
+  /** Reads one server's settings or backups. Reading changes nothing, so no list refresh. */
+  async function read(id: string, action: 'settings' | 'backups'): Promise<Record<string, unknown> | null> {
+    try {
+      return await invoke<Record<string, unknown>>('horizon_server_action', { args: { id, action } })
+    } catch (e) {
+      if (id === shownId) error = errorText(e)
+      return null
+    }
+  }
+
+  async function loadSettings(id: string) {
+    const asked = ++settingsAsked
+    // No editing the old form while it reloads: the answer would replace the edits.
+    settingsFor = ''
+    const r = await read(id, 'settings')
+    if (!r?.settings || asked !== settingsAsked || id !== shownId) return
+    const next = r.settings as Settings
+    settings = next
+    settingsFor = id
+    settingsDraft = {
+      motd: next.motd ?? '',
+      gameMode: next.gameMode ?? 'survival',
+      difficulty: next.difficulty ?? 'normal',
+      maxPlayers: next.maxPlayers ?? 10,
     }
   }
 
   async function saveSettings() {
-    const r = await act('setSettings', {
-      changes: {
-        motd: settingsDraft.motd.trim(),
-        gameMode: settingsDraft.gameMode,
-        difficulty: settingsDraft.difficulty,
-        maxPlayers: Number(settingsDraft.maxPlayers),
+    const id = settingsFor
+    if (!id || id !== shownId) return
+    const running = selected?.running
+    ++settingsAsked
+    const r = await act(
+      'setSettings',
+      {
+        changes: {
+          motd: settingsDraft.motd.trim(),
+          gameMode: settingsDraft.gameMode,
+          difficulty: settingsDraft.difficulty,
+          maxPlayers: Number(settingsDraft.maxPlayers),
+        },
       },
-    })
+      id,
+    )
     if (r?.settings) {
-      settings = r.settings as Settings
-      notice = selected?.running
-        ? 'Saved. Some settings apply at the next restart.'
-        : 'Saved.'
+      if (settingsFor === id) settings = r.settings as Settings
+      notice = running ? 'Saved. Some settings apply at the next restart.' : 'Saved.'
     }
   }
 
-  async function loadBackups() {
-    const r = await act('backups')
-    if (r?.backups) backups = r.backups as Backup[]
+  async function loadBackups(id: string) {
+    const asked = ++backupsAsked
+    const r = await read(id, 'backups')
+    if (!r?.backups || asked !== backupsAsked || id !== shownId) return
+    backups = r.backups as Backup[]
+    backupsFor = id
   }
 
   async function backUpNow() {
-    const r = await act('backup')
+    const id = shownId
+    const r = await act('backup', {}, id)
     if (r?.message) notice = String(r.message)
-    await loadBackups()
+    if (id === shownId) await loadBackups(id)
   }
 
   async function createServer() {
     busy = 'create'
-    error = ''
     try {
       const r = await invoke<{ server: Server }>('horizon_server_create', {
         args: {
@@ -310,6 +355,7 @@
           eula: form.eula,
         },
       })
+      error = ''
       notice = `Created ${r.server.name}.`
       selectedId = r.server.id
       tab = 'overview'
@@ -340,7 +386,6 @@
 
   function openCreate() {
     creating = true
-    error = ''
     notice = ''
     void loadWorlds()
   }
@@ -353,22 +398,21 @@
 
   // Settings and backups load when their tab is opened for a server.
   $effect(() => {
-    const id = selected?.id
+    const id = shownId
     const current = tab
     if (!id) return
-    if (current === 'settings') untrack(() => void loadSettings())
-    if (current === 'backups') untrack(() => void loadBackups())
+    if (current === 'settings') untrack(() => void loadSettings(id))
+    if (current === 'backups') untrack(() => void loadBackups(id))
   })
 
   // Tailscale gives the address with the selected server's port.
   $effect(() => {
-    void selected?.port
+    void shownPort
     untrack(() => void refreshTailscale())
   })
 
   onMount(() => {
     void refresh()
-    void refreshTailscale()
     const timer = setInterval(() => {
       if (!busy) void refresh()
     }, 4000)
@@ -407,10 +451,7 @@
           class="hs-server"
           class:is-selected={s.id === selectedId}
           type="button"
-          onclick={() => {
-            selectedId = s.id
-            consoleLines = []
-          }}
+          onclick={() => (selectedId = s.id)}
         >
           <span class="hs-dot" class:on={s.running} aria-hidden="true"></span>
           <span class="hs-grow">
@@ -604,7 +645,7 @@
         {/if}
         <p class="hs-muted">Ops, bans and the whitelist are managed from the console below.</p>
       {:else if tab === 'settings'}
-        {#if settings}
+        {#if settings && settingsFor === selected.id}
           <div class="hs-grid">
             <label class="hs-field">
               <span class="hs-label">Name</span>
@@ -639,7 +680,9 @@
           <span class="hs-grow hs-muted">Automatic backups follow server.toml. Back up now makes one right away.</span>
           <button class="vcs-btn active" type="button" disabled={!!busy} onclick={backUpNow}>Back up now</button>
         </div>
-        {#if backups.length === 0}
+        {#if backupsFor !== selected.id}
+          <p class="hs-muted">Reading the backups...</p>
+        {:else if backups.length === 0}
           <p class="hs-muted">No backups yet.</p>
         {:else}
           <ul class="hs-players">
@@ -672,7 +715,7 @@
         <button class="vcs-btn active" type="submit" disabled={!!busy || !consoleInput.trim()}>Send</button>
         <button class="vcs-btn vcs-btn-ghost" type="button" disabled={!!busy} onclick={() => sendConsole('')}>Show log</button>
       </form>
-      <pre class="hs-console" aria-live="polite">{consoleLines.length ? consoleLines.join('\n') : 'Type a command, or show the log. Commands need the server to be running.'}</pre>
+      <pre class="hs-console" aria-live="polite">{consoleFor === selected.id && consoleLines.length ? consoleLines.join('\n') : 'Type a command, or show the log. Commands need the server to be running.'}</pre>
     </div>
   {/if}
   <div class="settings-section hs-net">
@@ -775,16 +818,6 @@
     .hs-layout {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-  .hs-net {
-    padding: 14px 16px;
-    border-radius: var(--r-md, 12px);
-    background: var(--bg-item);
-    gap: 8px;
-  }
-  .hs-net :global(.setting-row) {
-    background: transparent;
-    padding: 0;
   }
   .hs-card {
     display: flex;
@@ -1118,9 +1151,6 @@
     border-radius: 16px;
     background: var(--bg-panel);
     border: 1px solid var(--line);
-  }
-  .hs .hs-main > .settings-section {
-    padding: 0;
   }
   .hs .hs-stats {
     grid-template-columns: repeat(5, minmax(0, 1fr));

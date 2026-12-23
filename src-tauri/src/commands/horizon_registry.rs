@@ -33,8 +33,6 @@ use super::horizon_modpacks::{self, PackMod};
 use super::launchers::horizon_game_dir;
 use crate::state::AppState;
 
-/// The Minecraft version Horizon runs; packs made for other versions are not offered by default.
-const GAME_VERSION: &str = "26.3";
 const INDEX_URL: &str = "https://horizon-rust.github.io/horizon-mods/index.json";
 /// Overrides the registry address: an `https://` address, or a file on disk.
 const INDEX_ENV: &str = "HORIZON_MOD_INDEX";
@@ -46,8 +44,6 @@ const MAX_INDEX_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MODRINTH_BASE: &str = "https://api.modrinth.com/v2";
 const MODRINTH_CDN: &str = "https://cdn.modrinth.com/";
-/// `["26.3"]`, percent-encoded, for Modrinth's `game_versions` query.
-const MODRINTH_GAME_VERSIONS: &str = "%5B%2226.3%22%5D";
 const USER_AGENT: &str = "GlacierLauncher/1.0 (glacier-launcher)";
 const TOP_TAGS: usize = 30;
 /// CurseForge's id for Minecraft Java Edition.
@@ -364,11 +360,13 @@ fn default_source() -> String {
     "horizon".to_string()
 }
 
-fn registry_hit(index: &Index, p: &Project, kind: Kind) -> Hit {
+/// `game` is the Minecraft version of the build that plays; packs made for
+/// other versions are not offered by default.
+fn registry_hit(index: &Index, p: &Project, kind: Kind, game: &str) -> Hit {
     let runnable = p
         .versions
         .iter()
-        .find(|v| v.game == GAME_VERSION && v.file.is_some());
+        .find(|v| v.game == game && v.file.is_some());
     let shown = runnable.or_else(|| p.versions.iter().find(|v| v.file.is_some()));
     let taken = revocation(index, &p.id, None);
     let (installable, reason) = if let Some(r) = taken {
@@ -384,10 +382,7 @@ fn registry_hit(index: &Index, p: &Project, kind: Kind) -> Hit {
             None => (true, None),
         }
     } else {
-        (
-            false,
-            Some(format!("No version is made for {GAME_VERSION}.")),
-        )
+        (false, Some(format!("No version is made for {game}.")))
     };
     Hit {
         source: "horizon".into(),
@@ -474,7 +469,7 @@ fn top_tags(index: &Index, kind: Kind) -> Vec<String> {
         .collect()
 }
 
-fn modrinth_hit(p: &MrProject, facet: &str) -> Hit {
+fn modrinth_hit(p: &MrProject, facet: &str, game: &str) -> Hit {
     Hit {
         source: "modrinth".into(),
         project: p.id.clone(),
@@ -489,7 +484,7 @@ fn modrinth_hit(p: &MrProject, facet: &str) -> Hit {
         license: String::new(),
         page_url: format!("https://modrinth.com/{facet}/{}", p.slug),
         version: None,
-        game: Some(GAME_VERSION.to_string()),
+        game: Some(game.to_string()),
         installable: true,
         reason: None,
         official: false,
@@ -891,9 +886,18 @@ fn parse_modrinth_versions(json: &Value) -> Vec<MrVer> {
         .unwrap_or_default()
 }
 
-async fn modrinth_versions(state: &AppState, project: &str) -> Result<Vec<MrVer>, String> {
-    let url =
-        format!("{MODRINTH_BASE}/project/{project}/version?game_versions={MODRINTH_GAME_VERSIONS}");
+/// Modrinth's version list for `["<game>"]`, percent-encoded. Version ids are
+/// only letters, digits, `.`, `_` and `-` (checked where they are read).
+fn modrinth_versions_url(project: &str, game: &str) -> String {
+    format!("{MODRINTH_BASE}/project/{project}/version?game_versions=%5B%22{game}%22%5D")
+}
+
+async fn modrinth_versions(
+    state: &AppState,
+    project: &str,
+    game: &str,
+) -> Result<Vec<MrVer>, String> {
+    let url = modrinth_versions_url(project, game);
     let json: Value = serde_json::from_slice(&fetch_bytes(state, &url, 4 * 1024 * 1024).await?)
         .map_err(|e| e.to_string())?;
     Ok(parse_modrinth_versions(&json))
@@ -959,6 +963,7 @@ async fn registry_candidate(
     game: &Path,
     kind: Kind,
     id: &str,
+    mc: &str,
 ) -> Result<Candidate, String> {
     let index = load_index(state, game).await?;
     let p = index
@@ -975,8 +980,8 @@ async fn registry_candidate(
     let version = p
         .versions
         .iter()
-        .find(|v| v.game == GAME_VERSION && v.file.is_some())
-        .ok_or_else(|| format!("No version of {} is made for {GAME_VERSION}.", p.name))?;
+        .find(|v| v.game == mc && v.file.is_some())
+        .ok_or_else(|| format!("No version of {} is made for {mc}.", p.name))?;
     let Some(file) = version.file.as_ref() else {
         return Err(format!(
             "No file is listed for {} {}.",
@@ -1032,7 +1037,7 @@ fn curseforge_key() -> Result<String, String> {
     Ok(key)
 }
 
-fn curseforge_hit(addon: &CfAddon) -> Hit {
+fn curseforge_hit(addon: &CfAddon, game: &str) -> Hit {
     Hit {
         source: "curseforge".into(),
         project: addon.id.to_string(),
@@ -1051,7 +1056,7 @@ fn curseforge_hit(addon: &CfAddon) -> Hit {
         license: String::new(),
         page_url: "https://www.curseforge.com/minecraft/texture-packs".into(),
         version: None,
-        game: Some(GAME_VERSION.to_string()),
+        game: Some(game.to_string()),
         installable: true,
         reason: None,
         official: false,
@@ -1066,6 +1071,7 @@ async fn curseforge_candidate(
     state: &AppState,
     project: &str,
     name: &str,
+    game: &str,
 ) -> Result<Candidate, String> {
     let mod_id: i32 = project
         .parse()
@@ -1076,10 +1082,12 @@ async fn curseforge_candidate(
         .await
         .map_err(|e| e.to_string())?
         .into_iter()
-        .find(|f| f.game_versions.iter().any(|g| g == GAME_VERSION))
-        .ok_or(
-            "CurseForge has no file for Minecraft 26.3 for this pack, so nothing was installed.",
-        )?;
+        .find(|f| f.game_versions.iter().any(|g| g == game))
+        .ok_or_else(|| {
+            format!(
+                "CurseForge has no file for Minecraft {game} for this pack, so nothing was installed."
+            )
+        })?;
     if file.sha1.trim().is_empty() {
         return Err("CurseForge lists no checksum for this file, so nothing was installed.".into());
     }
@@ -1108,12 +1116,13 @@ async fn modrinth_candidate(
     kind: Kind,
     project: &str,
     name: &str,
+    game: &str,
 ) -> Result<Candidate, String> {
-    let v = modrinth_versions(state, project)
+    let v = modrinth_versions(state, project, game)
         .await?
         .into_iter()
-        .find(|v| v.game_versions.iter().any(|g| g == GAME_VERSION))
-        .ok_or_else(|| format!("Modrinth has no version made for {GAME_VERSION}."))?;
+        .find(|v| v.game_versions.iter().any(|g| g == game))
+        .ok_or_else(|| format!("Modrinth has no version made for {game}."))?;
     let file = v.file;
     if !file.url.starts_with(MODRINTH_CDN) {
         return Err(
@@ -1197,7 +1206,8 @@ async fn install_modpack(
         ));
     }
     let index = load_index(state, game).await?;
-    let candidate = registry_candidate(state, game, Kind::Modpack, project_id).await?;
+    let mc = horizon_instances::active_game_version(state)?;
+    let candidate = registry_candidate(state, game, Kind::Modpack, project_id, &mc).await?;
     let bytes = download(state, &candidate.url, candidate.size).await?;
     if !checksum_matches(candidate.algo, &bytes, &candidate.checksum) {
         return Err("The downloaded modpack doesn't match the checksum its source lists, so it was not installed.".into());
@@ -1205,7 +1215,7 @@ async fn install_modpack(
     if let Some((key, signature)) = &candidate.signature {
         verify_signature(key, signature, &bytes)?;
     }
-    let pack = horizon_modpacks::open_pack(&bytes, GAME_VERSION)?;
+    let pack = horizon_modpacks::open_pack(&bytes, &mc)?;
 
     let mut mods = Vec::with_capacity(pack.manifest.mods.len());
     for entry in &pack.manifest.mods {
@@ -1281,9 +1291,10 @@ pub async fn horizon_registry_search(
             kind.key()
         ));
     }
+    let mc = horizon_instances::active_game_version(&state)?;
     if let (Some(facet), "modrinth") = (kind.modrinth_facet(), source.as_str()) {
         let filters = SearchFilters {
-            game_version: GAME_VERSION.to_string(),
+            game_version: mc.clone(),
             sort: "downloads".to_string(),
             ..SearchFilters::default()
         };
@@ -1297,7 +1308,7 @@ pub async fn horizon_registry_search(
             results: found
                 .projects
                 .iter()
-                .map(|p| modrinth_hit(p, facet))
+                .map(|p| modrinth_hit(p, facet, &mc))
                 .collect(),
             categories: Vec::new(),
             tags: Vec::new(),
@@ -1319,7 +1330,11 @@ pub async fn horizon_registry_search(
         return Ok(SearchResult {
             source,
             kind: kind.key().into(),
-            results: found.addons.iter().map(curseforge_hit).collect(),
+            results: found
+                .addons
+                .iter()
+                .map(|a| curseforge_hit(a, &mc))
+                .collect(),
             categories: Vec::new(),
             tags: Vec::new(),
             index_generated: None,
@@ -1331,7 +1346,7 @@ pub async fn horizon_registry_search(
         .projects
         .iter()
         .filter(|p| p.kind == kind.key() && hc::valid_id(&p.id))
-        .map(|p| registry_hit(&index, p, kind))
+        .map(|p| registry_hit(&index, p, kind, &mc))
         .collect();
     Ok(SearchResult {
         source,
@@ -1390,10 +1405,11 @@ pub async fn horizon_registry_install(
     } else {
         None
     };
+    let mc = horizon_instances::active_game_version(&state)?;
     let candidate = match source.as_str() {
-        "horizon" => registry_candidate(&state, &game, kind, &args.project).await?,
-        "curseforge" => curseforge_candidate(&state, &args.project, &args.name).await?,
-        _ => modrinth_candidate(&state, kind, &args.project, &args.name).await?,
+        "horizon" => registry_candidate(&state, &game, kind, &args.project, &mc).await?,
+        "curseforge" => curseforge_candidate(&state, &args.project, &args.name, &mc).await?,
+        _ => modrinth_candidate(&state, kind, &args.project, &args.name, &mc).await?,
     };
     let target = target_rel(kind, &args.project, &candidate.file_name, world.as_deref())?;
     let path = record_path(&game, &target)?;
@@ -1461,7 +1477,7 @@ pub async fn horizon_registry_install(
     Ok(record)
 }
 
-fn registry_latest(index: &Index, kind: &str, id: &str) -> Option<String> {
+fn registry_latest(index: &Index, kind: &str, id: &str, game: &str) -> Option<String> {
     index
         .projects
         .iter()
@@ -1469,7 +1485,7 @@ fn registry_latest(index: &Index, kind: &str, id: &str) -> Option<String> {
         .and_then(|p| {
             p.versions
                 .iter()
-                .find(|v| v.game == GAME_VERSION && v.file.is_some())
+                .find(|v| v.game == game && v.file.is_some())
         })
         .map(|v| v.version.clone())
 }
@@ -1489,19 +1505,21 @@ pub async fn horizon_registry_installed(
     } else {
         None
     };
+    // The list still shows when the version can't be read; it just offers no updates.
+    let mc = horizon_instances::active_game_version(&state).unwrap_or_default();
     let mut out = Vec::with_capacity(records.len());
     for rec in records {
         let latest = if rec.source == "horizon" {
             index
                 .as_ref()
-                .and_then(|i| registry_latest(i, &rec.kind, &rec.project))
-        } else if rec.source == "modrinth" {
-            modrinth_versions(&state, &rec.project)
+                .and_then(|i| registry_latest(i, &rec.kind, &rec.project, &mc))
+        } else if rec.source == "modrinth" && !mc.is_empty() {
+            modrinth_versions(&state, &rec.project, &mc)
                 .await
                 .ok()
                 .and_then(|vs| {
                     vs.into_iter()
-                        .find(|v| v.game_versions.iter().any(|g| g == GAME_VERSION))
+                        .find(|v| v.game_versions.contains(&mc))
                         .map(|v| v.version)
                 })
         } else {
@@ -1611,7 +1629,7 @@ mod tests {
     #[test]
     fn horizon_registry_hit_prefers_game_version_and_respects_revocation() {
         let index = parse_index(SAMPLE).unwrap();
-        let hud = registry_hit(&index, &index.projects[0], Kind::Mod);
+        let hud = registry_hit(&index, &index.projects[0], Kind::Mod, "26.3");
         assert!(
             hud.installable,
             "a 26.3 version exists and the sample revocation is for another hash"
@@ -1619,10 +1637,20 @@ mod tests {
         assert_eq!(hud.version.as_deref(), Some("0.2.0"));
         assert!(hud.official);
 
-        let old = registry_hit(&index, &index.projects[1], Kind::ResourcePack);
+        let old = registry_hit(&index, &index.projects[1], Kind::ResourcePack, "26.3");
         assert!(!old.installable);
         assert!(!old.runs);
         assert!(old.reason.unwrap().contains("26.3"));
+    }
+
+    #[test]
+    fn horizon_registry_offers_what_fits_the_builds_game_version() {
+        let index = parse_index(SAMPLE).unwrap();
+        let newer = registry_hit(&index, &index.projects[0], Kind::Mod, "26.4.1");
+        assert!(!newer.installable);
+        assert!(newer.reason.unwrap().contains("26.4.1"));
+        assert!(modrinth_versions_url("abc", "26.4.1")
+            .ends_with("/project/abc/version?game_versions=%5B%2226.4.1%22%5D"));
     }
 
     #[test]
@@ -1632,7 +1660,7 @@ mod tests {
             .projects
             .iter()
             .filter(|p| p.kind == "resourcepack" || p.kind == "mod")
-            .map(|p| registry_hit(&index, p, Kind::Mod))
+            .map(|p| registry_hit(&index, p, Kind::Mod, "26.3"))
             .collect();
         let by_default = filter_hits(hits.clone(), "", &[], &[], false);
         assert_eq!(by_default.len(), 1);
@@ -1767,7 +1795,7 @@ mod tests {
         assert_eq!(versions[0].file.name, "pack.zip");
         assert_eq!(versions[0].file.size, 9);
         assert_eq!(versions[0].file.sha512, "DD");
-        assert!(versions[0].game_versions.iter().any(|g| g == GAME_VERSION));
+        assert!(versions[0].game_versions.iter().any(|g| g == "26.3"));
     }
 
     #[test]

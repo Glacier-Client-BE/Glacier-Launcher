@@ -24,8 +24,15 @@
   import { deferDelete } from './ui/undo'
   import Cover from './components/Cover.svelte'
 
-  let { onBack, onToast }: { onBack?: () => void; onToast?: (m: string, kind?: string) => void } =
-    $props()
+  let {
+    onBack,
+    onToast,
+    onOpenClients,
+  }: {
+    onBack?: () => void
+    onToast?: (m: string, kind?: string) => void
+    onOpenClients?: () => void
+  } = $props()
 
   type LeviLaminaMod = {
     repo_owner: string
@@ -33,9 +40,14 @@
     name: string
     description: string
     avatar_url: string
-    latest_version: string
     stars: number
+    levilamina: string
+    requires: string[]
+    compatible: boolean | null
   }
+
+  /** `null` until checked, so the install notice does not flash. */
+  let loaderInstalled = $state<boolean | null>(null)
 
   let levModsQuery = $state('')
   let levModsSearching = $state(false)
@@ -69,7 +81,7 @@
   }
 
   /** Port of `LevModsSearchAsync`. */
-  const LEV_KEY = 'levilamina-mods'
+  const LEV_KEY = 'levilamina-mods-v5'
   function filterLev(all: LeviLaminaMod[]): LeviLaminaMod[] {
     const q = levModsQuery.trim().toLowerCase()
     return q
@@ -77,6 +89,18 @@
           (m) => m.name.toLowerCase().includes(q) || m.description.toLowerCase().includes(q),
         )
       : all
+  }
+
+  /** Holds on to `list`, so a newer search cannot shift the answers onto other mods. */
+  async function loadStatuses(list: LeviLaminaMod[]) {
+    try {
+      const statuses = await invoke<LevModStatus[]>('levilamina_mod_statuses', {
+        repoNames: list.map((m) => m.repo_name),
+      })
+      list.forEach((m, i) => (levStatus[key(m)] = statuses[i]))
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
   }
 
   async function levModsSearchAsync() {
@@ -94,15 +118,11 @@
         ttlMs: 60_000,
         onUpdate: (fresh) => {
           levModsResults = filterLev(fresh)
+          loadStatuses(fresh)
         },
       })
       levModsResults = filterLev(all)
-      for (const m of levModsResults) {
-        levStatus[key(m)] = await invoke<LevModStatus>('levilamina_mod_status', {
-          repoOwner: m.repo_owner,
-          repoName: m.repo_name,
-        }).catch((): LevModStatus => 'missing')
-      }
+      await loadStatuses(all)
     } catch (e) {
       levModsError = String(e)
     } finally {
@@ -127,7 +147,6 @@
         await invoke('download_levilamina_mod', {
           repoOwner: m.repo_owner,
           repoName: m.repo_name,
-          latestVersion: m.latest_version,
           modName: m.name,
         })
         levStatus[key(m)] = 'enabled'
@@ -200,6 +219,16 @@
     if (debounceTimer) clearTimeout(debounceTimer)
     unlisten?.()
   })
+
+  function requirement(m: LeviLaminaMod): string {
+    const also = m.requires.length ? `. Also needs ${m.requires.join(', ')}` : ''
+    const older = m.compatible === false ? 'Newest version needs' : 'Needs'
+    return `${older} LeviLamina ${m.levilamina}${also}`
+  }
+
+  invoke<boolean>('levilamina_client_installed')
+    .then((v) => (loaderInstalled = v))
+    .catch(() => (loaderInstalled = false))
 
   // Port of `OpenLeviLaminaMods`: search once on open.
   levModsSearchAsync()
@@ -302,6 +331,27 @@
     justify-content: center;
     padding: 12px 0;
   }
+  .lev-warn { color: var(--text); font-weight: 600; }
+  .lev-need {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 0 24px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    font-size: 12px;
+  }
+  @media (max-width: 900px) {
+    .lev-layout { grid-template-columns: minmax(0, 1fr); }
+    .lev-aside { display: none; }
+    .lev-body { padding-right: 24px; }
+    .lev-need, .lev-search { margin-right: 24px; }
+    .lev-body .cv-grid, .lev-list:not(.grid-view) { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>
 
 {#snippet headerActions()}
@@ -361,6 +411,7 @@
     <button
       type="button"
       class="btn-sm btn-primary lev-install"
+      disabled={loaderInstalled === false}
       data-tooltip={t('tt.install')}
       aria-label={t('tt.install')}
       onclick={() => handleLevModInstall(m)}
@@ -385,6 +436,18 @@
     onkeydown={(e) => e.stopPropagation()}
   />
 </div>
+{#if loaderInstalled === false}
+  <div class="lev-need" role="status">
+    <span>Mods need LeviLamina. Install it on the Clients page first, then come back here.</span>
+    {#if onOpenClients}
+      <button type="button" class="btn-sm btn-primary" onclick={onOpenClients}>Open Clients</button>
+    {/if}
+  </div>
+{:else if loaderInstalled}
+  <div class="lev-need" role="status">
+    <span>Experimental: mods install, but the game may not load them yet.</span>
+  </div>
+{/if}
 {#if levModsResults.length > 0 && !levModsSearching}
   <div class="lev-count">{levModsResults.length} mods from the LeviLamina catalog</div>
 {/if}
@@ -442,13 +505,13 @@
         </div>
         <div class="cv-body">
           <div class="cv-title" title={m.name}>{m.name}</div>
-          <div class="cv-sub" title={`v${m.latest_version}`}>
-            <span class="lev-dim">v{m.latest_version}</span>
+          <div class="cv-sub">
             <span class="lev-dim"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg> {m.stars}</span>
           </div>
           {#if m.description}
             <p class="cv-desc">{m.description}</p>
           {/if}
+          <span class="lev-dim" class:lev-warn={m.compatible === false}>{requirement(m)}</span>
           <div class="cv-actions">
             {@render modActions(m)}
           </div>
@@ -477,7 +540,6 @@
           <div class="client-card-meta" title={m.name}>
             <span class="client-card-name lev-name">{m.name}</span>
             <span class="client-card-sub lev-sub">
-              <span class="lev-dim">v{m.latest_version}</span>
               <span class="lev-dim"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg> {m.stars}</span>
             </span>
           </div>
@@ -488,6 +550,7 @@
         {#if m.description}
           <p class="client-card-desc">{m.description}</p>
         {/if}
+        <span class="lev-dim" class:lev-warn={m.compatible === false}>{requirement(m)}</span>
       </div>
     {/each}
     </div>

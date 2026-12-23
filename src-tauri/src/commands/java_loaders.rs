@@ -215,6 +215,18 @@ pub async fn install_loader(
         ModLoaderKind::Vanilla => unreachable!("handled above"),
     };
 
+    // Fabric and Quilt profiles only name their libraries. A failure here
+    // isn't fatal: the next launch downloads whatever is still missing.
+    if matches!(kind, ModLoaderKind::Fabric | ModLoaderKind::Quilt) {
+        emit_progress("Downloading loader libraries...");
+        if let Err(e) = gl_java::InstallService::new()
+            .repair_libraries(&profile_id, &root_dir)
+            .await
+        {
+            emit_progress(&format!("Libraries will be downloaded at launch ({e})."));
+        }
+    }
+
     let svc = state
         .java_instances
         .lock()

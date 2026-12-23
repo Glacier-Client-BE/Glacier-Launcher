@@ -1,6 +1,6 @@
 //! Horizon (<https://github.com/horizon-rust/horizon>, MIT): a native Rust
-//! rewrite of Minecraft Java Edition 26.3, shipped as the rolling `nightly`
-//! GitHub release.
+//! rewrite of Minecraft Java Edition, shipped as the rolling `nightly`
+//! GitHub release. Each build declares its game version in `research-lock.json`.
 //!
 //! This module is the pure half of the integration: which release asset to
 //! download, how to read `SHA256SUMS`, where each build lives on disk, the
@@ -34,7 +34,11 @@ pub const RELEASE_API_URL: &str =
 pub const RELEASE_TAG: &str = "nightly";
 pub const ZIP_ASSET_NAME: &str = "horizon-windows-x64.zip";
 pub const SUMS_ASSET_NAME: &str = "SHA256SUMS";
+/// The game version assumed when no installed build says otherwise (builds
+/// from before the version moved). Ask [`build_game_version`] for a build's own.
 pub const MINECRAFT_VERSION: &str = "26.3";
+/// Shipped at the root of every build; `horizon-prepare` reads it too.
+pub const LOCK_FILE: &str = "research-lock.json";
 pub const JAVA_MAJOR: u32 = 25;
 pub const CLIENT_EXE: &str = "horizon-client.exe";
 pub const PREPARE_EXE: &str = "horizon-prepare.exe";
@@ -662,9 +666,8 @@ impl HorizonLayout {
         self.downloads_dir().join(format!("{id}.zip"))
     }
 
-    pub fn server_jar_path(&self) -> PathBuf {
-        self.downloads_dir()
-            .join(format!("server-{MINECRAFT_VERSION}.jar"))
+    pub fn server_jar_path(&self, version: &str) -> PathBuf {
+        self.downloads_dir().join(format!("server-{version}.jar"))
     }
 
     pub fn game_dir(&self) -> PathBuf {
@@ -803,10 +806,78 @@ pub fn is_built(build_dir: &Path) -> bool {
     build_dir.join(CLIENT_EXE).is_file()
 }
 
-/// The prepared resources folder: `<build>/.local/horizon-client/<version>`.
-/// When several exist (a rebuilt version), the last in name order wins.
+/// What a build's `research-lock.json` asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildGame {
+    pub version: String,
+    pub java_major: u32,
+}
+
+// The version goes into paths and URLs.
+fn is_version_id(v: &str) -> bool {
+    !v.is_empty()
+        && v != "."
+        && v != ".."
+        && v.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+}
+
+fn read_lock(build_dir: &Path) -> Result<Option<BuildGame>> {
+    let text = match std::fs::read_to_string(build_dir.join(LOCK_FILE)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let unknown = || {
+        ClientsError::InvalidInput(format!(
+            "Can't tell which Minecraft version this Horizon build needs: its {LOCK_FILE} has no valid version."
+        ))
+    };
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| unknown())?;
+    let version = value["minecraft"]["version"]
+        .as_str()
+        .filter(|v| is_version_id(v))
+        .ok_or_else(unknown)?;
+    Ok(Some(BuildGame {
+        version: version.to_string(),
+        java_major: value["minecraft"]["java_major"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(JAVA_MAJOR),
+    }))
+}
+
+/// The declaration of a newly unpacked build. No guessing: preparing with the
+/// wrong game files would be worse than saying the version is unknown.
+pub fn declared_game(build_dir: &Path) -> Result<BuildGame> {
+    read_lock(build_dir)?.ok_or_else(|| {
+        ClientsError::NotFound(format!(
+            "Can't tell which Minecraft version this Horizon build needs ({LOCK_FILE} is missing), so it was not set up. Update Glacier Launcher or pick another build."
+        ))
+    })
+}
+
+/// The game version of a build already on disk: its declaration, else the
+/// folder it was prepared into, else [`MINECRAFT_VERSION`].
+pub fn build_game_version(build_dir: &Path) -> Result<String> {
+    if let Some(game) = read_lock(build_dir)? {
+        return Ok(game.version);
+    }
+    Ok(resources_dir(build_dir)
+        .and_then(|d| d.file_name()?.to_str().map(str::to_owned))
+        .unwrap_or_else(|| MINECRAFT_VERSION.to_string()))
+}
+
+/// The prepared resources folder: `<build>/.local/horizon-client/<version>`,
+/// the declared version's only. A build that declares none takes the last
+/// folder in name order.
 pub fn resources_dir(build_dir: &Path) -> Option<PathBuf> {
     let parent = build_dir.join(".local").join("horizon-client");
+    match read_lock(build_dir) {
+        Ok(Some(game)) => return Some(parent.join(game.version)).filter(|p| p.is_dir()),
+        Ok(None) => {}
+        Err(_) => return None,
+    }
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&parent)
         .ok()?
         .flatten()
@@ -882,7 +953,7 @@ pub fn session_json(
 }
 
 /// `downloads.server.url` and `downloads.server.sha1` from a Mojang version
-/// JSON, the source of the 26.3 server jar that `horizon-prepare` needs.
+/// JSON, the source of the server jar that `horizon-prepare` needs.
 pub fn server_jar_from_version_json(text: &str) -> Result<(String, String)> {
     let value: serde_json::Value = serde_json::from_str(text)?;
     let server = value
@@ -905,16 +976,72 @@ pub fn server_jar_from_version_json(text: &str) -> Result<(String, String)> {
     Ok((url.to_string(), sha1.to_ascii_lowercase()))
 }
 
-/// `true` when `mc_dir` already holds a complete 26.3 client: the version
-/// JSON, the client jar, and the libraries and assets folders that
-/// `horizon-prepare` imports from. Used to reuse an official-launcher
-/// install instead of downloading a second copy.
-pub fn has_vanilla_26_3(mc_dir: &Path) -> bool {
-    let version = mc_dir.join("versions").join(MINECRAFT_VERSION);
-    version.join(format!("{MINECRAFT_VERSION}.json")).is_file()
-        && version.join(format!("{MINECRAFT_VERSION}.jar")).is_file()
+/// `true` when `mc_dir` already holds a complete client of `version`: the
+/// version JSON, the client jar, the libraries folder and every sound of its
+/// asset index. Used to reuse an official-launcher install instead of
+/// downloading a second copy.
+pub fn has_vanilla(mc_dir: &Path, version: &str) -> bool {
+    let dir = mc_dir.join("versions").join(version);
+    dir.join(format!("{version}.json")).is_file()
+        && dir.join(format!("{version}.jar")).is_file()
         && mc_dir.join("libraries").is_dir()
-        && mc_dir.join("assets").is_dir()
+        && has_sound_objects(mc_dir, &dir.join(format!("{version}.json")))
+}
+
+/// `(name, sha1, size)` of what `horizon-prepare sounds` copies.
+fn sound_entries(index: &Path) -> Option<Vec<(String, String, u64)>> {
+    let value: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(index).ok()?).ok()?;
+    value["objects"]
+        .as_object()?
+        .iter()
+        .filter(|(name, _)| {
+            *name == "minecraft/sounds.json" || name.starts_with("minecraft/sounds/")
+        })
+        .map(|(name, o)| {
+            Some((
+                name.clone(),
+                o["hash"].as_str()?.to_string(),
+                o["size"].as_u64()?,
+            ))
+        })
+        .collect()
+}
+
+fn has_size(path: &Path, size: u64) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == size)
+}
+
+// Presence and size only: hashing ~380 MB on every check is too slow, and
+// `horizon-prepare` verifies each SHA-1 as it copies.
+fn has_sound_objects(mc_dir: &Path, version_json: &Path) -> bool {
+    let id = std::fs::read_to_string(version_json)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v["assetIndex"]["id"].as_str().map(str::to_owned));
+    let Some(id) = id.filter(|id| is_version_id(id)) else {
+        return false;
+    };
+    let assets = mc_dir.join("assets");
+    let Some(sounds) = sound_entries(&assets.join("indexes").join(format!("{id}.json"))) else {
+        return false;
+    };
+    sounds.iter().all(|(_, hash, size)| {
+        hash.len() == 40
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+            && has_size(&assets.join("objects").join(&hash[..2]).join(hash), *size)
+    })
+}
+
+/// Whether the prepared resources hold every sound. `--prepare` alone copies
+/// none, so a build without them plays silent.
+pub fn has_prepared_sounds(resources: &Path) -> bool {
+    sound_entries(&resources.join("asset-index.json")).is_some_and(|sounds| {
+        sounds.iter().all(|(name, _, size)| {
+            !name.split('/').any(|p| p == "..")
+                && has_size(&resources.join("assets").join(name), *size)
+        })
+    })
 }
 
 /// The Java home (the folder above `bin`) for a `javaw.exe` path. Prepare
@@ -1137,7 +1264,7 @@ not-a-hash  junk.txt
             PathBuf::from("/x/horizon").join("builds").join("abc")
         );
         assert!(l.game_dir().ends_with("game"));
-        assert!(l.server_jar_path().ends_with("server-26.3.jar"));
+        assert!(l.server_jar_path("26.3").ends_with("server-26.3.jar"));
     }
 
     #[test]
@@ -1297,15 +1424,90 @@ not-a-hash  junk.txt
     fn vanilla_check_needs_json_jar_libraries_and_assets() {
         let dir = tempfile::tempdir().unwrap();
         let mc = dir.path();
-        assert!(!has_vanilla_26_3(mc));
+        assert!(!has_vanilla(mc, "26.3"));
         let v = mc.join("versions").join("26.3");
         std::fs::create_dir_all(&v).unwrap();
         std::fs::write(v.join("26.3.json"), b"{}").unwrap();
         std::fs::write(v.join("26.3.jar"), b"").unwrap();
         std::fs::create_dir_all(mc.join("libraries")).unwrap();
-        assert!(!has_vanilla_26_3(mc));
+        assert!(!has_vanilla(mc, "26.3"));
         std::fs::create_dir_all(mc.join("assets")).unwrap();
-        assert!(has_vanilla_26_3(mc));
+        // An interrupted download: the folders exist, the sounds don't.
+        assert!(!has_vanilla(mc, "26.3"));
+        std::fs::write(v.join("26.3.json"), br#"{"assetIndex":{"id":"34"}}"#).unwrap();
+        let hash = "a".repeat(40);
+        std::fs::create_dir_all(mc.join("assets/indexes")).unwrap();
+        std::fs::write(
+            mc.join("assets/indexes/34.json"),
+            format!(
+                r#"{{"objects":{{"minecraft/sounds/a.ogg":{{"hash":"{hash}","size":2}},"minecraft/lang/x.json":{{"hash":"{}","size":9}}}}}}"#,
+                "b".repeat(40)
+            ),
+        )
+        .unwrap();
+        assert!(!has_vanilla(mc, "26.3"));
+        std::fs::create_dir_all(mc.join("assets/objects/aa")).unwrap();
+        std::fs::write(mc.join("assets/objects/aa").join(&hash), b"ok").unwrap();
+        assert!(has_vanilla(mc, "26.3"));
+        assert!(!has_vanilla(mc, "26.4.1"));
+    }
+
+    #[test]
+    fn prepared_sounds_need_every_file_of_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let res = dir.path();
+        assert!(!has_prepared_sounds(res));
+        std::fs::write(
+            res.join("asset-index.json"),
+            br#"{"objects":{"minecraft/sounds.json":{"hash":"x","size":2}}}"#,
+        )
+        .unwrap();
+        assert!(!has_prepared_sounds(res));
+        std::fs::create_dir_all(res.join("assets/minecraft")).unwrap();
+        std::fs::write(res.join("assets/minecraft/sounds.json"), b"{}").unwrap();
+        assert!(has_prepared_sounds(res));
+    }
+
+    fn write_lock(build: &Path, version: &str) {
+        std::fs::write(
+            build.join(LOCK_FILE),
+            format!(r#"{{"minecraft":{{"version":"{version}","java_major":26}}}}"#),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_build_declares_its_game_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let build = dir.path();
+        assert!(declared_game(build).is_err());
+        assert_eq!(build_game_version(build).unwrap(), "26.3");
+        write_lock(build, "26.4.1");
+        assert_eq!(
+            declared_game(build).unwrap(),
+            BuildGame {
+                version: "26.4.1".into(),
+                java_major: 26
+            }
+        );
+        assert_eq!(build_game_version(build).unwrap(), "26.4.1");
+        for bad in ["..", "26/4", ""] {
+            write_lock(build, bad);
+            assert!(declared_game(build).is_err(), "{bad:?}");
+            assert!(build_game_version(build).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn resources_follow_the_declared_version_not_name_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let build = dir.path();
+        let parent = build.join(".local").join("horizon-client");
+        std::fs::create_dir_all(parent.join("26.9")).unwrap();
+        write_lock(build, "26.10");
+        assert_eq!(resources_dir(build), None);
+        std::fs::create_dir_all(parent.join("26.10")).unwrap();
+        assert_eq!(resources_dir(build), Some(parent.join("26.10")));
     }
 
     #[test]

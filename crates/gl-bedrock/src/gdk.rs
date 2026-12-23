@@ -261,6 +261,25 @@ pub fn parse_releases(body: &str) -> Result<Vec<WuVersion>> {
     Ok(out)
 }
 
+/// Why a listed build cannot be installed, in words for the user, or `None`
+/// when it can. The list and the download command both ask here, so a row never
+/// offers a download that would be refused.
+pub fn install_block(version: &WuVersion) -> Option<&'static str> {
+    if !version.source.eq_ignore_ascii_case(SOURCE) {
+        return None;
+    }
+    let url = version.download_url.to_ascii_lowercase();
+    if url.ends_with(".msixvc") {
+        Some("Newer Microsoft package type that can't be unpacked here. Get it from the Microsoft Store.")
+    } else if !url.starts_with("https://") {
+        Some("No secure download link is available.")
+    } else if require_sha256(version).is_err() {
+        Some("No checksum was published, so the download can't be verified.")
+    } else {
+        None
+    }
+}
+
 /// Returns the published SHA-256 for a GDK entry, lowercased, or refuses. An
 /// entry without a well-formed digest cannot be verified, so it must not be
 /// installed. Stricter than `gl_download`, which skips any digest that starts
@@ -309,6 +328,29 @@ pub fn repo() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_verifiable_unpackable_builds_are_installable() {
+        // Trimmed from historical_versions.json: MSIXVC over http, no digest.
+        let listed = parse_historical(
+            r#"{"previewVersions":[],"releaseVersions":[{"version":"Release 1.21.120.4",
+                "urls":["http://assets1.xboxlive.com/x/Microsoft.MinecraftUWP_1.21.12004.0_x64__8wekyb3d8bbwe.msixvc"]}]}"#,
+        )
+        .unwrap();
+        assert!(install_block(&listed[0]).unwrap().contains("Store"));
+
+        let mut zip = WuVersion {
+            source: SOURCE.into(),
+            download_url: "https://example.invalid/a.zip".into(),
+            sha256: "ab".repeat(32),
+            ..Default::default()
+        };
+        assert_eq!(install_block(&zip), None);
+        zip.sha256.clear();
+        assert!(install_block(&zip).is_some());
+        // Windows Update entries carry neither a URL nor a digest.
+        assert_eq!(install_block(&WuVersion::default()), None);
+    }
 
     #[test]
     fn accepts_the_two_published_asset_families() {

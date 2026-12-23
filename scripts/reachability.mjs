@@ -219,7 +219,7 @@ function install() {
       if (!el) return null
       const from = window.__glView()
       el.click()
-      for (let i = 0; i < 4 && window.__glView() === from; i++) await sleep(35)
+      for (let i = 0; i < 8 && window.__glView() === from; i++) await sleep(40)
       return window.__glView()
     },
     /** Closes whatever is still covering the screen; true when something was. */
@@ -296,7 +296,10 @@ async function crawl(edition, expected) {
           // Covered by something an earlier click left open: start clean, once.
           await restart(edition)
           await call('open', from)
-          landed = await call('click', key)
+          for (let i = 0; landed === null && i < 10; i++) {
+            landed = await call('click', key)
+            if (landed === null) await new Promise((r) => setTimeout(r, 300))
+          }
         }
         trace(from, '>', key, '=>', landed)
         const path = [...found[from].path, label]
@@ -306,6 +309,8 @@ async function crawl(edition, expected) {
         }
         previous = { clicks, path }
         if (clicks === 3) continue
+        // Opened just now? Then its buttons are a screen's, not a menu's.
+        if ((await call('view')) !== from) continue
         // Still here: entries that just appeared belong to a menu and cost one more click.
         const menu = (await call('list')).filter((c) => !before.has(c.key) && !pressed.has(c.key)).slice(0, 14)
         for (const [n, entry] of menu.entries()) {
@@ -316,10 +321,24 @@ async function crawl(edition, expected) {
             // Some menus stay open across a visit elsewhere; pressing again would close them.
             if (!(await call('list')).some((c) => c.key === entry.key)) await call('click', key)
           }
-          const to = await call('click', entry.key)
+          let to = await call('click', entry.key)
+          if (to === null) {
+            // The menu had closed, or its button was still busy or loading.
+            // Start clean and keep trying for a few seconds.
+            await restart(edition)
+            await call('open', from)
+            for (let i = 0; to === null && i < 10; i++) {
+              if (!(await call('list')).some((c) => c.key === entry.key)) await call('click', key)
+              await new Promise((r) => setTimeout(r, 400))
+              to = await call('click', entry.key)
+            }
+          }
           trace(from, '>', label, '>', entry.key, '=>', to)
           if (to && to !== from) note(to, clicks + 1, [...path, entry.label], next)
-          else previous = { clicks: clicks + 1, path: [...path, entry.label] }
+          else {
+            previous = { clicks: clicks + 1, path: [...path, entry.label] }
+            await new Promise((r) => setTimeout(r, 150))
+          }
         }
         if (menu.length) {
           await creditLate()

@@ -17,10 +17,12 @@
     settings,
     onChange,
     onOpenMcVersions,
+    onOpenProfile,
   }: {
     settings: LauncherSettings
     onChange: (next: LauncherSettings) => void
     onOpenMcVersions?: () => void
+    onOpenProfile?: () => void
   } = $props()
 
   const CLIENT_ICONS: Record<string, string> = {
@@ -190,7 +192,6 @@
     onChange({ ...settings, ProfileDisplayMode: next })
   }
 
-  let rpcBusy = $state(false)
 
   // Once per launch: renew the Discord token if it expired and pull the current
   // avatar/username, so the footer picture doesn't go stale after ~7 days.
@@ -206,19 +207,9 @@
       .catch((err) => showNotice(errorText(err)))
   })
 
-  async function toggleDiscordRpc() {
-    if (rpcBusy) return
-    rpcBusy = true
-    const enabling = !settings.DiscordRichPresence
-    try {
-      await invoke(enabling ? 'start_discord_presence' : 'stop_discord_presence')
-    } catch (err) {
-      // Still flip the persisted preference (deliberate), but say it failed.
-      showNotice(`Discord RPC ${enabling ? 'start' : 'stop'} failed: ${errorText(err)}`)
-    } finally {
-      rpcBusy = false
-    }
-    onChange({ ...settings, DiscordRichPresence: enabling })
+  // The backend follows this setting by itself.
+  function toggleDiscordRpc() {
+    onChange({ ...settings, DiscordRichPresence: !settings.DiscordRichPresence })
   }
 
   // --- Phase 4: running Java instances badge -------------------------------
@@ -319,6 +310,7 @@
   {/if}
 
   <div class="footer-profile-area" use:portal={'tb-account'}>
+    <button type="button" class="profile-open" aria-label="Profile: {footerName}" data-tooltip="Open profile" onclick={() => onOpenProfile?.()} onmousedown={(e) => e.stopPropagation()}>
     <span class="avatar-wrap">
     {#if useMcHeadSprite}
       <span
@@ -351,6 +343,7 @@
       <span class="username" title={footerName}>{footerName}</span>
       <span class="user-handle" title={footerHandle}>{footerHandle}</span>
     </div>
+    </button>
 
     <button
       type="button"
@@ -372,7 +365,6 @@
       aria-pressed={settings.DiscordRichPresence}
       aria-label={settings.DiscordRichPresence ? 'Disable Discord RPC' : 'Enable Discord RPC'}
       data-tooltip={settings.DiscordRichPresence ? 'Disable Discord RPC' : 'Enable Discord RPC'}
-      disabled={rpcBusy}
       onclick={(e) => {
         e.stopPropagation()
         toggleDiscordRpc()
@@ -504,7 +496,6 @@
       class:on={settings.DiscordRichPresence}
       aria-pressed={settings.DiscordRichPresence}
       data-tooltip={settings.DiscordRichPresence ? 'Discord status on, click to turn off' : 'Discord status off, click to turn on'}
-      disabled={rpcBusy}
       onclick={(e) => { e.stopPropagation(); toggleDiscordRpc() }}
       onmousedown={(e) => e.stopPropagation()}
     ><span class="fdc-dot" aria-hidden="true"></span>Discord</button>
@@ -647,6 +638,19 @@
     box-shadow: none;
     cursor: default;
     transition: background-color var(--t);
+  }
+  .profile-open {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
   .footer-profile-area:hover {
     box-shadow: none;

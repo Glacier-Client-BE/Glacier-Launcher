@@ -69,6 +69,37 @@ Rule from now on: measure the optimised build. The developer build runs with opt
 
 Left for later: tokens are still readable in `settings.json`; encrypting them with Windows' own key store fits Phase 6. Settings files exported before Phase 2 (`Glacier Launcher/exports`) still hold tokens; deleting them is the user's decision. The reachability script sometimes misses "Import from another launcher", which works by hand; fix that before Phase 3 uses it as a gate.
 
+**Phase 3 (2026-12-23), same branch.** Not pushed.
+
+| # | Now |
+|---|---|
+| B1 | Java is chosen in one place. A wrong version is never used; the right one is downloaded (40-60 MB runtime instead of the 107-205 MB kit), checked by SHA-256 and only then put in place. A real Java 8 download was tested. Stop cancels it |
+| B2 | Discord presence follows its switch, starts with the launcher, waits for Discord to open, names the client from its file, and returns to the other game when one of two closes. Covers Bedrock, Java, Horizon and Lunar started directly. Turning it on no longer fails when Discord is closed |
+| B3 | The LeviLamina catalog works again (133 client mods). LeviLamina itself was downloading its **debug** build; fixed. **See the open question below** |
+| B4 | Done in Phase 2 |
+| B5 | Builds we cannot unpack show the reason and are hidden by default |
+| B6 | Joining a server or world uses Quick Play on Minecraft 1.20 and newer, the old arguments before that |
+| B7 | Each Horizon build names its own Minecraft version, used everywhere. Sounds are added (about 380 MB, once per build) |
+| B8 | Horizon servers: no reload loop, errors stay, settings are saved only to the server they were loaded from |
+| B9 | Home shows the notes of the version that runs, or calls them "Latest release" |
+| B10 | Only the newest mod search may show results. Half-finished Java installs count as missing and are repaired at launch. Fabric and Quilt libraries are downloaded |
+| B11 | Three switches that did nothing are removed: "Store game files in .minecraft", "Show recently launched", "Clear recent history" |
+| B12 | Needs you (section 7) |
+
+Navigation (3b): Java has one strip (Browse, Installed, Modpacks, Tweaks) and an always visible section list; the account button opens Profile;
+Home > More holds Pack tools, Profile, Play stats and Logs; Versions and Mods are buttons on the client cards; Java has its own server list;
+modpack filters open on narrow windows; Ctrl+1 to 5 and Ctrl+Tab work, dead shortcuts are gone; the rail lights up for every screen.
+Also: Utilities shows the graphics card, its Developer Mode button works, and Settings > Java is there in every edition.
+
+Reachability gate: Bedrock 24/24, Java 23/23, Horizon 14/14, at 1280x800 and 720x480. The script used to miss screens that opened late; that is fixed.
+Discord was tested against a stand-in for its local connection: it connects by itself, shows the card and follows the switch.
+
+**Open question, LeviLamina (Phase 5):** mods install correctly, but probably do not load in the game. LeviLamina's own package also needs
+PreLoader and a patched game file, which the launcher does not set up. PreLoader's source is not public, so this needs a test in the real game.
+
+**Not tested for real:** starting any game with this code, joining a server through Quick Play, Horizon's sound step, installing a LeviLamina mod,
+the real Discord app (it was not running here).
+
 ## 1. Where things stand (before Phase 1)
 
 There are two diverged copies of the launcher, and neither is complete:

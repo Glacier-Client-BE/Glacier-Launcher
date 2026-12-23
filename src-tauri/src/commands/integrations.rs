@@ -693,9 +693,9 @@ async fn accept_oauth_code(listener: &TcpListener) -> Result<(String, String), S
 }
 
 /// Ports `DisconnectDiscord` (`Home.Panels.cs:939-949`): clears the persisted
-/// Discord fields and stops Rich Presence if it was running.
+/// Discord fields. Rich Presence has its own setting and needs no account.
 #[tauri::command]
-pub async fn logout_discord(state: State<'_, AppState>) -> Result<(), String> {
+pub async fn logout_discord() -> Result<(), String> {
     gl_settings::update(|s| {
         s.discord_logged_in = false;
         s.discord_user_id = String::new();
@@ -707,10 +707,6 @@ pub async fn logout_discord(state: State<'_, AppState>) -> Result<(), String> {
         s.discord_token_expiry = Default::default();
     })
     .map_err(|e| e.to_string())?;
-
-    if let Ok(mut svc) = state.discord.lock() {
-        svc.stop();
-    }
 
     Ok(())
 }
@@ -727,45 +723,23 @@ pub async fn get_news(state: State<'_, AppState>) -> Result<Option<Vec<NewsPost>
     Ok(gl_integrations::news::get_news(&state.http).await)
 }
 
-#[tauri::command]
-pub async fn start_discord_presence(state: State<'_, AppState>) -> Result<(), String> {
-    let mut svc = state
-        .discord
-        .lock()
-        .map_err(|_| "discord service lock poisoned".to_string())?;
-    svc.start()
-}
-
-#[tauri::command]
-pub async fn stop_discord_presence(state: State<'_, AppState>) -> Result<(), String> {
-    let mut svc = state
-        .discord
-        .lock()
-        .map_err(|_| "discord service lock poisoned".to_string())?;
-    svc.stop();
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn set_discord_in_game_presence(
-    state: State<'_, AppState>,
-    version_tag: String,
-    client_name: Option<String>,
-) -> Result<(), String> {
-    let mut svc = state
-        .discord
-        .lock()
-        .map_err(|_| "discord service lock poisoned".to_string())?;
-    svc.set_in_game_presence(&version_tag, client_name.as_deref());
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn set_discord_idle_presence(state: State<'_, AppState>) -> Result<(), String> {
-    let mut svc = state
-        .discord
-        .lock()
-        .map_err(|_| "discord service lock poisoned".to_string())?;
-    svc.set_idle_presence();
-    Ok(())
+/// Shows a running game in Discord until its process ends.
+pub(super) fn discord_playing_until_exit(
+    app: &tauri::AppHandle,
+    key: &str,
+    pid: u32,
+    game: gl_integrations::discord::Game,
+) {
+    use tauri::Manager;
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    state.discord.game_started(key, game);
+    let (app, key) = (app.clone(), key.to_string());
+    std::thread::spawn(move || {
+        gl_injection::wait_for_process_exit(pid);
+        if let Some(state) = app.try_state::<AppState>() {
+            state.discord.game_stopped(key);
+        }
+    });
 }

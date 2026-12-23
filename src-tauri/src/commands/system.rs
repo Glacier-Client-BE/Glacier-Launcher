@@ -707,6 +707,12 @@ fn run_elevated_ps(script: &str) -> Result<(), String> {
     }
 }
 
+/// Opens the Windows page that holds the Developer Mode switch.
+#[tauri::command(async)]
+pub fn open_developer_settings() -> Result<(), String> {
+    open_with_shell(gl_launch::doctor::DEVELOPER_SETTINGS_URI)
+}
+
 fn open_with_shell(target: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     std::process::Command::new("explorer.exe")

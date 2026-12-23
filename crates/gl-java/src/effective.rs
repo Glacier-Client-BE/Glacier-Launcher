@@ -96,7 +96,9 @@ pub fn effective(instance: &JavaInstance, defaults: &GlobalJavaDefaults) -> Effe
         defaults.custom_jvm_args.clone()
     };
 
-    let java_path = if let Some(path) = &s.java_path {
+    // A cleared path field is stored as an empty string: that means "inherit".
+    let own_java_path = s.java_path.as_ref().filter(|p| !p.trim().is_empty());
+    let java_path = if let Some(path) = own_java_path {
         overridden.push("java_path");
         Some(path.clone())
     } else if defaults.java_runtime_path.is_empty() {
@@ -143,6 +145,7 @@ impl EffectiveLaunchConfig {
             server_address: self.server_address,
             server_port: self.server_port,
             auth_xuid,
+            quick_play: self.quick_play,
         }
     }
 }
@@ -209,6 +212,19 @@ mod tests {
         let cfg = effective(&instance, &defaults);
         assert_eq!(cfg.max_ram_mb, 6144);
         assert_eq!(cfg.min_ram_mb, 2048);
+    }
+
+    #[test]
+    fn quick_play_and_an_empty_java_path_reach_the_launch_correctly() {
+        let instance = instance_with_settings(InstanceSettings {
+            quick_play: Some("world:Home".to_string()),
+            java_path: Some("  ".to_string()),
+            ..Default::default()
+        });
+        let cfg = effective(&instance, &GlobalJavaDefaults::default());
+        assert_eq!(cfg.java_path, None);
+        let options = cfg.into_launch_options(Vec::new(), String::new());
+        assert_eq!(options.quick_play.as_deref(), Some("world:Home"));
     }
 
     #[test]

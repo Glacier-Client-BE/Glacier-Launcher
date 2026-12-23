@@ -34,15 +34,22 @@
   const PING_PREFIX = 'servers:ping:'
 
   let {
+    edition = 'bedrock',
+    onJoinJava,
     onBack,
     onNavigate,
     onToast,
   }: {
+    edition?: 'bedrock' | 'java'
+    /** Starts the active Java instance and joins host:port. */
+    onJoinJava?: (address: string) => unknown
     onBack?: () => void
     onNavigate?: (view: string) => void
     onToast?: (message: string, kind?: string) => void
   } = $props()
 
+  const isJava = $derived(edition === 'java')
+  const defaultPort = $derived(isJava ? 25565 : 19132)
   let launchingKey = $state<string | null>(null)
 
   /** Mirrors App.svelte's `handleLaunch` client-DLL resolution. */
@@ -68,6 +75,10 @@
     if (launchingKey) return
     launchingKey = key
     try {
+      if (isJava) {
+        await onJoinJava?.(serverKey(s))
+        return
+      }
       const dllPath = await resolveDllPath()
       await invoke('launch_bedrock_server', {
         dllPath,
@@ -93,6 +104,7 @@
     icon_color: string
     favorite: boolean
     tags: string[]
+    edition?: 'bedrock' | 'java'
   }
 
   /** LAN "open to world" broadcast, discovered via UDP multicast scan. */
@@ -148,7 +160,7 @@
   /** Port of `_serverSuggestions` (Home.Panels.cs:24-32) — verbatim, except
    *  icons now point at the real server-brand images shipped in
    *  /images/servers/ instead of generic Font Awesome glyphs. */
-  const _serverSuggestions: SavedServer[] = [
+  const bedrockSuggestions: SavedServer[] = [
     { id: '', name: 'Hive', address: 'geo.hivebedrock.network', port: 19132, icon: '/images/servers/hive.png', icon_color: '#f5a623', favorite: false, tags: [] },
     { id: '', name: 'CubeCraft', address: 'play.cubecraft.net', port: 19132, icon: '/images/servers/cubecraft.png', icon_color: '#4a90e2', favorite: false, tags: [] },
     { id: '', name: 'Mineplex', address: 'mco.mineplex.com', port: 19132, icon: '/images/servers/mineplex.png', icon_color: '#e94e4e', favorite: false, tags: [] },
@@ -159,6 +171,14 @@
     { id: '', name: 'Mineville', address: 'play.mineville.club', port: 19132, icon: '/images/servers/mineville.png', icon_color: '#3ddc97', favorite: false, tags: [] },
     { id: '', name: 'Ectary', address: 'play.ectary.net', port: 19132, icon: '/images/servers/ectary.png', icon_color: '#6c7ae0', favorite: false, tags: [] },
   ]
+
+  const javaSuggestions: SavedServer[] = [
+    { id: '', name: 'Hypixel', address: 'mc.hypixel.net', port: 25565, icon: '', icon_color: '#f5a623', favorite: false, tags: [] },
+    { id: '', name: 'CubeCraft', address: 'play.cubecraft.net', port: 25565, icon: '/images/servers/cubecraft.png', icon_color: '#4a90e2', favorite: false, tags: [] },
+    { id: '', name: 'Wynncraft', address: 'play.wynncraft.com', port: 25565, icon: '', icon_color: '#2ecc71', favorite: false, tags: [] },
+    { id: '', name: 'MCC Island', address: 'play.mccisland.net', port: 25565, icon: '', icon_color: '#e94e4e', favorite: false, tags: [] },
+  ]
+  const _serverSuggestions = $derived(isJava ? javaSuggestions : bedrockSuggestions)
 
   // Live status keyed by "address:port". A present-but-null value means a ping
   // is in flight; an absent key means we haven't started one yet.
@@ -216,7 +236,7 @@
   /** Servers whose delete is still inside the Undo window stay hidden even if a reload races in. */
   const pendingDeleteIds = new Set<string>()
   function visibleServers(list: SavedServer[] | null | undefined): SavedServer[] {
-    return (Array.isArray(list) ? list : []).filter((s) => !pendingDeleteIds.has(s.id))
+    return (Array.isArray(list) ? list : []).filter((s) => s.edition === edition && !pendingDeleteIds.has(s.id))
   }
 
   /** Manual on-demand re-ping of every listed server (feature 33). */
@@ -257,7 +277,7 @@
         try {
           const status = await swr<ServerStatus>(
             PING_PREFIX + key,
-            () => invoke<ServerStatus>('ping_server', { host: s.address, port: s.port }),
+            () => invoke<ServerStatus>(isJava ? 'ping_java_server' : 'ping_server', { host: s.address, port: s.port }),
             {
               ttlMs: 20_000,
               onUpdate: (fresh) => {
@@ -282,7 +302,7 @@
     editingServer = null
     serverInputName = ''
     serverInputAddress = ''
-    serverInputPort = 19132
+    serverInputPort = defaultPort
     serverInputTags = ''
     serverInputError = ''
     serverModalOpen = true
@@ -361,6 +381,7 @@
           iconColor: '',
           favorite: false,
           tags,
+          edition,
         })
       } else {
         await invoke('update_saved_server', {
@@ -453,6 +474,7 @@
         iconColor: s.icon_color,
         favorite: false,
         tags: [],
+        edition,
       })
     } catch (e) {
       onToast?.(String(e), 'error')
@@ -577,8 +599,11 @@
       backingUp = false
     }
   }
-  void loadWorlds()
-  void loadBackups()
+  // svelte-ignore state_referenced_locally
+  if (!isJava) {
+    void loadWorlds()
+    void loadBackups()
+  }
   openServers()
 </script>
 
@@ -605,10 +630,13 @@
 {/snippet}
 <PanelHeader title={t('nav.servers')} onBack={onBack} extraActions={headerActions} />
 
-<SubTabs strip="worlds-servers" active="servers" onNavigate={(k) => onNavigate?.(k)} />
+{#if !isJava}
+  <SubTabs strip="worlds-servers" active="servers" onNavigate={(k) => onNavigate?.(k)} />
+{/if}
 
 <div class="panel-body ws-body">
 <div class="ws-main">
+  {#if !isJava}
   <div class="ws-head"><span class="ws-title">Worlds</span><small>Bedrock worlds, most recent first</small></div>
   {#if worldsLoading && worlds.length === 0}
     <div class="ws-grid">
@@ -636,6 +664,8 @@
         </div>
       {/each}
     </div>
+  {/if}
+
   {/if}
 
   {#if unsavedSuggestions.length > 0}
@@ -709,7 +739,8 @@
     </div>
   {/if}
 
-  <!-- ── LAN GAMES (feature 34) ── new section, no original counterpart. -->
+  {#if isJava}
+  <!-- Only Java announces "Open to LAN" worlds this way. -->
   <div class="panel-section-label-row sv-lan-head">
     <span class="panel-section-label">{t('x.lanGames')}</span>
     <button
@@ -742,6 +773,7 @@
         <div class="sv-row-meta" title="{g.host}:{g.port}"><span class="sv-addr">{g.host}:{g.port}</span></div>
       </div>
       <div class="sv-actions">
+        <button type="button" class="ws-join" disabled={launchingKey !== null} onclick={() => launchAndConnect({ id: '', name: g.motd || 'LAN world', address: g.host, port: g.port, icon: '', icon_color: '', favorite: false, tags: [] })} onmousedown={(e) => e.stopPropagation()}>Join</button>
         <button
           type="button"
           class="lib-more"
@@ -756,6 +788,7 @@
     </div>
   {/each}
   </div>
+  {/if}
 </div>
 <aside class="ws-aside">
   <div class="ws-side-card">
@@ -766,7 +799,7 @@
       <small class="ws-side-note">Could not load saved servers: {serversError}</small>
       <button type="button" class="ws-add" onclick={openServers} onmousedown={(e) => e.stopPropagation()}>{t('common.retry')}</button>
     {:else if savedServers.length === 0}
-      <small class="ws-side-note">{t('empty.noSavedServersYet')}. {t('empty.addMinecraftBedrockServerQuickLaunch')}</small>
+      <small class="ws-side-note">{t('empty.noSavedServersYet')}.{isJava ? '' : ' ' + t('empty.addMinecraftBedrockServerQuickLaunch')}</small>
     {/if}
     {#each sortedSavedServers as s (s.id)}
       {@const st = _serverStatus.get(serverKey(s))}
@@ -803,6 +836,7 @@
     {/each}
     <button type="button" class="ws-add" onclick={openAddServerModal} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.addNewServer')}>+ Add server</button>
   </div>
+  {#if !isJava}
   <div class="ws-side-card">
     <div class="ws-side-head"><span class="ws-side-title">Backups</span>{#if backups.length}<small>{backups.length} saved</small>{/if}</div>
     <div class="ws-bk-label">Last backup</div>
@@ -815,6 +849,7 @@
     <button type="button" class="ws-add" disabled={backingUp} onclick={backUpNow} onmousedown={(e) => e.stopPropagation()}>{backingUp ? 'Backing up…' : 'Back up now'}</button>
     <button type="button" class="ws-add" onclick={() => onNavigate?.('bedrockbackups')} onmousedown={(e) => e.stopPropagation()}>Manage backups</button>
   </div>
+  {/if}
 </aside>
 </div>
 
@@ -866,7 +901,7 @@
           id="server-input-port"
           class="modal-input"
           type="number"
-          placeholder="19132"
+          placeholder={String(defaultPort)}
           bind:value={serverInputPort}
           onkeydown={(e) => e.stopPropagation()}
         />

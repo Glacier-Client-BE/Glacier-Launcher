@@ -1,17 +1,18 @@
 //! Pre-launch, non-blocking health checks: Java-version compatibility for
 //! the instance's pinned version, configured heap vs available system RAM,
 //! and free disk space on the instance's drive. New feature — no C#
-//! counterpart. Reuses `read_version_profile` / `resolve_java_runtime` /
-//! `detect_java_major` (all already public in [`crate::launcher`]), so this
+//! counterpart. Reuses `read_version_profile` and the launch's own
+//! [`crate::java_resolve`], so this
 //! adds no I/O beyond what a normal launch already performs; the OS-level
 //! facts (available RAM, free disk bytes) are gathered by the caller, which
 //! already owns the platform-specific code for that (mirroring the existing
 //! `commands::utilities`/`commands::versions` pattern) — this module only
 //! turns those facts into advisory messages.
 
-use crate::launcher::{detect_java_major, read_version_profile, resolve_java_runtime};
+use crate::java_resolve::{required_major, resolve_java, JavaSearch};
+use crate::launcher::read_version_profile;
 use crate::models::JavaInstance;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PrelaunchWarning {
@@ -35,7 +36,7 @@ pub fn check(
     instance: &JavaInstance,
     mc_dir: &Path,
     explicit_java_path: &str,
-    runtimes_root: &Path,
+    runtimes_roots: &[PathBuf],
     configured_max_ram_mb: i32,
     available_ram_mb: Option<u64>,
     free_disk_bytes: Option<u64>,
@@ -47,21 +48,25 @@ pub fn check(
     // already on disk — an uninstalled/unset version has nothing to check).
     if !instance.version_id.trim().is_empty() {
         if let Ok(profile) = read_version_profile(&instance.version_id, mc_dir) {
-            let required: u32 = profile.min_java_major.parse().unwrap_or(0);
-            match resolve_java_runtime(explicit_java_path, runtimes_root, &profile.min_java_major)
-            {
-                Some(javaw) => {
-                    let actual = detect_java_major(&javaw);
-                    if required > 0 && actual > 0 && (actual as u32) < required {
-                        warnings.push(warn(format!(
-                            "This version needs Java {required}+, but the runtime found is Java {actual}. \
-                             A matching runtime will be downloaded automatically if needed."
-                        )));
-                    }
-                }
-                None => warnings.push(warn(
-                    "No Java runtime found yet for this version — one will be downloaded at launch.",
-                )),
+            let required = required_major(&profile);
+            let explicit = instance
+                .settings
+                .java_path
+                .as_deref()
+                .filter(|p| !p.trim().is_empty())
+                .unwrap_or(explicit_java_path)
+                .trim();
+            let found = resolve_java(&JavaSearch {
+                explicit: (!explicit.is_empty()).then(|| PathBuf::from(explicit)),
+                runtimes_roots: runtimes_roots.to_vec(),
+                bundled_root: Some(mc_dir.join("runtime")),
+                required_major: required,
+            });
+            match found {
+                Some(java) => warnings.extend(java.warning.map(warn)),
+                None => warnings.push(warn(format!(
+                    "Java {required} isn't installed yet. It will be downloaded when you press Play."
+                ))),
             }
         }
     }

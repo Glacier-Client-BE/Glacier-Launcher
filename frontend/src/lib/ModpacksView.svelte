@@ -3,6 +3,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import { untrack } from 'svelte'
   import PanelHeader from './components/PanelHeader.svelte'
+  import SubTabs from './components/SubTabs.svelte'
   import Spinner from './components/Spinner.svelte'
   import type { LauncherSettings } from './settings'
   import { swr, peek, invalidate, invalidatePrefix } from './ui/swr'
@@ -17,7 +18,9 @@
   // mod-loader install (Fabric/Forge/Quilt/NeoForge) — the instance is
   // created with the pack's Minecraft version, and the user installs/selects
   // the loader afterward via the existing Java mod-loader install commands.
-  let { settings, onBack }: { settings: LauncherSettings; onBack?: () => void } = $props()
+  let { settings, onBack, onNavigate }: { settings: LauncherSettings; onBack?: () => void; onNavigate?: (view: string, strip?: string) => void } = $props()
+  /** Narrow windows only: the filter column is folded away until asked for. */
+  let filtersOpen = $state(false)
 
   let installingId = $state<string | null>(null)
   let installMsg = $state('')
@@ -461,6 +464,7 @@
   }
   .mp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 20px; align-items: start; }
   .mp-main { min-width: 0; }
+  .mp-filter-btn { display: none; height: 40px; flex: none; }
   .mp-aside { position: sticky; top: 0; }
   .mp-aside-card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); }
   .mp-aside-title { font-size: 13px; font-weight: 600; color: var(--text-muted); }
@@ -493,8 +497,10 @@
   .mp-card .cv-actions { display: flex; justify-content: flex-end; }
   .mp-card .cv-actions .vcs-btn { flex: none; width: auto; padding: 0 14px; }
   .mp-aside-card { gap: 12px; }
-  @media (max-width: 900px) { .mp-layout { grid-template-columns: 1fr; } .mp-aside { display: none; } }
+  @media (max-width: 900px) { .mp-layout { grid-template-columns: 1fr; } .mp-aside { display: none; } .filters-open .mp-aside { display: block; position: static; order: -1; } .mp-filter-btn { display: inline-flex; } }
 </style>
+
+<SubTabs strip="packs-addons" active="modpacks" edition="java" onNavigate={(k, s) => onNavigate?.(k, s)} />
 
 <PanelHeader title="Modpacks" {onBack}>
   {#snippet extraActions()}
@@ -505,7 +511,7 @@
   {/snippet}
 </PanelHeader>
 
-<div class="panel-body mp-layout">
+<div class="panel-body mp-layout" class:filters-open={filtersOpen}>
  <div class="mp-main">
 
   <div class="modpack-search">
@@ -518,6 +524,7 @@
       onkeydown={onSearchKey}
     />
     <button class="btn-sm modpack-search-btn" onclick={search} aria-label={t('tt.searchModpacks')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+    <button type="button" class="btn-sm mp-filter-btn" aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>Filters</button>
   </div>
 
   {#if source === 'cf' && !cfAvailable}

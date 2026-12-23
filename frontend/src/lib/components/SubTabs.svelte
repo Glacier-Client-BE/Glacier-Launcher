@@ -109,6 +109,8 @@
   const PACKS_ADDONS: SubTab[] = $derived(
     [
       { key: 'addons', icon: 'fa-solid fa-cloud-arrow-down', label: 'Browse' },
+      edition === 'java' ? { key: 'installed', icon: 'fa-solid fa-puzzle-piece', label: 'Installed' } : null,
+      edition === 'java' ? { key: 'modpacks', icon: 'fa-solid fa-box-open', label: 'Modpacks' } : null,
       edition === 'java'
         ? null
         : {

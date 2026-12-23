@@ -276,6 +276,7 @@ function packTint(name: string): string {
    around whichever panel is active, so this panel must not emit its own
    or the two nest and render a panel inside a panel. -->
 {#snippet headerActions()}
+    <button type="button" class="btn-sm" onclick={() => onNavigate('pack-tools')} onmousedown={(e) => e.stopPropagation()}>Pack tools</button>
     <button
       class="panel-icon-btn"
       disabled={!packsFolderPath}

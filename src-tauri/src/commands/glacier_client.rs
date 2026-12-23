@@ -116,8 +116,14 @@ pub async fn launch_glacier_client(
     let jar_path = version.jar_path(&profile);
     let javaagent = format!("-javaagent:{}", jar_path.display());
 
-    crate::commands::launch::launch_java_instance(app, state, instance_id, Some(vec![javaagent]))
-        .await
+    crate::commands::launch::launch_java_instance(
+        app,
+        state,
+        instance_id,
+        Some(vec![javaagent]),
+        None,
+    )
+    .await
 }
 
 #[cfg(test)]

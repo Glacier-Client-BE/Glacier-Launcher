@@ -6,7 +6,7 @@
 //! errors to `String` for the frontend.
 //!
 //! Also drives Discord Rich Presence transitions (playing/idle) around each
-//! launch, best-effort — see [`set_discord_playing`]/[`set_discord_idle`].
+//! launch, best-effort — see `integrations::discord_playing_until_exit`.
 
 use gl_launch::java::{JavaLaunchRequest, ResolvedAuth};
 use gl_launch::{bedrock as bedrock_launch, java as gl_java_launch};
@@ -17,38 +17,6 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::commands::console;
 use crate::state::AppState;
-
-/// Best-effort: sets Discord Rich Presence to "Playing Minecraft <tag>",
-/// silently doing nothing if the Discord service isn't running (RPC only
-/// starts when `Settings.DiscordRichPresence` is on).
-fn set_discord_playing(app: &AppHandle, version_tag: &str, client_name: Option<&str>) {
-    if let Some(state) = app.try_state::<AppState>() {
-        if let Ok(mut svc) = state.discord.lock() {
-            svc.set_in_game_presence(version_tag, client_name);
-        }
-    }
-}
-
-/// Best-effort: sets Discord Rich Presence to "Playing Minecraft Java". Java
-/// launches previously reused the Bedrock presence, so Discord showed the
-/// wrong game.
-fn set_discord_java_playing(app: &AppHandle, version_id: &str) {
-    if let Some(state) = app.try_state::<AppState>() {
-        if let Ok(mut svc) = state.discord.lock() {
-            svc.set_java_in_game_presence(version_id, None);
-        }
-    }
-}
-
-/// Best-effort: returns Discord Rich Presence to its idle state once the
-/// game process exits.
-fn set_discord_idle(app: &AppHandle) {
-    if let Some(state) = app.try_state::<AppState>() {
-        if let Ok(mut svc) = state.discord.lock() {
-            svc.set_idle_presence();
-        }
-    }
-}
 
 /// Phase 4: process-registry events, distinct from the console-window-scoped
 /// `CONSOLE_*_EVENT`s above (which are single-slot — one console window, one
@@ -112,12 +80,17 @@ fn kill_process_tree(pid: u32) {
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
+/// Wakes a Java launch that is still downloading or repairing, so Stop ends it
+/// before the game starts.
+static LAUNCH_CANCELLED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 /// Force-aborts the launch or game the console is showing. Safe to call when
 /// nothing runs. Only ever touches that one game: stopping a Java instance
 /// must not kill a Bedrock world someone else in the house is playing.
 #[tauri::command]
 pub fn cancel_launch(state: State<'_, AppState>) {
     console::note_stop_requested();
+    LAUNCH_CANCELLED.notify_waiters();
     if let Some(key) = CONSOLE_JAVA_KEY.lock().ok().and_then(|mut g| g.take()) {
         if let Ok(Some(finished)) = state.java_processes.kill(&key) {
             record_instance_playtime(&state, &key, finished);
@@ -193,7 +166,6 @@ fn stream_child_output(
     tokio::spawn(async move {
         let status = child.wait().await;
         let code = status.ok().and_then(|s| s.code());
-        set_discord_idle(&app);
         console::mark_exited(&app, session, code);
         if let Some((reg, key)) = registry {
             // Persist the session before announcing the exit, so a UI refresh
@@ -456,6 +428,8 @@ pub async fn launch_java_instance(
     state: State<'_, AppState>,
     instance_id: Option<String>,
     extra_jvm_args: Option<Vec<String>>,
+    // `host[:port]` to join right away, for this launch only.
+    server: Option<String>,
 ) -> Result<u32, String> {
     let settings = gl_settings::load().map_err(|e| {
         gl_settings::user_error::friendly("Could not launch Java instance", &e.to_string())
@@ -504,7 +478,10 @@ pub async fn launch_java_instance(
             server_port: settings.java_server_port,
             java_runtime_path: settings.java_runtime_path.clone(),
         };
-        let effective_config = gl_java::effective(&inst, &defaults);
+        let mut effective_config = gl_java::effective(&inst, &defaults);
+        if let Some(server) = server.filter(|s| !s.trim().is_empty()) {
+            effective_config.quick_play = Some(format!("server:{}", server.trim()));
+        }
         (inst, svc.root_dir().to_path_buf(), effective_config)
     };
 
@@ -513,7 +490,7 @@ pub async fn launch_java_instance(
     }
 
     let game_dir = PathBuf::from(&inst.directory);
-    let glacier_runtime_root = shared_root.join("runtimes");
+    let runtime_roots = runtime_roots(&shared_root);
     let registry_key = inst.id.clone();
     let instance_extra_jvm_args = inst.extra_jvm_args.clone();
 
@@ -552,7 +529,6 @@ pub async fn launch_java_instance(
         shared_root.clone()
     };
 
-    ensure_java_version_ready(&app, &state, &mc_dir, &wanted).await?;
     let version_id = wanted;
 
     // Instance-level JVM-args preset/custom args (feature 3) come before the
@@ -571,69 +547,143 @@ pub async fn launch_java_instance(
         game_dir,
         version_id,
         effective_config,
-        glacier_runtime_root,
+        runtime_roots,
         combined_extra_jvm_args,
     )
     .await;
-    result.map_err(|e| gl_settings::user_error::friendly("Could not launch Java instance", &e))
+    result.map_err(|e| {
+        // The Java message already says what to do; don't swap it for a
+        // generic network hint.
+        if e.starts_with(gl_java::JAVA_UNAVAILABLE_PREFIX) {
+            e
+        } else {
+            gl_settings::user_error::friendly("Could not launch Java instance", &e)
+        }
+    })
+}
+
+/// Glacier's runtime folders: the shared one every installer downloads into,
+/// then `<java root>/runtimes`, where earlier builds looked.
+fn runtime_roots(java_root: &std::path::Path) -> Vec<PathBuf> {
+    let mut roots = Vec::with_capacity(2);
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        roots.push(gl_java::RuntimeDownloadService::default_runtimes_root(
+            std::path::Path::new(&home),
+        ));
+    }
+    roots.push(java_root.join("runtimes"));
+    roots
+}
+
+/// Installs the vanilla version `id` from Mojang's manifest into `mc_dir`.
+/// `Ok(false)` when Mojang publishes no such version. Progress is reported on
+/// the same `java-install-progress` event the Versions panel's installs use.
+async fn install_vanilla_version(
+    app: &AppHandle,
+    mc_dir: &std::path::Path,
+    id: &str,
+) -> Result<bool, String> {
+    let manifest = {
+        let state = app.state::<AppState>();
+        let mut guard = state.java_versions.lock().await;
+        let versions = guard
+            .get_versions(&mc_dir.join("versions"), None)
+            .await
+            .map_err(|e| e.to_string())?;
+        versions
+    };
+    let Some(version) = manifest.into_iter().find(|v| v.id == id) else {
+        return Ok(false);
+    };
+
+    emit_status(app, "starting", None, None);
+    emit_log(app, "info", format!("Installing Minecraft {id}..."));
+    gl_java::InstallService::new()
+        .install(&version, mc_dir, |progress| {
+            let _ = app.emit(
+                "java-install-progress",
+                serde_json::json!({
+                    "version_id": id,
+                    "stage": progress.stage,
+                    "percent": progress.percent,
+                }),
+            );
+        })
+        .await
+        .map_err(|e| format!("Couldn't install Minecraft {id}: {e}"))?;
+    Ok(true)
 }
 
 /// Makes sure `version_id` (and every vanilla version it inherits from) is
 /// actually installed under `mc_dir` before a launch, downloading whatever
 /// is missing — so "create instance → Play" works without a detour through
-/// the Versions panel. Progress is reported on the same
-/// `java-install-progress` event the Versions panel's own installs use.
-/// Loader profiles themselves are never fetched here (their installers
-/// own that); only the Mojang versions in the manifest are.
+/// the Versions panel, and an interrupted install repairs itself. Loader
+/// profiles themselves are never fetched here (their installers own that),
+/// only their libraries.
 async fn ensure_java_version_ready(
     app: &AppHandle,
-    state: &State<'_, AppState>,
     mc_dir: &std::path::Path,
     version_id: &str,
 ) -> Result<(), String> {
     // A loader profile inherits from one vanilla version; a few rounds cover
     // "profile present, parent missing" plus "nothing present at all".
     for _ in 0..3 {
-        let missing = match gl_java::launcher::read_version_profile(version_id, mc_dir) {
-            Ok(_) => return Ok(()),
-            Err(gl_java::JavaError::VersionNotInstalled(id)) => id,
-            // Anything else (corrupt json, no main class) is the launch
-            // pipeline's to report with its own message.
-            Err(_) => return Ok(()),
+        let Some(missing) = gl_java::launcher::broken_version_in_chain(version_id, mc_dir) else {
+            break;
         };
-
-        let manifest = {
-            let mut guard = state.java_versions.lock().await;
-            guard
-                .get_versions(&mc_dir.join("versions"), None)
-                .await
-                .map_err(|e| e.to_string())?
-        };
-        let Some(version) = manifest.into_iter().find(|v| v.id == missing) else {
+        if !install_vanilla_version(app, mc_dir, &missing).await? {
             return Err(if missing == version_id {
                 format!("Minecraft {missing} isn't installed and isn't a version Mojang publishes. Reinstall it (or its mod loader) from the instance's settings.")
             } else {
                 format!("{version_id} needs Minecraft {missing}, which isn't installed and couldn't be found in Mojang's version list.")
             });
-        };
+        }
+    }
 
-        emit_status(app, "starting", None, None);
-        let event_id = version.id.clone();
-        gl_java::InstallService::new()
-            .install(&version, mc_dir, |progress| {
-                let _ = app.emit(
-                    "java-install-progress",
-                    serde_json::json!({
-                        "version_id": event_id,
-                        "stage": progress.stage,
-                        "percent": progress.percent,
-                    }),
-                );
-            })
-            .await
-            .map_err(|e| format!("Couldn't install Minecraft {missing}: {e}"))?;
+    let Some((vanilla, files, assets)) = scan_install(mc_dir, version_id).await else {
+        // The launch pipeline reports what's wrong with it.
+        return Ok(());
+    };
+    if files == 0 && assets == 0 {
+        return Ok(());
+    }
+    emit_log(
+        app,
+        "info",
+        "Some game files are missing. Repairing them...".to_string(),
+    );
+    // Failures are only logged: missing libraries are reported by the launch
+    // itself, and a game with missing assets (offline) still starts.
+    if scan_install(mc_dir, &vanilla)
+        .await
+        .is_some_and(|(_, files, assets)| files > 0 || assets > 0)
+    {
+        if let Err(e) = install_vanilla_version(app, mc_dir, &vanilla).await {
+            emit_log(app, "warn", e);
+        }
+    }
+    if let Err(e) = gl_java::InstallService::new()
+        .repair_libraries(version_id, mc_dir)
+        .await
+    {
+        emit_log(app, "warn", format!("Couldn't download every library: {e}"));
     }
     Ok(())
+}
+
+/// `(vanilla version id, missing jar/library files, missing assets)`, or
+/// `None` when the version profile can't be read.
+async fn scan_install(mc_dir: &std::path::Path, id: &str) -> Option<(String, usize, usize)> {
+    let (mc_dir, id) = (mc_dir.to_path_buf(), id.to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = gl_java::launcher::read_version_profile(&id, &mc_dir).ok()?;
+        let files = gl_java::launcher::missing_files(&profile, &mc_dir).len();
+        let assets = gl_java::launcher::missing_assets(&profile);
+        Some((profile.jar_version_id, files, assets))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Pre-launch, non-blocking health check (feature 1): Java-version match for
@@ -649,7 +699,7 @@ pub fn java_prelaunch_check(
 ) -> Result<Vec<gl_java::PrelaunchWarning>, String> {
     let settings = gl_settings::load().map_err(|e| e.to_string())?;
 
-    let (instance, mc_dir, runtimes_root) = {
+    let (instance, mc_dir, runtimes_roots) = {
         let svc = state
             .java_instances
             .lock()
@@ -671,8 +721,8 @@ pub fn java_prelaunch_check(
         // Versions live in the shared Java root (see `launch_java_instance`),
         // which sits on the same drive as the instance folders.
         let mc_dir = svc.root_dir().to_path_buf();
-        let runtimes_root = svc.root_dir().join("runtimes");
-        (inst, mc_dir, runtimes_root)
+        let runtimes_roots = runtime_roots(&mc_dir);
+        (inst, mc_dir, runtimes_roots)
     };
 
     let configured_max_ram_mb = if instance.max_ram_mb > 0 {
@@ -685,7 +735,7 @@ pub fn java_prelaunch_check(
         &instance,
         &mc_dir,
         &settings.java_runtime_path,
-        &runtimes_root,
+        &runtimes_roots,
         configured_max_ram_mb,
         available_ram_mb(),
         free_disk_bytes(&mc_dir),
@@ -791,15 +841,12 @@ pub async fn launch_java_version(
 ) -> Result<u32, String> {
     let settings = gl_settings::load().map_err(|e| e.to_string())?;
 
-    let (mc_dir, glacier_runtime_root) = {
+    let (mc_dir, runtime_roots) = {
         let svc = state
             .java_instances
             .lock()
             .map_err(|_| "java instance service lock poisoned".to_string())?;
-        (
-            svc.root_dir().to_path_buf(),
-            svc.root_dir().join("runtimes"),
-        )
+        (svc.root_dir().to_path_buf(), runtime_roots(svc.root_dir()))
     };
 
     // No instance is involved for a bare version launch, so the "effective"
@@ -829,7 +876,7 @@ pub async fn launch_java_version(
         mc_dir,
         version_id,
         effective_config,
-        glacier_runtime_root,
+        runtime_roots,
         Vec::new(),
     )
     .await
@@ -850,7 +897,7 @@ async fn launch_java_with(
     game_dir: PathBuf,
     version_id: String,
     effective_config: gl_java::EffectiveLaunchConfig,
-    glacier_runtime_root: PathBuf,
+    runtime_roots: Vec<PathBuf>,
     extra_jvm_args: Vec<String>,
 ) -> Result<u32, String> {
     let bundled_runtime_root = mc_dir.join("runtime");
@@ -867,7 +914,7 @@ async fn launch_java_with(
         game_dir,
         explicit_java_path,
         bundled_runtime_root,
-        glacier_runtime_root,
+        runtime_roots,
         options,
         auth,
         extra_game_args,
@@ -892,20 +939,33 @@ async fn launch_java_with(
         ),
     );
 
-    // Mods first, so the game starts with the versions that were just
-    // installed. Instances only: a bare version launch has no mods folder.
-    if !registry_key.starts_with("version:") {
-        if let Some(n) =
-            crate::commands::auto_update::update_instance_mods(&app, &registry_key).await
-        {
-            emit_log(&app, "info", format!("Updated {n} mod(s)."));
-        }
-    }
+    let prepare_and_start = async {
+        ensure_java_version_ready(&app, &req.mc_dir, &req.version_id).await?;
 
-    let launched = match gl_java_launch::launch(req).await {
+        // Mods first, so the game starts with the versions that were just
+        // installed. Instances only: a bare version launch has no mods folder.
+        if !registry_key.starts_with("version:") {
+            if let Some(n) =
+                crate::commands::auto_update::update_instance_mods(&app, &registry_key).await
+            {
+                emit_log(&app, "info", format!("Updated {n} mod(s)."));
+            }
+        }
+        gl_java_launch::launch(req, |stream: &str, line: String| {
+            emit_log(&app, stream, line)
+        })
+        .await
+        .map_err(|e| e.to_string())
+    };
+    // Dropping the future stops whatever it was downloading. Starting the game
+    // is its last step, so a started game is never lost this way.
+    let launched = tokio::select! {
+        result = prepare_and_start => result,
+        () = LAUNCH_CANCELLED.notified() => Err("Launch stopped.".to_string()),
+    };
+    let launched = match launched {
         Ok(l) => l,
-        Err(e) => {
-            let msg = e.to_string();
+        Err(msg) => {
             emit_status(&app, "failed", None, Some(msg.clone()));
             return Err(msg);
         }
@@ -918,7 +978,15 @@ async fn launch_java_with(
     if let Ok(mut guard) = CONSOLE_JAVA_KEY.lock() {
         *guard = Some(registry_key.clone());
     }
-    set_discord_java_playing(&app, &discord_version_tag);
+    super::integrations::discord_playing_until_exit(
+        &app,
+        &registry_key,
+        pid,
+        gl_integrations::discord::Game {
+            edition: gl_integrations::discord::Edition::Java,
+            detail: gl_integrations::discord::java_version_label(&discord_version_tag),
+        },
+    );
     emit_status(&app, "running", Some(pid), None);
     if settings.prevent_game_suspend {
         spawn_suspend_guard(pid);
@@ -1094,14 +1162,21 @@ pub async fn launch_bedrock_instance(
         spawn_suspend_guard(result.pid);
     }
 
-    let client_name = dll_path.as_deref().map(|p| {
-        std::path::Path::new(p)
-            .file_stem()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| p.to_string())
-    });
-    set_discord_playing(&app, "Bedrock", client_name.as_deref());
-    spawn_discord_idle_on_exit(app.clone(), result.pid);
+    let client = gl_integrations::discord::bedrock_client_name(dll_path.as_deref());
+    let version = bedrock_launch::installed_version().display_version;
+    super::integrations::discord_playing_until_exit(
+        &app,
+        "bedrock",
+        result.pid,
+        gl_integrations::discord::Game {
+            edition: gl_integrations::discord::Edition::Bedrock,
+            detail: [version.as_str(), client]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · "),
+        },
+    );
     if let Some(dll) = dll_path.as_deref() {
         emit_log(
             &app,
@@ -1120,18 +1195,6 @@ pub async fn launch_bedrock_instance(
     spawn_console_exit_on_pid(app.clone(), session, result.pid);
 
     Ok(result.pid)
-}
-
-/// Waits (off the async runtime, since this is a blocking `WaitForSingleObject`)
-/// for `pid` to exit, then resets Discord Rich Presence to idle. Separate from
-/// `spawn_suspend_guard`, which only runs when `PreventGameSuspend` is on —
-/// this always runs so the presence doesn't stay stuck on "Playing" after the
-/// game closes.
-fn spawn_discord_idle_on_exit(app: AppHandle, pid: u32) {
-    tauri::async_runtime::spawn_blocking(move || {
-        gl_injection::wait_for_process_exit(pid);
-        set_discord_idle(&app);
-    });
 }
 
 /// Bedrock has no `tokio::process::Child` to `.wait()` on: it is a packaged

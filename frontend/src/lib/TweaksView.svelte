@@ -393,11 +393,7 @@
 {/snippet}
 <PanelHeader title={tweaksTitle} {onBack} extraActions={headerActions} />
 
-<!-- Home.razor:3156-3159: the Bedrock edition gets the shared
-     Packs/Addons cross-nav strip here; Java does not. -->
-{#if !isJava}
-  <SubTabs strip="packs-addons" active="tweaks" edition="bedrock" onNavigate={(k, s) => onNavigate?.(k, s)} />
-{/if}
+<SubTabs strip="packs-addons" active="tweaks" edition={isJava ? 'java' : 'bedrock'} onNavigate={(k, s) => onNavigate?.(k, s)} />
 
 {#if loading}
   <div class="panel-body"><ListSkeleton rows={5} /></div>

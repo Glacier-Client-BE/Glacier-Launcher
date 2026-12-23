@@ -846,16 +846,11 @@
         <div class="cv-title" title="Latite Client">Latite Client</div>
         <div class="cv-sub" title="Versioned GitHub releases">Versioned GitHub releases</div>
       </div>
-      <details class="cv-more">
-        <summary aria-label="More actions" onmousedown={(e) => e.stopPropagation()}>{@render ico('M6 12h.01M12 12h.01M18 12h.01')}</summary>
-        <div class="cv-menu">
-          <button type="button" class="cv-menu-item" aria-label={t('tt.viewVersions')} onclick={openVersions} onmousedown={(e) => e.stopPropagation()}>{@render ico('M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2')} Versions{#if versionsHasBadge}<span class="notification-badge"></span>{/if}</button>
-        </div>
-      </details>
     </div>
     <p class="cv-desc">Classic Minecraft Bedrock client. Choose a specific release from the Versions panel.</p>
     <div class="cv-foot">
       {@render selectCtl('Latite Client', true)}
+      <button type="button" class="cv-select" onclick={openVersions} onmousedown={(e) => e.stopPropagation()}>Versions{#if versionsHasBadge}<span class="notification-badge"></span>{/if}</button>
     </div>
   </article>
 
@@ -887,11 +882,10 @@
           {/if}
         </div>
       </div>
-      {#if !oderso.downloading}
+      {#if oderso.downloaded && !oderso.downloading}
         <details class="cv-more">
           <summary aria-label="More actions" onmousedown={(e) => e.stopPropagation()}>{@render ico('M6 12h.01M12 12h.01M18 12h.01')}</summary>
           <div class="cv-menu">
-            <button type="button" class="cv-menu-item" aria-label={t('tt.viewVersions')} onclick={openVersions} onmousedown={(e) => e.stopPropagation()}>{@render ico('M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2')} Versions{#if versionsHasBadge}<span class="notification-badge"></span>{/if}</button>
             {#if oderso.downloaded && !oderso.upToDate && !oderso.checking}
               <button type="button" class="cv-menu-item is-accent" aria-label={t('tt.update')} disabled={isBusy('client-dl:oderso')} onclick={handleOderSoDownload} onmousedown={(e) => e.stopPropagation()}>{@render ico('M12 19V5M5 12l7-7 7 7')} Update</button>
             {/if}
@@ -914,6 +908,7 @@
       {:else}
         <span class="cv-selected is-busy">{@render ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7')} Installing…</span>
       {/if}
+      <button type="button" class="cv-select" onclick={openVersions} onmousedown={(e) => e.stopPropagation()}>Versions{#if versionsHasBadge}<span class="notification-badge"></span>{/if}</button>
       {#if oderso.downloading}
         <div class="cv-foot-tools">
           <InlineProgress progress={activeEntry('OderSo Client')?.progress ?? 0} showSpinner onCancel={() => cancelDownload('OderSo Client')} />
@@ -954,7 +949,6 @@
         <details class="cv-more">
           <summary aria-label="More actions" onmousedown={(e) => e.stopPropagation()}>{@render ico('M6 12h.01M12 12h.01M18 12h.01')}</summary>
           <div class="cv-menu">
-            <button type="button" class="cv-menu-item" aria-label={t('tt.browseLevilaminaMods')} onclick={openLeviLaminaMods} onmousedown={(e) => e.stopPropagation()}>{@render ico('M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z')} Mods</button>
             {#if !levilamina.upToDate && !levilamina.checking}
               <button type="button" class="cv-menu-item is-accent" aria-label={t('tt.update')} disabled={isBusy('client-dl:levilamina')} onclick={handleLeviLaminaDownload} onmousedown={(e) => e.stopPropagation()}>{@render ico('M12 19V5M5 12l7-7 7 7')} Update</button>
             {/if}
@@ -975,6 +969,7 @@
       {:else}
         <span class="cv-selected is-busy">{@render ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7')} Installing…</span>
       {/if}
+      <button type="button" class="cv-select" onclick={openLeviLaminaMods} onmousedown={(e) => e.stopPropagation()}>Mods</button>
       {#if levilamina.downloading}
         <div class="cv-foot-tools">
           <InlineProgress progress={activeEntry('LeviLamina')?.progress ?? 0} showSpinner onCancel={() => cancelDownload('LeviLamina')} />
