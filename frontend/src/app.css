@@ -23,9 +23,11 @@
 }
 
 :root {
+    color-scheme: dark;
     --accent: #7289da;
-    --accent-hover: #8ea0e0;
-    --accent-press: #5b6eb8;
+    /* Every accent shade follows --accent, so no theme keeps the default blue. */
+    --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--text));
+    --accent-press: color-mix(in srgb, var(--accent) 82%, black);
     --accent-glow: rgba(114, 137, 218, 0.22);
     --accent-bg: rgba(114, 137, 218, 0.10);
     --on-accent: #0a0b14;
@@ -35,8 +37,12 @@
     --bg-rail: #0c0d18;
     --bg-raised: #1a1d33;
     --border-strong: #2a2e48;
-    --link: #8ea0e0;
-    --accent-text: #b3c0ef;
+    --link: var(--accent-text);
+    /* Red as text: --red itself is too dark on dark cards and too pale on light ones. */
+    --danger-text: color-mix(in srgb, var(--red) 68%, white);
+    --ok-text: var(--green);
+    --warn-text: var(--orange);
+    --accent-text: color-mix(in srgb, var(--accent) 50%, white);
     --scrim: rgba(5, 6, 12, 0.6);
     --bg: #0a0b14;
     --bg-panel: #121526;
@@ -172,6 +178,11 @@
 }
 
 [data-theme="light"] {
+    color-scheme: light;
+    --danger-text: color-mix(in srgb, var(--red) 78%, black);
+    --ok-text: color-mix(in srgb, var(--green) 58%, black);
+    --warn-text: color-mix(in srgb, var(--orange) 52%, black);
+    --accent-text: color-mix(in srgb, var(--accent) 60%, black);
     --bg: #f5f6f8;
     --bg-panel: #ffffff;
     --bg-item: rgba(0, 0, 0, 0.04);
@@ -180,13 +191,14 @@
     --text-dim: #5b6470;
 }
 
-/* Light theme: the wallpaper keeps the default dark overlay, so anything
-   sitting straight on it keeps light text; surfaces opt back into dark text. */
-[data-theme="light"] .top-bar,
-[data-theme="light"] .footer,
-[data-theme="light"] .home-h1,
-[data-theme="light"] .home-worlds {
+/* Light theme: the wallpaper keeps the default dark overlay, so the two
+   titles that sit straight on it keep light text. */
+[data-theme="light"] .top-bar.on-home .view-title,
+[data-theme="light"] .top-bar.on-home .wnd-btn,
+[data-theme="light"] .top-bar.on-home .footer-profile-area,
+[data-theme="light"] .home-h1 {
     --text: #eaecf6;
+    --text-muted: #c3c8da;
     --text-dim: #9aa1b8;
     --bg-item: rgba(255, 255, 255, 0.04);
     --bg-item-hover: rgba(255, 255, 255, 0.075);
@@ -295,6 +307,8 @@
 [data-theme="light"] .wnd-btn {
     background: rgba(0, 0, 0, 0.05);
 }
+
+[data-theme="light"] .top-bar.on-home .wnd-btn { color: #eaecf6; }
 
 [data-theme="light"] .wnd-btn:hover {
     color: #000;
@@ -503,6 +517,12 @@ body {
     background-position: center;
     background-color: var(--bg);
     z-index: 0;
+}
+
+/* The wallpaper belongs to Home. Behind any other screen it only showed
+   through the header, in the wrong colour for every theme but the default. */
+.window-bg.off {
+    visibility: hidden;
 }
 
 .window-bg::after {
@@ -855,8 +875,7 @@ body {
 }
 
 .main-content .status-msg,
-.main-content .recently-launched,
-.main-content .onboarding-checklist-card {
+.main-content .recently-launched {
     pointer-events: auto;
 }
 
@@ -866,8 +885,7 @@ body {
 
 .main-content.panel-open .btn-row,
 .main-content.panel-open .status-msg,
-.main-content.panel-open .recently-launched,
-.main-content.panel-open .onboarding-checklist-card {
+.main-content.panel-open .recently-launched {
     pointer-events: none;
 }
 
@@ -981,7 +999,7 @@ body {
 
 .force-close-btn {
     background: rgba(240, 71, 71, 0.18);
-    color: var(--red);
+    color: var(--danger-text);
     animation: force-close-pop 0.18s var(--ease-out);
 }
 
@@ -1041,7 +1059,7 @@ body {
 }
 
 .status-msg.error {
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 .recently-launched {
@@ -2728,12 +2746,12 @@ html.vt-active .panel-overlay {
 
 .error-text {
     font-size: 11px;
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 .warning-text {
     font-size: 11px;
-    color: var(--orange);
+    color: var(--warn-text);
 }
 
 .notice-bar {
@@ -2752,12 +2770,12 @@ html.vt-active .panel-overlay {
 }
 
 .notice-bar.is-warning {
-    color: var(--orange);
+    color: var(--warn-text);
     background: var(--orange-bg);
 }
 
 .notice-bar.is-error {
-    color: var(--red);
+    color: var(--danger-text);
     background: var(--red-bg);
 }
 
@@ -2842,12 +2860,12 @@ html.vt-active .panel-overlay {
 }
 
 .pin-btn:hover {
-    color: var(--orange);
+    color: var(--warn-text);
     background: rgba(250, 166, 26, 0.12);
 }
 
 .pin-btn.pinned {
-    color: var(--orange);
+    color: var(--warn-text);
 }
 
 .copy-btn {
@@ -2872,7 +2890,7 @@ html.vt-active .panel-overlay {
 }
 
 .copy-btn.copied {
-    color: var(--green);
+    color: var(--ok-text);
 }
 
 .version-actions {
@@ -3084,13 +3102,12 @@ html.vt-active .panel-overlay {
 }
 
 .client-card-note {
-    opacity: 0.55;
+    color: var(--text-dim);
 }
 
 .client-card-note.is-error {
-    color: var(--red);
+    color: var(--danger-text);
     font-size: 11px;
-    opacity: 1;
 }
 
 .client-card-path {
@@ -3106,14 +3123,14 @@ html.vt-active .panel-overlay {
 }
 
 .tag-uptodate {
-    color: var(--green);
+    color: var(--ok-text);
     display: flex;
     align-items: center;
     gap: 4px;
 }
 
 .tag-outdated {
-    color: var(--orange);
+    color: var(--warn-text);
     display: flex;
     align-items: center;
     gap: 4px;
@@ -3121,7 +3138,7 @@ html.vt-active .panel-overlay {
 
 /* Feature 26 — client compatibility matrix badge (informational only, not a launch gate) */
 .compat-warn-icon {
-    color: var(--orange);
+    color: var(--warn-text);
     margin-left: 6px;
     cursor: help;
     font-size: 0.85em;
@@ -3146,7 +3163,7 @@ html.vt-active .panel-overlay {
     font-size: 13px;
 }
 .vanilla-fallback-prompt i.fa-triangle-exclamation {
-    color: var(--orange);
+    color: var(--warn-text);
 }
 
 .drop-zone-overlay {
@@ -3838,7 +3855,7 @@ input[type=range]:active::-webkit-slider-thumb {
 }
 
 .toast.success i {
-    color: var(--green);
+    color: var(--ok-text);
 }
 
 .toast.has-action {
@@ -3866,7 +3883,7 @@ input[type=range]:active::-webkit-slider-thumb {
 }
 
 .toast.error i {
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 .toast.info i {
@@ -3874,7 +3891,7 @@ input[type=range]:active::-webkit-slider-thumb {
 }
 
 .toast.warning i {
-    color: var(--orange);
+    color: var(--warn-text);
 }
 
 @keyframes toast-in {
@@ -4530,7 +4547,7 @@ summary:focus-visible,
    than a solid accent button with a glow. */
 .update-pill.update-pill-idle {
     background: rgba(67, 181, 129, 0.12);
-    color: var(--green);
+    color: var(--ok-text);
     box-shadow: none;
     cursor: default;
 }
@@ -4583,7 +4600,7 @@ summary:focus-visible,
     border-radius: 999px;
     background: rgba(67, 181, 129, 0.18);
     border: 1px solid rgba(67, 181, 129, 0.40);
-    color: var(--green);
+    color: var(--ok-text);
     font-size: 11px;
     font-weight: 500;
     pointer-events: all;
@@ -5810,7 +5827,7 @@ input[type=range]:focus-visible:not(:disabled) {
     gap: 4px;
     font-size: 11px;
     font-weight: 500;
-    color: var(--green);
+    color: var(--ok-text);
     background: rgba(67, 181, 129, 0.16);
     border: 1px solid rgba(67, 181, 129, 0.4);
     border-radius: 8px;
@@ -5974,7 +5991,7 @@ button.profile-stat-card:hover { background: var(--bg-item-hover); border-color:
     gap: 8px;
     font-size: 12px;
     font-weight: 500;
-    color: #ff8a8a;
+    color: var(--danger-text);
     margin-bottom: 6px;
 }
 .mod-warning-item {
@@ -6221,8 +6238,8 @@ button.profile-stat-card:hover { background: var(--bg-item-hover); border-color:
     background: currentColor;
     flex-shrink: 0;
 }
-.server-ping.online  { color: var(--green); }
-.server-ping.offline { color: var(--red); }
+.server-ping.online  { color: var(--ok-text); }
+.server-ping.offline { color: var(--danger-text); }
 .server-ping.online.ping-slow { color: #fbbf24; }
 .server-ping.online.ping-bad { color: #f97316; }
 .server-ping.checking {
@@ -6480,7 +6497,7 @@ html.vt-active .panel-overlay {
     margin-left: auto;
     font-size: 11px;
     font-weight: 500;
-    color: var(--green);
+    color: var(--ok-text);
     background: rgba(67, 181, 129, 0.14);
     padding: 3px 8px;
     border-radius: 99px;
@@ -6554,7 +6571,7 @@ html.vt-active .panel-overlay {
 }
 
 .ts-chip.active i {
-    color: var(--green);
+    color: var(--ok-text);
     font-size: 11px;
 }
 
@@ -6585,14 +6602,14 @@ html.vt-active .panel-overlay {
 }
 
 .ts-active-btn {
-    color: var(--green);
+    color: var(--ok-text);
     border: 1px solid color-mix(in srgb, var(--green) 40%, transparent);
     background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 
 .ts-danger:hover {
     background: var(--red-bg);
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 .ts-color-grid {
@@ -6935,7 +6952,7 @@ html.vt-active .panel-overlay {
 }
 .logs-file:hover { background: var(--bg-item-hover); }
 .logs-file.active { border-left-color: var(--accent); background: var(--accent-bg); }
-.logs-file.crash > i { color: var(--red); }
+.logs-file.crash > i { color: var(--danger-text); }
 .logs-file > i:first-child { color: var(--text-dim); }
 .logs-file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .logs-file-size { font-size: 10px; color: var(--text-dim); font-variant-numeric: tabular-nums; text-align: right; }
@@ -7085,7 +7102,7 @@ html.vt-active .panel-overlay {
     transition: background var(--t), color var(--t);
 }
 .instance-icon-btn:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); }
-.instance-icon-btn.instance-del { color: var(--red); }
+.instance-icon-btn.instance-del { color: var(--danger-text); }
 .instance-rename { flex: 1; height: 28px; }
 .instance-version-select {
     flex: 0 0 auto;
@@ -7350,9 +7367,9 @@ html.vt-active .panel-overlay {
     color: var(--text-dim);
 }
 
-.notif-item.success i:first-child { background: var(--green-bg); color: var(--green); }
-.notif-item.warning i:first-child { background: var(--orange-bg); color: var(--orange); }
-.notif-item.error i:first-child   { background: var(--red-bg); color: var(--red); }
+.notif-item.success i:first-child { background: var(--green-bg); color: var(--ok-text); }
+.notif-item.warning i:first-child { background: var(--orange-bg); color: var(--warn-text); }
+.notif-item.error i:first-child   { background: var(--red-bg); color: var(--danger-text); }
 .notif-item.info i:first-child    { background: var(--accent-bg); color: var(--accent); }
 
 .notif-item-body { flex: 1; min-width: 0; }
@@ -7596,7 +7613,7 @@ html.vt-active .panel-overlay {
     font-weight: 500;
     padding: 1px 4px;
     border-radius: 4px;
-    color: var(--accent);
+    color: var(--accent-text);
     background: color-mix(in srgb, var(--accent) 16%, transparent);
     border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
     flex-shrink: 0;
@@ -8367,10 +8384,4 @@ html.vt-active .panel-overlay {
     margin-top: 4px;
     padding-top: 10px;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-/* Light theme: footer chips sit on the dark wallpaper overlay, so they keep dark glass fills. */
-[data-theme="light"] .footer {
-    --bg-panel: #121526;
-    --line-strong: rgba(255, 255, 255, 0.08);
 }

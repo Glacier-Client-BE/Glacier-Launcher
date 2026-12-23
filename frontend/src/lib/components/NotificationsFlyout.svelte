@@ -302,7 +302,7 @@
   }
 
   .nf-link.danger {
-    color: var(--red);
+    color: var(--danger-text);
     background: var(--red-bg);
   }
 
@@ -429,17 +429,17 @@
 
   .nf-ico.success {
     background: var(--green-bg);
-    color: var(--green);
+    color: var(--ok-text);
   }
 
   .nf-ico.warning {
     background: var(--orange-bg);
-    color: var(--orange);
+    color: var(--warn-text);
   }
 
   .nf-ico.error {
     background: var(--red-bg);
-    color: var(--red);
+    color: var(--danger-text);
   }
 
   .nf-body {
@@ -600,7 +600,7 @@
     background: var(--bg-raised);
   }
   .nf-link.danger {
-    color: var(--red);
+    color: var(--danger-text);
     background: transparent;
   }
   .nf-close,
@@ -630,13 +630,13 @@
     color: var(--text-muted);
   }
   .nf-ico.success {
-    color: var(--green);
+    color: var(--ok-text);
   }
   .nf-ico.warning {
-    color: var(--orange);
+    color: var(--warn-text);
   }
   .nf-ico.error {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .nf-ico.info {
     color: var(--text-muted);

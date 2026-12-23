@@ -562,8 +562,8 @@
   .pt-stat-k, .pt-desc, .pt-hint, .pt-loading, .pt-format, .pt-tex, .pt-cell figcaption { color: var(--text-dim); }
   .pt-saved { color: #4ade80; }
   .pt-issue > i { color: var(--text-dim); }
-  .pt-error > i { color: var(--red); }
-  .pt-warning > i { color: var(--orange); }
+  .pt-error > i { color: var(--danger-text); }
+  .pt-warning > i { color: var(--warn-text); }
   .pt-info > i { color: var(--text-dim); }
   .pt-count { background: var(--bg-raised); color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .pt-tex { background: var(--bg-raised); }
@@ -836,10 +836,10 @@
   .pt-rule { flex: 1; height: 1px; background: var(--line); }
   .pt-find-head .btn-primary { background: var(--accent); color: var(--on-accent); border: 0; }
   .pt-tag { flex: none; font-size: 11px; font-weight: 600; text-transform: none; color: var(--text-dim); }
-  .pt-error .pt-tag { color: var(--red); }
-  .pt-warning .pt-tag { color: var(--orange); }
+  .pt-error .pt-tag { color: var(--danger-text); }
+  .pt-warning .pt-tag { color: var(--warn-text); }
   .pt-issue > :global(svg) { width: 28px; height: 28px; flex: none; padding: 6px; box-sizing: border-box; border-radius: 9px; background: var(--bg-raised); }
-  .pt-error > :global(svg) { color: var(--red); }
-  .pt-warning > :global(svg) { color: var(--orange); }
+  .pt-error > :global(svg) { color: var(--danger-text); }
+  .pt-warning > :global(svg) { color: var(--warn-text); }
   .pt-pack > :global(svg) { width: 34px; height: 36px; padding: 10px; box-sizing: border-box; border-radius: 10px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 </style>

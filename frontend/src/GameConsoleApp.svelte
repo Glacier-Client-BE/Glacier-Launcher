@@ -1040,13 +1040,13 @@
     background: rgba(240, 71, 71, 0.08);
   }
   .lv-error .lvl {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .lv-error .tx {
     color: #ffb4b4;
   }
   .lv-warn .lvl {
-    color: var(--orange);
+    color: var(--warn-text);
   }
   .lv-warn .tx {
     color: #ffd28a;

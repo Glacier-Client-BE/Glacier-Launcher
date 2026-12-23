@@ -29,7 +29,7 @@
   import Spinner from './components/Spinner.svelte'
   import Toggle from './components/Toggle.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
-  import { UTILITIES } from './components/SubTabs.svelte'
+  import UtilitySections from './components/UtilitySections.svelte'
   import { loadFilterPref, saveFilterPref } from './filterMemory'
   import type { LauncherSettings } from './settings'
   import { once, isBusy } from './ui/once'
@@ -51,10 +51,6 @@
 
   type Tab = 'options' | 'shaders' | 'clients' | 'system'
   const INTERNAL: Tab[] = ['options', 'shaders', 'clients', 'system']
-
-  // `UTILITIES` (imported from SubTabs.svelte) is this same 6-item list —
-  // the vertical `.settings-nav-rail` here and the Bedrock Backups/Screenshots
-  // panels' rails all render it, so it only needs to exist in one place.
 
   // QOL: remembers the last internal sub-tab across restarts. `initialTab`
   // is `'options'` both as its literal default *and* whenever App.svelte's
@@ -200,6 +196,8 @@
     let list = optionsShowAll ? options : options.filter((o) => o.known)
     const f = optionsFilter.trim().toLowerCase()
     if (f) list = list.filter((o) => o.label.toLowerCase().includes(f) || o.key.toLowerCase().includes(f))
+    // V-Sync has its own card above; its row only shows when searched for or under "All keys".
+    else if (!optionsShowAll) list = list.filter((o) => o.key.toLowerCase() !== VSYNC_KEY)
     const groups = new Map<string, OptionEntry[]>()
     for (const o of list) {
       if (!groups.has(o.group)) groups.set(o.group, [])
@@ -655,6 +653,10 @@
       onNavigate?.(key, 'utilities')
       return
     }
+    if (key === 'system-check') {
+      onNavigate?.('system-check')
+      return
+    }
     if (!(INTERNAL as string[]).includes(key)) return
     if (utilTab === key) return
     utilTab = key as Tab
@@ -699,10 +701,6 @@
   </svg>
 {/snippet}
 
-{#snippet navIcon(key: string)}
-  {@render ic(key === 'options' ? 'sliders' : key === 'shaders' ? 'sun' : key === 'clients' ? 'box-open' : key === 'system' ? 'display' : key === 'backups' ? 'clock-rotate-left' : key === 'photos' ? 'image' : 'folder-open')}
-{/snippet}
-
 {#snippet headerActions()}
   <button
     type="button"
@@ -717,29 +715,8 @@
 {/snippet}
 <PanelHeader title={t('panel.utilities')} {onBack} breadcrumb={['Home', 'Utilities', UTIL_TAB_LABELS[utilTab]]} extraActions={headerActions} />
 
-<!--
-  IA change: was a horizontal 6-tab strip (Options/Shaders/Library/System/
-  Backups/Photos) — the exact "more than ~3 sections" case the rest of this
-  overhaul moved to a vertical rail for. Backups/Photos still just navigate
-  away to their own panels (handleSubTab is unchanged), so they never show
-  as active here — only the four internal tabs can be.
--->
 <div class="settings-layout">
-  <nav class="settings-nav-rail" aria-label={t('tt.utilitiesSections')}>
-    {#each UTILITIES as nav (nav.key)}
-      <button
-        type="button"
-        class="settings-nav-btn {utilTab === nav.key ? 'active' : ''}"
-        onclick={() => handleSubTab(nav.key)}
-        onmousedown={(e) => e.stopPropagation()}
-      >
-        {@render navIcon(nav.key)}<span class="util-nav-label">{nav.label}</span>
-        {#if nav.key === 'backups' || nav.key === 'photos'}
-          <svg class="util-nav-ext" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
-        {/if}
-      </button>
-    {/each}
-  </nav>
+  <UtilitySections active={utilTab} onSelect={handleSubTab} />
 
   <div class="settings-content">
 <div class="panel-body">
@@ -752,9 +729,9 @@
           <span class="setting-hint">
             {vsyncKeyPresent
               ? vsyncCurrentlyOn
-                ? 'On — framerate capped to your refresh rate.'
-                : 'Off — uncapped, lower input lag.'
-              : 'Not set in options.txt yet — toggling writes the key for you.'}
+                ? 'On. Framerate is capped to your refresh rate.'
+                : 'Off. Uncapped, with lower input lag.'
+              : 'Not set in options.txt yet. Toggling writes the key for you.'}
           </span>
         </div>
         <Toggle on={vsyncCurrentlyOn} onChanged={quickToggleVSync} />
@@ -1226,40 +1203,6 @@
 {/if}
 
 <style>
-  .settings-nav-rail {
-    flex: 0 0 230px;
-    gap: 2px;
-    padding: 20px 12px;
-    border-right: 1px solid var(--line-strong);
-  }
-  .settings-nav-btn {
-    height: 40px;
-    min-height: 40px;
-    padding: 0 12px;
-    align-items: center;
-    gap: 12px;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 14px;
-    font-weight: 500;
-  }
-  .settings-nav-btn:hover {
-    background: var(--bg-item-hover);
-    color: var(--text);
-  }
-  .settings-nav-btn.active {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
-    color: var(--text);
-    font-weight: 600;
-  }
-  .util-nav-label {
-    flex: 1;
-  }
-  .util-nav-ext {
-    flex: none;
-    color: var(--text-dim);
-  }
   /* Utility cards and rows reuse the shared client-card / setting-row surfaces
      from app.css. This block only sets the spacing and small text roles the
      markup needs; colours come from tokens. */
@@ -1423,7 +1366,7 @@
     font-weight: 600;
   }
   .tw-dropdown-item.is-danger {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .util-save-bar {
     display: flex;

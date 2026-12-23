@@ -695,10 +695,10 @@
   .sync-summary { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 6px; font-size: 12px; }
   .sync-conflict-banner {
     margin: 6px 0; padding: 8px 10px; border-radius: 6px; font-size: 12px;
-    color: var(--red); border: 1px solid var(--red); background: transparent;
+    color: var(--danger-text); border: 1px solid var(--red); background: transparent;
   }
-  .sync-report-bad { color: var(--red); }
-  .sync-report-good { color: var(--green); }
+  .sync-report-bad { color: var(--danger-text); }
+  .sync-report-good { color: var(--ok-text); }
   .sync-report-neutral { opacity: 0.75; }
   .instance-hint {
     line-height: 1.5;
@@ -800,7 +800,7 @@
   .sp-more .bw-menu button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
     color: var(--text-muted); font: 500 13px 'Plus Jakarta Sans'; text-align: left; cursor: pointer; }
   .sp-more .bw-menu button:hover { background: var(--bg-raised); color: var(--text); }
-  .sp-more .bw-menu .is-danger { color: var(--red); }
+  .sp-more .bw-menu .is-danger { color: var(--danger-text); }
   .sp-more[open] > summary { background: var(--bg-item); }
   .sp-body { padding: 20px 24px; gap: 16px; }
   .sp-intro { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 1.5; max-width: 62ch; }
@@ -837,6 +837,6 @@
   .sp-aside .instance-row { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 10px; background: var(--bg-inset); }
   .sp-aside .profile-actions { display: flex; gap: 8px; }
   .sp-aside .profile-actions .btn-sm { flex: 1; justify-content: center; height: 36px; border-radius: 10px; background: transparent; border: 1px solid var(--line-strong); color: var(--text); font-weight: 500; font-size: 13px; }
-  .sp-aside .profile-actions .btn-sm:disabled { color: #7d84a3; border-color: var(--line); }
+  .sp-aside .profile-actions .btn-sm:disabled { color: var(--text-dim); border-color: var(--line); }
   .sp-aside .profile-actions .btn-primary { background: var(--accent); color: var(--on-accent); border: 0; font-weight: 600; }
 </style>

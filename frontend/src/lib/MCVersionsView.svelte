@@ -200,6 +200,10 @@
     else patchSettings(diffSettings(settings, next)).catch(() => {})
   }
 
+  function versionWord(n: number): string {
+    return n === 1 ? 'version' : 'versions'
+  }
+
   /** Port of `ToggleJavaSnapshots`. */
   function toggleJavaSnapshots() {
     showSnapshots = !showSnapshots
@@ -311,7 +315,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    color: var(--orange);
+    color: var(--warn-text);
   }
   .panel-section-label {
     display: block;
@@ -440,14 +444,15 @@
     justify-content: space-between;
     gap: 12px;
     min-height: 40px;
-    color: var(--text-dim);
+    font-size: 13px;
+    color: var(--text-muted);
     border-bottom: 1px solid var(--line-strong);
   }
   .cv-fact:last-child {
     border-bottom: 0;
   }
   .cv-fact-val {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--text);
     font-variant-numeric: tabular-nums;
@@ -607,7 +612,7 @@
     padding: 16px;
     display: flex;
     gap: 12px;
-    color: var(--orange);
+    color: var(--warn-text);
     font-size: 12px;
     line-height: 1.45;
   }
@@ -633,7 +638,7 @@
   }
   .cv-badge.snap {
     background: var(--orange-bg);
-    color: var(--orange);
+    color: var(--warn-text);
   }
   .cv-badge.hist {
     background: rgba(154, 161, 184, 0.15);
@@ -865,8 +870,8 @@
         <span class="panel-section-label">Details</span>
         <div class="cv-fact"><span>Snapshots</span><span class="cv-fact-val">{showSnapshots ? 'Shown' : 'Hidden'}</span></div>
         <div class="cv-fact"><span>Beta and alpha</span><span class="cv-fact-val">{showHistorical ? 'Shown' : 'Hidden'}</span></div>
-        <div class="cv-fact"><span>Installed</span><span class="cv-fact-val">{versionsList.filter((v) => v.is_installed).length} versions</span></div>
-        <div class="cv-fact"><span>Ready to launch</span><span class="cv-fact-val">{versionsList.filter((v) => v.has_jar).length} versions</span></div>
+        <div class="cv-fact"><span>Installed</span><span class="cv-fact-val">{versionsList.filter((v) => v.is_installed).length} {versionWord(versionsList.filter((v) => v.is_installed).length)}</span></div>
+        <div class="cv-fact"><span>Ready to launch</span><span class="cv-fact-val">{versionsList.filter((v) => v.has_jar).length} {versionWord(versionsList.filter((v) => v.has_jar).length)}</span></div>
       </div>
 
       {#if installed.some((v) => !v.has_jar)}

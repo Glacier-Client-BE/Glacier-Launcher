@@ -616,7 +616,7 @@
     border-radius: var(--r-sm);
     border: 1px solid var(--border);
     background: var(--bg-panel);
-    color: var(--red);
+    color: var(--danger-text);
     font-size: 12px;
     box-shadow: var(--shadow-md);
     overflow: hidden;
@@ -700,7 +700,7 @@
     outline-offset: 2px;
   }
   .footer-running-badge i {
-    color: var(--green);
+    color: var(--ok-text);
   }
   .xbox-hover-gamertag {
     min-width: 0;
@@ -726,10 +726,10 @@
     flex-shrink: 0;
   }
   .xbox-icon-gold {
-    color: var(--orange);
+    color: var(--warn-text);
   }
   .xbox-icon-green {
-    color: var(--green);
+    color: var(--ok-text);
   }
   .footer-running-stop {
     min-height: 32px;
@@ -851,7 +851,7 @@
     border-radius: 10px;
     background: var(--bg-panel);
     border: 1px solid var(--line-strong);
-    color: var(--red);
+    color: var(--danger-text);
     box-shadow: none;
   }
 </style>

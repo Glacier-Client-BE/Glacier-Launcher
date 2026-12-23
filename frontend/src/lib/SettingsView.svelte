@@ -1237,6 +1237,7 @@
           />
           <input
             class="setting-input setting-input-sm"
+            style="width: 84px"
             type="number"
             value={settings.JavaServerPort}
             onchange={(e) => update('JavaServerPort', Number((e.currentTarget as HTMLInputElement).value))}
@@ -1737,7 +1738,7 @@
       <div class="setting-row {hidden('Profile display', 'profile display footer xbox discord switch which') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
           <span class="setting-label">{t('x.profileDisplay', settings.Language)}</span>
-          <span class="setting-hint">Which account fills the bottom-left avatar & name.</span>
+          <span class="setting-hint">Which account the button at the top right shows.</span>
         </div>
         <div class="seg-control" onclick={(e) => e.stopPropagation()}>
           {#each [['auto', 'Auto'], ['xbox', 'Xbox'], ['discord', 'Discord']] as [v, label] (v)}
@@ -2697,7 +2698,7 @@
     font-size: 12px;
     line-height: 1.3;
     font-weight: 600;
-    color: var(--red);
+    color: var(--danger-text);
   }
   .setting-row.setting-stack {
     flex-direction: column;
@@ -2731,7 +2732,7 @@
   }
   .setting-muted {
     color: var(--text-dim);
-    opacity: 0.7;
+    color: var(--text-dim);
   }
   .setting-intro {
     margin: 0;
@@ -2919,7 +2920,7 @@
     object-fit: contain;
   }
   .xbox-icon {
-    color: var(--green);
+    color: var(--ok-text);
   }
   /* Accent swatches: 32px circles; selected = 2px white ring inside a 2px
      accent ring, so the chosen hex reads at a glance. */
@@ -2976,14 +2977,14 @@
     background: var(--accent-bg);
   }
   .status-ok {
-    color: var(--green);
+    color: var(--ok-text);
     background: var(--green-bg);
   }
   .status-muted {
     color: var(--text-dim);
   }
   .status-error {
-    color: var(--red);
+    color: var(--danger-text);
     background: var(--red-bg);
   }
   .danger-zone .setting-row {

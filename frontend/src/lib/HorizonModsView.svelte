@@ -682,7 +682,7 @@
   .horizon-view .hm-badge-not-built,
   .horizon-view .hm-badge-needs-rebuild {
     background: transparent;
-    color: var(--orange);
+    color: var(--warn-text);
     padding: 0;
   }
   .horizon-view .hm-danger {
@@ -690,7 +690,7 @@
     color: var(--text);
   }
   .horizon-view .hm-armed {
-    color: var(--red);
+    color: var(--danger-text);
   }
 
   .cv-more {

@@ -152,6 +152,19 @@
     }
   }
 
+  /** The theme accent as #rrggbb, for a colour input that has no colour saved.
+   *  A colour input cannot take `var(--accent)`, and it shows black for an invalid value. */
+  function themeAccentHex(): string {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--accent)'
+    document.body.appendChild(probe)
+    const rgb = getComputedStyle(probe).color
+    probe.remove()
+    const parts = rgb.match(/\d+(\.\d+)?/g)
+    if (!parts || parts.length < 3) return '#7289da'
+    return '#' + parts.slice(0, 3).map((n) => Math.round(Number(n)).toString(16).padStart(2, '0')).join('')
+  }
+
   /** Feature 40: per-instance accent color, shown as a small dot on the card. */
   async function onBedrockInstanceAccentChanged(id: string, color: string) {
     try {
@@ -389,10 +402,10 @@
             <input
               type="color"
               class="instance-accent-input"
-              value={accent}
+              value={inst.accent_color || themeAccentHex()}
               onchange={(e) => onBedrockInstanceAccentChanged(inst.id, e.currentTarget.value)}
-              aria-label={t('tt.instanceAccentColor')}
-              data-tooltip={t('tt.accentColorShownAsThisCard')}
+              aria-label="Card colour"
+              data-tooltip="Card colour"
             />
           </div>
         </article>
@@ -424,14 +437,17 @@
   .in-more { width: 32px; height: 32px; border-radius: 10px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
   .in-more:hover, .in-more.is-open { background: var(--bg-raised); color: var(--text); }
   .in-card.is-active .in-more:hover, .in-card.is-active .in-more.is-open { background: var(--bg-panel); }
-  .in-more.is-danger { color: #ff8a8a; }
+  .in-more.is-danger { color: var(--danger-text); }
   .in-menu { position: absolute; right: 0; top: 36px; z-index: 5; width: 180px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border-radius: 12px; background: var(--bg-panel); border: 1px solid var(--line-strong); }
   .in-menu button { height: 36px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; border: 0; background: transparent; color: var(--text-muted); font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
   .in-menu button:hover { background: var(--bg-raised); color: var(--text); }
-  .in-menu button.is-danger { color: var(--red); }
+  .in-menu button.is-danger { color: var(--danger-text); }
   .in-field { display: flex; align-items: center; gap: 8px; }
   .in-field .instance-version-select { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg-inset); border: 1px solid var(--line-strong); color: var(--text); font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; }
-  .in-field .instance-accent-input { width: 36px; height: 36px; flex: none; padding: 4px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-inset); cursor: pointer; }
+  .in-field .instance-accent-input { width: 28px; height: 28px; flex: none; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: none; overflow: hidden; cursor: pointer; }
+  .in-field .instance-accent-input::-webkit-color-swatch-wrapper { padding: 0; }
+  .in-field .instance-accent-input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+  .in-field .instance-accent-input::-moz-color-swatch { border: 0; border-radius: 50%; }
   .instance-rename { width: 100%; box-sizing: border-box; height: 32px; }
   .in-new { height: 36px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
   .in-new:hover { background: color-mix(in srgb, var(--accent) 88%, white); }

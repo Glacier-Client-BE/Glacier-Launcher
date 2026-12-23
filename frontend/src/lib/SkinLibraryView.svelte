@@ -19,6 +19,7 @@
   import { deferDelete } from './ui/undo'
   import CapePreview from './components/CapePreview.svelte'
   import SkinViewer from './components/SkinViewer.svelte'
+  import SkinFront from './components/SkinFront.svelte'
 
   let {
     settings,
@@ -33,7 +34,7 @@
   } = $props()
 
   /** Port of `SkinLibraryService.SavedSkin`. */
-  type SavedSkin = { name: string; path: string; url: string; slim: boolean }
+  type SavedSkin = { name: string; path: string; slim: boolean; changed: number }
 
   let skins = $state<SavedSkin[]>([])
   let username = $state('')
@@ -45,20 +46,16 @@
   const skinsShown = $derived(skins.slice(0, skinLimit))
 
   /**
-   * The crate fills `SavedSkin.url` for the remote case, but a library entry
-   * is a local file. WebView2 blocks `file://`, so local previews go through
-   * `convertFileSrc` — the same approach `BedrockScreenshotsView` uses.
+   * A library entry is a local file and WebView2 blocks `file://`, so it goes
+   * through `convertFileSrc`. `changed` busts the cache when the file changes.
    */
   function previewSrc(s: SavedSkin): string {
-    if (s.url && /^https?:/i.test(s.url)) return s.url
-    return s.path ? convertFileSrc(s.path) : ''
+    return s.path ? `${convertFileSrc(s.path)}?t=${s.changed ?? 0}` : ''
   }
 
-  /** Stable generated cover colour from a name: one of 8 hues. */
-  function coverTint(name: string): string {
-    let h = 0
-    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
-    return `hsl(${(h % 8) * 45} 55% 55%)`
+  /** File stems of slim skins end in ".slim"; that is not part of the name. */
+  function displayName(s: SavedSkin): string {
+    return s.name.replace(/\.slim$/i, '') || s.name
   }
 
   /** Port of `Reload`. */
@@ -176,7 +173,7 @@
 
     try {
       await invoke('apply_skin', { path: s.path, slim })
-      onToast?.(t('toast.appliedNameAsVariant', { name: s.name, variant: slim ? t('x.slim') : t('x.classic') }), 'success')
+      onToast?.(t('toast.appliedNameAsVariant', { name: displayName(s), variant: slim ? t('x.slim') : t('x.classic') }), 'success')
     } catch (e) {
       onSaveSettings?.({
         ...settings,
@@ -207,15 +204,16 @@
   /** Port of `Delete`. Removing a library entry deletes its PNG, so confirm first. */
   function remove(s: SavedSkin) {
     if (isBusy('skin-del:' + s.path)) return
-    if (!window.confirm(`Remove "${s.name}" from your skin library? Its PNG file is deleted.`)) return
+    if (!window.confirm(`Remove "${displayName(s)}" from your skin library? Its PNG file is deleted.`)) return
     const idx = skins.findIndex((x) => x.path === s.path)
     // The PNG is only deleted after the Undo window closes; until then the card is just hidden.
     busyKeys.add('skin-del:' + s.path)
     const release = () => busyKeys.delete('skin-del:' + s.path)
     deferDelete({
-      label: `Removed "${s.name}" from your skin library`,
+      label: `Removed "${displayName(s)}" from your skin library`,
       hide: () => {
         skins = skins.filter((x) => x.path !== s.path)
+        slimPick = null
       },
       restore: () => {
         release()
@@ -243,7 +241,6 @@
   let capes = $state<CapeInfo[]>([])
   let capeError = $state('')
   const activeCape = $derived(capes.find((c) => c.active) ?? null)
-  const capeHint = $derived(activeCape ? `Wearing ${activeCape.alias}` : 'No cape')
   const hasJavaToken = $derived(!!settings?.JavaAccessToken)
 
   /** The backend returns an empty list (not an error) when there is no token or profile. */
@@ -304,10 +301,10 @@
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>
 {/snippet}
 
-<PanelHeader title={t('panel.skinLibrary')} subtitle="Java and Bedrock share one skin" {onBack}>
+<PanelHeader title={t('panel.skinLibrary')} subtitle="Java and Bedrock each keep their own skin" {onBack}>
   {#snippet extraActions()}
     <button class="sk-btn" onclick={saveCurrent} disabled={busy || isBusy('skin-save-current')} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.saveYourAccountSCurrentSkin')}>
-      {@render ico('M5 3h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 3v5h7V3M7 21v-7h10v7')} Save current
+      {@render ico('M5 3h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 3v5h7V3M7 21v-7h10v7')} Save my current skin
     </button>
   {/snippet}
 </PanelHeader>
@@ -315,8 +312,8 @@
 <div class="panel-body">
   {#if !loaded}
     <div class="sk-layout">
-      <section class="sk-preview"><div class="sk-stage"></div></section>
-      <aside class="sk-aside"><section class="sk-card"><div class="sk-grid">{#each Array(6) as _, i (i)}<div class="sk-tile is-skeleton"><div class="sk-thumb"></div></div>{/each}</div></section></aside>
+      <section class="sk-preview"></section>
+      <div class="sk-aside"><section class="sk-card"><div class="sk-grid">{#each Array(6) as _, i (i)}<div class="sk-tile is-skeleton"><div class="sk-thumb"></div></div>{/each}</div></section></div>
     </div>
   {:else if loadError && skins.length === 0}
     <div class="empty-state">
@@ -329,98 +326,99 @@
     <div class="sk-layout">
       <section class="sk-preview" aria-label="Skin preview">
         {#if sel}
+          <div class="sk-preview-head">
+            <div class="sk-who" data-tooltip={displayName(sel)}>
+              <strong>{displayName(sel)}</strong>
+              <span>{selSlim ? 'Slim arms' : 'Classic arms'}</span>
+            </div>
+            <div class="sk-switch" role="radiogroup" aria-label="View">
+              <button type="button" role="radio" aria-checked={selectedMode === '3d'} class:on={selectedMode === '3d'} onclick={() => (selectedMode = '3d')} onmousedown={(e) => e.stopPropagation()}>Turn</button>
+              <button type="button" role="radio" aria-checked={selectedMode === '2d'} class:on={selectedMode === '2d'} onclick={() => (selectedMode = '2d')} onmousedown={(e) => e.stopPropagation()}>Flat</button>
+            </div>
+          </div>
           <div class="sk-stage">
-            <span class="sk-name">{sel.name}</span>
             <SkinViewer
-              username={sel.name}
+              username={displayName(sel)}
               localSkinUrl={previewSrc(sel)}
+              slim={selSlim}
               settings={settings ?? {} as LauncherSettings}
               onChange={() => {}}
               hidePills
               mode={selectedMode}
               onModeChange={setSelectedMode}
             />
-            <span class="sk-caption">{sel.name} · {selSlim ? 'Slim' : 'Classic'}</span>
           </div>
           <div class="sk-bar">
-            <div class="sk-model" role="radiogroup" aria-label="Render mode">
-              <button type="button" role="radio" aria-checked={selectedMode === '2d'} class:on={selectedMode === '2d'} onclick={() => { slimPick = false; selectedMode = '2d' }}>2D</button>
-              <button type="button" role="radio" aria-checked={selectedMode === '3d'} class:on={selectedMode === '3d'} onclick={() => { slimPick = false; selectedMode = '3d' }}>3D</button>
+            <div class="sk-arms">
+              <span>Arms</span>
+              <div class="sk-switch" role="radiogroup" aria-label="Arms">
+                <button type="button" role="radio" aria-checked={!selSlim} class:on={!selSlim} onclick={() => (slimPick = false)} onmousedown={(e) => e.stopPropagation()}>Classic</button>
+                <button type="button" role="radio" aria-checked={selSlim} class:on={selSlim} onclick={() => (slimPick = true)} onmousedown={(e) => e.stopPropagation()}>Slim</button>
+              </div>
             </div>
-            <div style="flex:1"></div>
-            <div class="sk-model" role="radiogroup" aria-label="Model">
-              <button type="button" role="radio" aria-checked={!selSlim} class:on={!selSlim} onclick={() => (slimPick = false)} onmousedown={(e) => e.stopPropagation()}>Classic</button>
-              <button type="button" role="radio" aria-checked={selSlim} class:on={selSlim} onclick={() => (slimPick = true)} onmousedown={(e) => e.stopPropagation()}>Slim</button>
+            <div class="sk-actions">
+              <button
+                type="button"
+                class="sk-btn is-primary"
+                onclick={() => apply(sel, selSlim)}
+                disabled={busy || isBusy('skin-apply')}
+                onmousedown={(e) => e.stopPropagation()}
+                data-tooltip="Your account skin"
+                data-tooltip-pos="top"
+              >Wear in Java</button>
+              <button
+                type="button"
+                class="sk-btn"
+                onclick={() => applyBedrock(sel, selSlim)}
+                disabled={busy || isBusy('skin-apply-be')}
+                onmousedown={(e) => e.stopPropagation()}
+                data-tooltip="Adds a skin pack. Pick it in the Dressing Room"
+                data-tooltip-pos="top"
+              >Wear in Bedrock</button>
+              <button type="button" class="sk-btn sk-icon" onclick={() => remove(sel)} onmousedown={(e) => e.stopPropagation()} aria-label={t('tt.removeFromLibrary')} data-tooltip="Remove" data-tooltip-pos="top">
+                {@render ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}
+              </button>
             </div>
-            <div style="flex:1"></div>
-            <button type="button" class="sk-btn" onclick={() => remove(sel)} onmousedown={(e) => e.stopPropagation()} aria-label={t('tt.removeFromLibrary')}>
-              {@render ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')} Remove
-            </button>
-            <button
-              type="button"
-              class="sk-btn"
-              onclick={() => applyBedrock(sel, selSlim)}
-              disabled={busy || isBusy('skin-apply-be')}
-              onmousedown={(e) => e.stopPropagation()}
-              data-tooltip="Install as a Bedrock skin pack, then pick it in the game's Dressing Room"
-            >Apply to Bedrock</button>
-            <button
-              type="button"
-              class="sk-btn is-primary"
-              onclick={() => apply(sel, selSlim)}
-              disabled={busy || isBusy('skin-apply')}
-              onmousedown={(e) => e.stopPropagation()}
-              data-tooltip="Apply to your account as {selSlim ? 'slim (Alex)' : 'classic (Steve)'}"
-            >Apply to Java</button>
           </div>
         {:else}
-          <div class="sk-stage">
+          <div class="sk-empty">
             {@render ico('M8 3l-5 3 2 4 2-1v11h10V9l2 1 2-4-5-3a3 3 0 0 1-6 0z')}
-            <span class="sk-caption">{t('empty.noSavedSkinsYetAddPng')}</span>
-            <small class="sk-hint">Save your current skin, add a username, or pick a PNG to start.</small>
-          </div>
-          <div class="sk-bar">
-            <div class="sk-model" role="radiogroup" aria-label="Model">
-              <button type="button" role="radio" aria-checked="true" class="on" disabled>Classic</button>
-              <button type="button" role="radio" aria-checked="false" disabled>Slim</button>
-            </div>
-            <div style="flex:1"></div>
-            <button type="button" class="sk-btn" disabled>Apply to Bedrock</button>
-            <button type="button" class="sk-btn is-primary" disabled>Apply to Java</button>
+            <span>{t('empty.noSavedSkinsYetAddPng')}</span>
+            <small class="sk-hint">Save your current skin, copy a player's skin, or upload a file to start.</small>
           </div>
         {/if}
       </section>
 
-      <aside class="sk-aside">
+      <div class="sk-aside">
         <section class="sk-card">
-          <div class="sk-card-head"><div class="sk-library-pill"><h2>Library</h2><span>{skins.length} saved skin{skins.length === 1 ? '' : 's'}</span></div></div>
+          <div class="sk-card-head"><h2>My skins · {skins.length}</h2></div>
           <div class="sk-add">
-            <input
-              class="sk-input"
-              aria-label={t('ph.addByUsername')}
-              placeholder={t('ph.addByUsername')}
-              bind:value={username}
-              onkeydown={(e) => {
-                e.stopPropagation()
-                if (e.key === 'Enter') addFromUsername()
-              }}
-              onmousedown={(e) => e.stopPropagation()}
-            />
-            <button class="sk-btn" onclick={addFromUsername} disabled={busy || isBusy('skin-add-user')} onmousedown={(e) => e.stopPropagation()} aria-label={t('tt.addByUsername')}>
-              {@render ico('M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6')}
-            </button>
+            <label class="sk-field">
+              {@render ico('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0')}
+              <input
+                aria-label="Copy the skin of a player"
+                placeholder="Copy the skin of a player"
+                bind:value={username}
+                onkeydown={(e) => {
+                  e.stopPropagation()
+                  if (e.key === 'Enter') addFromUsername()
+                }}
+                onmousedown={(e) => e.stopPropagation()}
+              />
+            </label>
+            <button type="button" class="sk-btn" onclick={addFromUsername} disabled={busy || isBusy('skin-add-user')} onmousedown={(e) => e.stopPropagation()}>Add</button>
           </div>
           <div class="sk-grid">
             {#each skinsShown as s (s.path)}
               {@const on = sel?.path === s.path}
-              <button type="button" class="sk-tile" class:on aria-pressed={on} onclick={() => pickSkin(s)} onmousedown={(e) => e.stopPropagation()}>
-                <span class="sk-thumb"><img src={previewSrc(s)} loading="lazy" decoding="async" alt="" /></span>
-                <span class="sk-tile-name" title={s.name}>{s.name}</span>
+              <button type="button" class="sk-tile" class:on aria-pressed={on} onclick={() => pickSkin(s)} onmousedown={(e) => e.stopPropagation()} data-tooltip={displayName(s)}>
+                <span class="sk-thumb"><SkinFront src={previewSrc(s)} slim={s.slim} /></span>
+                <span class="sk-tile-name">{displayName(s)}</span>
               </button>
             {/each}
-            <button type="button" class="sk-tile sk-upload" aria-label="Upload skin" onclick={addFromFile} disabled={isBusy('skin-add-file')} onmousedown={(e) => e.stopPropagation()}>
+            <button type="button" class="sk-tile sk-upload" onclick={addFromFile} disabled={isBusy('skin-add-file')} onmousedown={(e) => e.stopPropagation()}>
               {@render ico('M12 5v14M5 12h14')}
-              Upload skin
+              Upload a file
             </button>
           </div>
           {#if skins.length > skinsShown.length}
@@ -429,21 +427,21 @@
         </section>
 
         <section class="sk-card">
-          <div class="sk-card-head"><h2>Capes</h2><span>{capeHint}</span></div>
+          <div class="sk-card-head"><h2>Capes</h2><span>From your Java account</span></div>
           {#if !hasJavaToken}
             <small class="sk-hint">Sign in with Microsoft (Java) to choose a cape.</small>
           {:else if capeError}
             <small class="sk-hint">Couldn't load capes. {capeError}</small>
           {:else}
-            <div class="sk-grid">
+            <div class="sk-grid is-capes">
               <button type="button" class="sk-tile" class:on={!activeCape} aria-pressed={!activeCape} disabled={!activeCape} onclick={hideCape} onmousedown={(e) => e.stopPropagation()}>
-                <span class="sk-thumb sk-cape-none">None</span>
+                <span class="sk-thumb"><span class="sk-cape-none"></span></span>
                 <span class="sk-tile-name">No cape</span>
               </button>
               {#each capes as c (c.id)}
-                <button type="button" class="sk-tile" class:on={c.active} aria-pressed={c.active} disabled={c.active} onclick={() => setCape(c)} onmousedown={(e) => e.stopPropagation()}>
+                <button type="button" class="sk-tile" class:on={c.active} aria-pressed={c.active} disabled={c.active} onclick={() => setCape(c)} onmousedown={(e) => e.stopPropagation()} data-tooltip={c.alias}>
                   <span class="sk-thumb"><CapePreview capeUrl={c.url} /></span>
-                  <span class="sk-tile-name" title={c.alias}>{c.alias}</span>
+                  <span class="sk-tile-name">{c.alias}</span>
                 </button>
               {/each}
             </div>
@@ -452,63 +450,62 @@
             {/if}
           {/if}
         </section>
-      </aside>
+      </div>
     </div>
   {/if}
 </div>
 
 <style>
-  .sk-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: stretch; flex: 1; min-height: 0; }
-  @media (max-width: 860px) { .sk-layout { grid-template-columns: minmax(0, 1fr); } }
-  .sk-preview { display: flex; flex-direction: column; min-height: 420px; border-radius: 16px; overflow: hidden; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); }
-  .sk-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; color: var(--text-dim); }
-  .sk-name { height: 32px; padding: 0 12px; display: flex; align-items: center; border-radius: 10px; background: var(--bg-raised); border: 1px solid var(--line-strong); font-size: 13px; font-weight: 600; color: var(--text); }
-  .sk-caption { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  /* The panel body scrolls; nothing in here may shrink to fit it. */
+  .sk-layout { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 16px; align-items: start; flex: 1 0 auto; }
+  @media (max-width: 860px) { .sk-layout { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 12px; } }
+  .sk-preview { position: sticky; top: 0; z-index: 1; display: flex; flex-direction: column; height: clamp(440px, calc(100vh - 100px), 720px); min-width: 0; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); }
+  .sk-preview-head { display: flex; align-items: center; gap: 12px; padding: 16px; }
+  .sk-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sk-who strong { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sk-who span { font-size: 12px; color: var(--text-dim); }
+  .sk-stage { flex: 1; min-height: 0; display: flex; padding: 0 16px 16px; }
+  .sk-stage :global(.skin-viewer) { flex: 1; min-width: 0; min-height: 0; padding: 0; }
+  .sk-stage :global(.skin-stage) { flex: 1; width: 100%; height: auto; min-height: 0; border: 0; background: var(--bg-inset); border-radius: 12px; }
+  .sk-stage :global(.skin-canvas) { position: absolute; inset: 0; }
+  .sk-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; font-size: 13px; color: var(--text-muted); }
 
-  /* skin-canvas fills 100% of its containing block */
-  :global(.skin-canvas) {
-    width: 100%;
-    height: 100%;
-    max-width: 256px;
-    max-height: 256px;
-    object-fit: contain;
-    display: block;
-  }
-
-  .sk-hint { font-size: 12px; }
-  .sk-bar { display: flex; align-items: center; gap: 8px; padding: 16px; background: var(--bg-panel); border-top: 1px solid var(--line-strong); flex-wrap: wrap; }
-  .sk-model { display: flex; padding: 4px; gap: 2px; border-radius: 14px; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); }
-  .sk-model button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
-  .sk-model button.on { background: var(--accent); color: var(--on-accent); }
-  .sk-btn { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; background: var(--bg-item); border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
-  .sk-bar .sk-btn { height: 44px; padding: 0 16px; }
-  .sk-bar .sk-btn.is-primary { padding: 0 16px; }
-  .sk-btn:hover:not(:disabled) { background: var(--bg-raised); }
-  .sk-btn:disabled { opacity: 0.5; cursor: default; }
-  .sk-model button:disabled { cursor: default; }
-  .sk-btn.is-primary { height: 44px; padding: 0 20px; border: 0; background: var(--accent); color: var(--on-accent); font-size: 14px; }
+  .sk-hint { font-size: 12px; color: var(--text-dim); }
+  .sk-bar { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-top: 1px solid var(--line); }
+  .sk-arms { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-muted); }
+  .sk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sk-actions .sk-btn:not(.sk-icon) { flex: 1 1 auto; padding: 0 8px; }
+  .sk-switch { display: flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--bg-inset); border: 1px solid var(--line); }
+  .sk-switch button { height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
+  .sk-switch button.on { background: var(--accent); color: var(--on-accent); }
+  .sk-btn { height: 36px; flex: none; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; border-radius: 10px; background: var(--bg-item); border: 1px solid var(--line-strong); color: var(--text); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
+  .sk-btn:hover:not(:disabled) { background: var(--bg-item-hover); }
+  .sk-btn.sk-icon { width: 36px; padding: 0; }
+  .sk-btn.is-primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
   .sk-btn.is-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .sk-btn:disabled { background: var(--bg-inset); border-color: var(--line); color: var(--text-dim); cursor: default; }
   .sk-wide { width: 100%; }
-  .sk-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
-  .sk-aside > .sk-card:first-child { flex: 1; min-height: 0; }
-  .sk-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line-strong); }
-  .sk-card-head { display: flex; align-items: baseline; gap: 8px; }
-  .sk-library-pill { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 999px; background: var(--bg-raised); border: 1px solid var(--line-strong); }
-  .sk-library-pill h2 { margin: 0; font-size: 14px; font-weight: 600; }
-  .sk-library-pill span { color: var(--text-dim); font-size: 12px; }
-  .sk-card-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .sk-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .sk-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); }
+  .sk-card-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .sk-card-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .sk-card-head span { color: var(--text-dim); font-size: 12px; }
   .sk-add { display: flex; gap: 8px; }
-  .sk-input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); color: var(--text); font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; outline: none; }
-  .sk-input:focus { border-color: var(--accent); }
-  .sk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; justify-content: center; }
-  .sk-tile { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); color: var(--text); font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; justify-self: center; }
-  .sk-tile.on { background: var(--bg-raised); border-color: var(--accent); }
-  .sk-thumb { height: 100px; border-radius: 10px; background: var(--bg-inset); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .sk-thumb img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-  .sk-tile-name { padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sk-upload { min-height: 120px; align-items: center; justify-content: center; background: transparent; border: 1px dashed rgba(179, 192, 239, 0.35); color: var(--text-muted); }
-  .sk-tile.is-skeleton .sk-thumb { background: var(--bg-item); }
+  .sk-field { flex: 1; min-width: 0; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; background: var(--bg-inset); border: 1px solid var(--line-strong); color: var(--text-dim); }
+  .sk-field:focus-within { border-color: var(--accent); }
+  .sk-field :global(svg) { flex: none; }
+  .sk-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; outline: none; }
+  .sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+  .sk-grid.is-capes { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .sk-tile { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; padding: 12px 8px; border-radius: 12px; background: var(--bg-inset); border: 1px solid var(--line); color: var(--text); font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; text-align: center; cursor: pointer; }
+  .sk-tile:hover:not(:disabled) { border-color: var(--line-strong); }
+  .sk-tile.on, .sk-tile.on:hover { background: var(--bg-raised); border-color: var(--accent); }
   .sk-tile:disabled { cursor: default; }
-  .sk-cape-none { font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; color: var(--text-dim); }
+  .sk-thumb { display: flex; align-items: center; justify-content: center; height: 112px; min-height: 0; }
+  .is-capes .sk-thumb { height: 64px; }
+  .sk-tile-name { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sk-upload { min-height: 160px; align-items: center; justify-content: center; background: transparent; border: 1px dashed var(--line-strong); color: var(--text-muted); }
+  .sk-tile.is-skeleton { height: 160px; }
+  .sk-tile.is-skeleton .sk-thumb { border-radius: 10px; background: var(--bg-item); }
+  .sk-cape-none { width: 40px; height: 64px; border-radius: 4px; border: 1px dashed var(--line-strong); }
 </style>

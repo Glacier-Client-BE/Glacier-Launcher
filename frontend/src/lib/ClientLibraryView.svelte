@@ -496,7 +496,7 @@
   }
   .lib-more.is-danger:hover:not(:disabled) {
     background: rgba(240, 71, 71, 0.14);
-    color: #ff8a8a;
+    color: var(--danger-text);
   }
   .lib-more:focus-visible {
     outline: 2px solid var(--accent);

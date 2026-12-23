@@ -502,7 +502,7 @@
   .wizard-progress-step { display: flex; flex-direction: column; gap: 8px; }
   .wizard-progress-seg { height: 4px; border-radius: 4px; background: var(--border-strong); display: block; }
   .wizard-progress-seg.done { background: var(--accent); }
-  .wizard-progress-label { font-size: 12px; color: #7d84a3; }
+  .wizard-progress-label { font-size: 12px; color: var(--text-dim); }
   .wizard-progress-step.done .wizard-progress-label { color: var(--text-muted); }
   .wizard-progress-step.current .wizard-progress-label { color: var(--text); font-weight: 600; }
   .wizard-body :global(.setting-input) { height: 40px; border-radius: 10px; background: var(--bg-inset); border: 1px solid var(--line-strong); }

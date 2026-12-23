@@ -915,7 +915,7 @@
       <button type="button" role="menuitem" class="lib-menu-item" onclick={() => { closeMenus(); onNavigate?.('modpacks') }}>
         <i class="fa-solid fa-box-open"></i><span>Browse modpacks</span>
       </button>
-      <button type="button" role="menuitem" class="lib-menu-item" onclick={() => { closeMenus(); onNavigate?.('modrinth-browse-v2') }}>
+      <button type="button" role="menuitem" class="lib-menu-item" onclick={() => { closeMenus(); onNavigate?.('java-mods') }}>
         <i class="fa-solid fa-magnifying-glass"></i><span>Browse mods</span>
       </button>
     {:else if menuInstance}
@@ -1110,7 +1110,7 @@
   .lib-aside-row span:first-child { color: var(--text-dim); font-size: 12px; }
   .lib-aside-btn { height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: var(--text); font: 500 13px var(--font-body); text-align: left; cursor: pointer; }
   .lib-aside-btn:hover:not(:disabled) { background: var(--bg-item-hover); }
-  .lib-aside-btn.is-danger { color: var(--red); }
+  .lib-aside-btn.is-danger { color: var(--danger-text); }
   .lib-aside-btn:disabled { opacity: .5; cursor: default; }
   .lib-group-picks { display: flex; flex-wrap: wrap; gap: 8px; }
   .lib-group-chip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-muted); font: 500 12px var(--font-body); cursor: pointer; }

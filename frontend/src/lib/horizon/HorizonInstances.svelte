@@ -356,7 +356,7 @@
     padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
   }
   .hi-new {
     background: var(--bg-panel);
@@ -388,7 +388,7 @@
   .horizon-create {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
   }
   .horizon-create .setting-input,
   .horizon-create .setting-select {
@@ -404,12 +404,12 @@
     /* .vcs-btn is `flex: 1 1 0`, which in this column squashes it flat. */
     flex: none;
     width: 100%;
-    height: 40px;
+    height: 36px;
     border-radius: 10px;
     border: 0;
-    background: var(--bg-raised);
-    color: var(--text);
-    font: 500 13px var(--font-body);
+    background: var(--accent);
+    color: var(--on-accent);
+    font: 600 13px var(--font-body);
   }
   .horizon-instances .lib-toolbar {
     gap: 12px;
@@ -554,7 +554,7 @@
     color: var(--text);
   }
   .horizon-menu .is-danger {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .horizon-hint {
     font-size: 12px;

@@ -127,6 +127,7 @@ pub async fn delete_java_shaderpack(path: String) -> Result<(), String> {
 /// Searches either provider for mods. `curseforge_api_key` may be empty when
 /// `provider` is "modrinth"; passing it empty for "curseforge" fails with a
 /// clear "API key not set" error rather than a confusing HTTP failure.
+/// With `instance_id`, CurseForge lists only mods that instance can load.
 #[tauri::command]
 pub async fn search_mods(
     state: State<'_, AppState>,
@@ -134,7 +135,11 @@ pub async fn search_mods(
     query: String,
     curseforge_api_key: Option<String>,
     offset: u32,
+    instance_id: Option<String>,
 ) -> Result<Vec<UnifiedMod>, String> {
+    let target = instance_id
+        .map(|id| super::java_mods::mod_target(&state, &id))
+        .transpose()?;
     let provider = match provider.as_str() {
         "modrinth" => Provider::Modrinth,
         "curseforge" => Provider::CurseForge,
@@ -145,9 +150,17 @@ pub async fn search_mods(
         .filter(|k| !k.trim().is_empty())
         .map(|k| CurseForgeClient::new(state.http.clone(), k));
 
-    unified::search_mods(&modrinth, cf.as_ref(), provider, &query, 20, offset)
-        .await
-        .map_err(|e| e.to_string())
+    unified::search_mods(
+        &modrinth,
+        cf.as_ref(),
+        provider,
+        &query,
+        20,
+        offset,
+        target.as_ref(),
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
 
 // ── Dependency resolution + install ─────────────────────────────────────────

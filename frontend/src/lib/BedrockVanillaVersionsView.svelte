@@ -314,6 +314,15 @@
   }
 
   refreshMcVersionsAsync()
+
+  let storeError = $state('')
+  async function openStore(preview: boolean) {
+    try {
+      await invoke('open_minecraft_store_page', { preview })
+    } catch (e) {
+      storeError = `Couldn't open the Microsoft Store: ${String(e)}`
+    }
+  }
 </script>
 
 {#snippet mcVersionActions(v: VanillaVersion)}
@@ -423,17 +432,8 @@
 <SubTabs strip="versions-instances" active="versions" onNavigate={(k, s) => onNavigate?.(k, s)} />
 
 <!-- ── Microsoft Store install (BedrockUpdater method) ──
-     `InstallFromStoreAsync` is backed by `StoreInstallService`, which wraps
-     WinRT's `AppInstallManager`
-     (`Windows.ApplicationModel.Store.Preview.InstallControl`). The `windows`
-     crate ships no bindings for that namespace — it is a restricted preview
-     contract, and there is no
-     `ApplicationModel_Store_Preview_InstallControl` feature to enable — so
-     there is no honest way to drive an in-app install with real progress
-     from Rust today. Both buttons render disabled and say so, rather than
-     pretending to work or silently substituting a different behaviour (e.g.
-     shelling out to a Store deep link, which installs without any of the
-     progress reporting the original shows). See PARITY.md. -->
+     Installing from inside the launcher needs a restricted Windows API that Rust
+     has no bindings for, so these open Minecraft's page in the Store app. -->
 {#snippet versionRow(v: VanillaVersion)}
   <div class="vv-row {v.is_active ? 'is-active' : ''} {v.error_message ? 'error-row' : ''}">
     <img class="vv-logo" src="/images/mc-logo.png" alt="" loading="lazy" decoding="async" />
@@ -467,23 +467,21 @@
 <div class="mcv-store-row">
   <div class="mcv-store-meta">
     <span class="mcv-store-title"
-      ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>Install latest from Microsoft
+      ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>Get it from the Microsoft
       Store</span
     >
-    <span class="mcv-store-sub">No Developer Mode required. Installs the current Release or Preview.</span>
+    <span class="mcv-store-sub">{storeError || 'Opens the Store page of the newest version. No Developer Mode needed.'}</span>
   </div>
   <button
     type="button"
     class="vcs-btn"
-    disabled
-    data-tooltip={t('tt.unavailableNeedsWinrtAppinstallmanagerWhichHas')}
+    onclick={() => openStore(false)}
     onmousedown={(e) => e.stopPropagation()}>{t('x.release')}</button
   >
   <button
     type="button"
     class="vcs-btn vcs-btn-ghost"
-    disabled
-    data-tooltip={t('tt.unavailableNeedsWinrtAppinstallmanagerWhichHas')}
+    onclick={() => openStore(true)}
     onmousedown={(e) => e.stopPropagation()}>{t('x.preview')}</button
   >
 </div>
@@ -634,7 +632,7 @@
   .vv-source-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .vv-source-main strong { font-size: 13px; font-weight: 600; }
   .vv-source-main span { font-size: 11px; color: var(--text-dim); }
-  .vv-source-state { font-size: 12px; font-weight: 500; color: var(--green); }
+  .vv-source-state { font-size: 12px; font-weight: 500; color: var(--ok-text); }
   .mcv-store-row {
     display: flex;
     align-items: center;
@@ -660,8 +658,10 @@
     border-radius: 10px;
     font-size: 12px;
     font-weight: 600;
-    background: var(--bg-inset);
+    color: var(--text);
+    background: var(--bg-raised);
     border: 1px solid var(--line-strong);
+    box-shadow: none;
   }
   .vv-search {
     display: flex;
@@ -749,9 +749,9 @@
   .vv-name-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
   .vv-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vv-chan { font-size: 12px; color: var(--text-dim); }
-  .vv-ok { font-size: 12px; color: var(--green); }
+  .vv-ok { font-size: 12px; color: var(--ok-text); }
   .vv-sub { font-size: 12px; color: var(--text-dim); }
-  .error-text { color: var(--red); }
+  .error-text { color: var(--danger-text); }
   .mcv-more { display: flex; justify-content: center; padding: 12px 0; }
   .version-actions { display: flex; align-items: center; gap: 8px; flex: none; }
   .btn-sm {
@@ -796,5 +796,5 @@
     cursor: pointer;
   }
   .more-menu-item:hover { background: var(--bg-item-hover); }
-  .more-menu-item.is-danger { color: var(--red); }
+  .more-menu-item.is-danger { color: var(--danger-text); }
 </style>

@@ -400,12 +400,4 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-
-  /* Not enough height for the stack above the launch row. */
-  @media (max-height: 560px) {
-    .home-stage,
-    .home-skin-show {
-      display: none;
-    }
-  }
 </style>

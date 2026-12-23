@@ -182,16 +182,15 @@
     unlisten?.()
   })
 
-  // `Paused` counts as neither active nor finished — it has its own section
-  // below, and (matching the backend's `clear_finished`, which deliberately
-  // keeps Paused entries so `resume` still has something to resume) isn't
-  // touched by "Clear finished" either.
+  // Upper group: everything that is running, waiting, paused or failed (failed
+  // and paused rows can be resumed or retried from there). Lower group: only
+  // settled rows, completed or cancelled.
   let visible = $derived(hiddenIds.size === 0 ? entries : entries.filter((e) => !hiddenIds.has(e.id)))
-  let hasFinished = $derived(visible.some((e) => e.status !== 'Downloading' && e.status !== 'Queued' && e.status !== 'Paused'))
   let hasFailed = $derived(visible.some((e) => e.status === 'Failed'))
-  let active = $derived(visible.filter((e) => e.status === 'Downloading' || e.status === 'Queued'))
-  let paused = $derived(visible.filter((e) => e.status === 'Paused'))
-  let finished = $derived(visible.filter((e) => e.status !== 'Downloading' && e.status !== 'Queued' && e.status !== 'Paused'))
+  let active = $derived(visible.filter((e) => e.status === 'Downloading' || e.status === 'Queued' || e.status === 'Paused' || e.status === 'Failed'))
+  let finished = $derived(visible.filter((e) => e.status === 'Completed' || e.status === 'Cancelled'))
+  let completedCount = $derived(finished.filter((e) => e.status === 'Completed').length)
+  let hasFinished = $derived(finished.length > 0)
 </script>
 
 {#snippet ico(d: string)}
@@ -267,11 +266,19 @@
                   <button type="button" class="dl-act" aria-label={t('tt.pause')} title={t('tt.pause')} onclick={() => pauseOne(entry)}>
                     {@render ico('M9 5v14M15 5v14')}
                   </button>
+                {:else if entry.status === 'Paused'}
+                  <button type="button" class="dl-btn" onclick={() => resumeOne(entry)}>{t('tt.resume')}</button>
+                {:else if entry.status === 'Failed'}
+                  <button type="button" class="dl-btn" onclick={() => retryOne(entry)}>{t('common.retry')}</button>
                 {/if}
                 <details class="dl-more">
                   <summary aria-label="More actions">{@render ico('M6 12h.01M12 12h.01M18 12h.01')}</summary>
                   <div class="dl-menu">
-                    <button type="button" class="dl-menu-item is-danger" onclick={() => cancel(entry)}>{@render ico('M6 6l12 12M18 6L6 18')} {t('common.cancel')}</button>
+                    {#if entry.status === 'Failed'}
+                      <button type="button" class="dl-menu-item is-danger" onclick={() => remove(entry)}>{@render ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')} {t('tt.remove')}</button>
+                    {:else}
+                      <button type="button" class="dl-menu-item is-danger" onclick={() => cancel(entry)}>{@render ico('M6 6l12 12M18 6L6 18')} {t('common.cancel')}</button>
+                    {/if}
                   </div>
                 </details>
               </div>
@@ -281,10 +288,10 @@
       </section>
     {/if}
 
-    {#if paused.length > 0 || finished.length > 0}
+    {#if finished.length > 0}
       <section class="dl-section" aria-label={t('label.finished')}>
         <div class="dl-head">
-          <h2>{t('label.finished')} ({paused.length + finished.length})</h2>
+          <h2>{t('label.finished')} ({completedCount})</h2>
           {#if hasFinished}
             <button type="button" class="dl-clear" onclick={clearFinished}>
               {@render ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}
@@ -293,49 +300,26 @@
           {/if}
         </div>
         <div class="dl-list">
-          {#each visible.filter((e) => e.status !== 'Downloading' && e.status !== 'Queued') as entry (entry.id)}
+          {#each finished as entry (entry.id)}
             <div
               class="dl-row dl-row-hist"
               class:is-done={entry.status === 'Completed'}
-              class:is-failed={entry.status === 'Failed'}
-              class:is-paused={entry.status === 'Paused'}
             >
               <span class="dl-dot" aria-hidden="true"></span>
               <div class="dl-main">
                 <span class="dl-name" title={entry.label}>{entry.label}</span>
                 <span class="dl-sub">
-                  {#if entry.status === 'Failed'}
-                    {t('status.failed')}{entry.error ? `: ${entry.error}` : ''}
-                  {:else if entry.status === 'Paused'}
-                    {t('label.paused')}{entry.total_bytes > 0 ? ` · ${(entry.progress * 100).toFixed(0)}%` : ''}
-                  {:else}
-                    {statusLabel(entry.status)}{entry.status === 'Completed' && entry.total_bytes > 0 ? ` · ${formatSize(entry.total_bytes)}` : ''}
-                  {/if}
+                  {statusLabel(entry.status)}{entry.status === 'Completed' && entry.total_bytes > 0 ? ` · ${formatSize(entry.total_bytes)}` : ''}
                 </span>
               </div>
               <div class="dl-when">{entry.finished_at_unix_ms ? formatWhen(entry.finished_at_unix_ms) : ''}</div>
               <div class="dl-actions">
-                {#if entry.status === 'Failed' || entry.status === 'Cancelled'}
+                {#if entry.status === 'Cancelled'}
                   <button type="button" class="dl-btn" onclick={() => retryOne(entry)}>{t('common.retry')}</button>
-                {:else if entry.status === 'Paused'}
-                  <button type="button" class="dl-btn" onclick={() => resumeOne(entry)}>{t('tt.resume')}</button>
                 {/if}
-                {#if entry.status === 'Failed' || entry.status === 'Paused'}
-                  <details class="dl-more">
-                    <summary aria-label="More actions">{@render ico('M6 12h.01M12 12h.01M18 12h.01')}</summary>
-                    <div class="dl-menu">
-                      {#if entry.status === 'Paused'}
-                        <button type="button" class="dl-menu-item is-danger" onclick={() => cancel(entry)}>{@render ico('M6 6l12 12M18 6L6 18')} {t('common.cancel')}</button>
-                      {:else}
-                        <button type="button" class="dl-menu-item is-danger" onclick={() => remove(entry)}>{@render ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')} {t('tt.remove')}</button>
-                      {/if}
-                    </div>
-                  </details>
-                {:else}
-                  <button type="button" class="dl-act" aria-label={t('tt.remove')} title={t('tt.remove')} onclick={() => remove(entry)}>
-                    {@render ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}
-                  </button>
-                {/if}
+                <button type="button" class="dl-act" aria-label={t('tt.remove')} title={t('tt.remove')} onclick={() => remove(entry)}>
+                  {@render ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}
+                </button>
               </div>
             </div>
           {/each}
@@ -375,25 +359,24 @@
   }
   .dl-clear {
     margin-left: auto;
-    height: 32px;
-    padding: 0 12px;
+    height: 36px;
+    padding: 0 14px;
     display: flex;
     align-items: center;
     gap: 6px;
     border: 1px solid var(--line-strong);
     border-radius: 10px;
-    background: transparent;
-    color: var(--text-muted);
-    font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+    background: var(--bg-raised);
+    color: var(--text);
+    font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
     cursor: pointer;
   }
   .dl-clear svg {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
   }
   .dl-clear:hover {
-    color: var(--text);
-    background: var(--line);
+    background: var(--bg-item-hover);
   }
 
   .dl-list {
@@ -457,12 +440,6 @@
     color: var(--text-dim);
     font-variant-numeric: tabular-nums;
   }
-  .dl-row-hist.is-failed .dl-sub {
-    color: var(--red);
-  }
-  .dl-row-hist.is-paused .dl-sub {
-    color: var(--orange);
-  }
 
   .dl-glyph {
     width: 18px;
@@ -485,12 +462,6 @@
   }
   .dl-row-hist.is-done .dl-dot {
     background: var(--green);
-  }
-  .dl-row-hist.is-failed .dl-dot {
-    background: var(--red);
-  }
-  .dl-row-hist.is-paused .dl-dot {
-    background: var(--orange);
   }
 
   .dl-meter {
@@ -627,6 +598,6 @@
     color: var(--text);
   }
   .dl-menu-item.is-danger:hover {
-    color: var(--red);
+    color: var(--danger-text);
   }
 </style>

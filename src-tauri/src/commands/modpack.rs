@@ -90,7 +90,14 @@ pub async fn search_curseforge_modpacks(
 ) -> Result<CfSearchResult, String> {
     let client = gl_modpack::CurseForgeClient::new(state.http.clone(), api_key);
     client
-        .search(MINECRAFT_GAME_ID, Some(MODPACK_CLASS_ID), &query, 20, page)
+        .search(
+            MINECRAFT_GAME_ID,
+            Some(MODPACK_CLASS_ID),
+            &query,
+            20,
+            page,
+            None,
+        )
         .await
         .map_err(|e| e.to_string())
 }

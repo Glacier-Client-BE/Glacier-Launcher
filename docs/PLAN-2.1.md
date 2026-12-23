@@ -106,6 +106,40 @@ Modrinth, and Horizon's sound step (4,962 files, 377 MB).
 **Not tested for real: no game has been started in any phase**, although the launch code changed in all three. Also untested: joining a server,
 installing a LeviLamina mod, and the real Discord app (it was not running here).
 
+**After Phase 3 you started all three games from the launcher, and all three ran.**
+
+**Phase 4 (2026-12-23), same branch.** Not pushed.
+
+Design: nine new boards on the *Glacier Launcher Revamp* canvas, on their own page "2.1". The older boards are untouched.
+
+| Board | State |
+|---|---|
+| Home, Mods browser, Skins, Servers, System check | Built |
+| Crash fix, Repair, Storage, Discord settings | Designed only. They need backend work, so they are built in Phase 5 |
+
+Shared causes, fixed once instead of per screen:
+- **Faint text:** one late rule set the body text colour to a darker grey than the captions. Contrast on a card went from about 3:1 to 8:1 or better.
+- **Navy header:** the wallpaper showed through on every screen. It now belongs to Home only.
+- **Blue leftovers in other themes:** hover, pressed, link and accent text colours follow the accent now. Red, green and orange each have a text shade that stays readable, also in the light theme.
+- One slim scrollbar and one header button size everywhere.
+- The Home character was hidden on purpose in low windows, for a layout that no longer exists.
+
+Found while looking for the causes of blank pictures and buttons:
+- **Skins were blank and previewed as Steve** because the backend still gave out addresses of the old Windows app.
+- **Two of the system check's repairs never worked:** they opened a Store link type that Windows does not have.
+- **The Store buttons under Bedrock versions were switched off for good.** They now open Minecraft's page in the Store app.
+- Tweak pictures were requested all at once, so the site dropped most of them. They come four at a time now.
+- "Clear finished" also threw away downloads that were still waiting.
+- CurseForge search ignored the instance; it now lists only mods for its version and loader, like Modrinth.
+
+Merged or moved: "Browse Mods" is gone, its filters live in Mods > Browse. System check has its own screen (Home > More, Utilities, search) and Home names missing parts from the last check without running one.
+
+Every row of section 3 is done, except: card heights on Clients still vary with the text.
+
+Checked: 597 Rust tests, lint, UI types and tests; every screen measured for text contrast and sideways overflow in the green and the light
+theme (1280x800 and 720x480); reachability Bedrock 25/25, Java 23/23, Horizon 15/15 at both sizes.
+Not checked: the Store pages were not opened, a CurseForge search needs your API key, and wearing a skin was not tried.
+
 ## 1. Where things stand (before Phase 1)
 
 There are two diverged copies of the launcher, and neither is complete:
@@ -266,6 +300,9 @@ For B5, builds we cannot install are hidden or labelled until the MSIXVC spike s
 3. Rules: transform/opacity motion only (Celeron N5100), your colours stay, everything works at 720×480.
 
 ### Phase 5: most complete
+Start with the four boards that are designed but not built (crash fix, repair, storage, Discord settings).
+Also from Phase 4: install resource packs and shaders straight from the mods browser (no command exists yet), tell the user when an installed
+mod is made for another Minecraft version, and accept a dropped PNG on the Skins screen.
 Section 4 in value order. Discord 2.0, crash fix, repair, compatibility warning and injection readiness come first; the MSIXVC spike runs last and is dropped if unsafe.
 
 ### Phase 6: release 2.1.0

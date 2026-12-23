@@ -50,20 +50,15 @@ pub fn list_skins(skins_dir: &Path) -> Result<Vec<SavedSkin>> {
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_string();
-        let ticks = modified
+        let changed = modified
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos() / 100)
+            .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
         let slim = file_name.to_lowercase().contains(".slim.");
-        let url = format!(
-            "https://glacier-files.local/skins/{}?t={}",
-            urlencode(&file_name),
-            ticks
-        );
         result.push(SavedSkin {
             name: stem,
             path: path.to_string_lossy().to_string(),
-            url,
+            changed,
             slim,
         });
     }

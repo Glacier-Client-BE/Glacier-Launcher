@@ -44,7 +44,7 @@
     JavaScreenshotsView: () => import('./lib/JavaScreenshotsView.svelte'),
     InstanceWizard: () => import('./lib/InstanceWizard.svelte'),
     InstanceDetailView: () => import('./lib/InstanceDetailView.svelte'),
-    ModrinthBrowseV2: () => import('./lib/ModrinthBrowseV2.svelte'),
+    SystemCheckView: () => import('./lib/SystemCheckView.svelte'),
     SyncPacksView: () => import('./lib/SyncPacksView.svelte'),
     LauncherClientsView: () => import('./lib/LauncherClientsView.svelte'),
     PackToolsView: () => import('./lib/PackToolsView.svelte'),
@@ -74,7 +74,7 @@
   import UpdateAvailableModal from './lib/components/UpdateAvailableModal.svelte'
   import OnboardingChecklist from './lib/OnboardingChecklist.svelte'
   import { horizonSelection } from './lib/horizon/selection.svelte'
-  import SystemDoctorPanel from './lib/SystemDoctorPanel.svelte'
+  import { systemCheck } from './lib/systemCheck.svelte'
   import ClientUpdateBadge from './lib/ClientUpdateBadge.svelte'
   import { t } from './lib/i18n'
   import type { BedrockInstance, JavaInstance, SavedServer } from './lib/settings'
@@ -121,7 +121,7 @@
     | 'credits'
     | 'instance-wizard'
     | 'instance-detail'
-    | 'modrinth-browse-v2'
+    | 'system-check'
     | 'sync-packs'
     | 'import-launcher'
 
@@ -788,6 +788,7 @@
     { icon: 'fa-solid fa-puzzle-piece', label: 'Manage Clients', category: 'Quick Actions', sub: 'Flarial, Latite, OderSo, Custom DLL', shortcut: 'Ctrl+2', editions: B, run: () => { closeSearch(); openPanel('clients') } },
     { icon: 'fa-solid fa-server', label: 'Servers', category: 'Quick Actions', sub: 'Quick-launch into saved servers', shortcut: 'Ctrl+5', editions: BJ, run: () => { closeSearch(); openPanel('servers') } },
     { icon: 'fa-solid fa-toolbox', label: 'Pack tools', category: 'Quick Actions', sub: 'Check, shrink, recolor and compare resource packs', editions: ALL_EDITIONS, run: () => { closeSearch(); openPanel('pack-tools') } },
+    { icon: 'fa-solid fa-stethoscope', label: 'System check', category: 'Quick Actions', sub: 'What Minecraft needs on this PC, with repairs', editions: ALL_EDITIONS, run: () => { closeSearch(); openPanel('system-check') } },
     { icon: 'fa-solid fa-screwdriver-wrench', label: 'Utilities', category: 'Quick Actions', sub: 'Game options, shaders, client library, system info', editions: B, run: () => { closeSearch(); openPanel('utilities') } },
 
     { icon: 'fa-solid fa-clock-rotate-left', label: 'Client Versions', category: 'Bedrock', sub: 'Download and manage client versions', editions: B, run: () => { closeSearch(); openPanel('versions') } },
@@ -808,7 +809,7 @@
     { icon: 'fa-solid fa-layer-group', label: 'Instances', category: 'Java', sub: 'Your Java instances', editions: J, run: () => { closeSearch(); openPanel('java-instances') } },
     { icon: 'fa-solid fa-puzzle-piece', label: 'Mods', category: 'Java', sub: 'Manage installed mods', editions: J, run: () => { closeSearch(); openPanel('java-mods') } },
     { icon: 'fa-solid fa-cubes', label: 'Browse Modpacks', category: 'Java', sub: 'Install CurseForge / Modrinth modpacks into an instance', editions: J, run: () => { closeSearch(); openPanel('modpacks') } },
-    { icon: 'fa-solid fa-magnifying-glass', label: 'Browse Mods', category: 'Java', sub: 'Search Modrinth and add mods to an instance', editions: J, run: () => { closeSearch(); openPanel('modrinth-browse-v2') } },
+    { icon: 'fa-solid fa-magnifying-glass', label: 'Browse Mods', category: 'Java', sub: 'Search Modrinth and add mods to an instance', editions: J, run: () => { closeSearch(); openPanel('java-mods') } },
     { icon: 'fa-solid fa-arrows-rotate', label: 'Sync Packs', category: 'Java', sub: 'Keep mods and options the same across instances', editions: J, run: () => { closeSearch(); openPanel('sync-packs') } },
     { icon: 'fa-solid fa-right-to-bracket', label: 'Import from Another Launcher', category: 'Java', sub: 'Bring instances over', editions: J, run: () => { closeSearch(); openPanel('import-launcher') } },
     { icon: 'fa-solid fa-file-lines', label: 'Logs and Crashes', category: 'Navigation', sub: 'View logs, detect crashes, share to mclo.gs', run: () => { closeSearch(); openPanel('logs') } },
@@ -1082,6 +1083,7 @@
       : isHorizon
         ? [['horizon-launch', 'Launch options'], ['horizon-servers', 'Servers']]
         : [['mc-versions', 'Versions'], ['servers', 'Servers'], ['tweaks', 'Tweaks'], ['java-screenshots', 'Photos'], ['pack-tools', 'Pack tools']]) as [View, string][]),
+    ['system-check', 'System check'],
     ['profile', 'Profile'],
     ['stats', 'Play stats'],
     ...((isJava ? [] : [['logs', 'Logs']]) as [View, string][]),
@@ -1357,13 +1359,14 @@
     if (h < 1) return 'Just now'
     if (h < 24) return `${Math.floor(h)}h ago`
     const d = Math.floor(h / 24)
-    return d === 1 ? 'Yesterday' : d < 14 ? `${d} days ago` : `${Math.floor(d / 7)} weeks ago`
+    return d === 1 ? 'Yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.floor(d / 7)} weeks ago` : `${Math.floor(d / 30)} months ago`
   }
   const normalizeTag = (t: string) => t.replace(/^v/i, '')
   /** Home "What's new": the running version's changelog, or the newest one, as short bullet lines. */
   let newsSection = $state<'glacier' | 'latite' | 'launcher'>('glacier')
   let homeRelease = $state<{ tag: string; published_at: string; lines: string[] } | null>(null)
   function changelogLines(md: string): string[] {
+    md = md.replace(/^.*Full Changelog.*$/gim, '')
     const clean = (l: string) => l.replace(/^\s*(?:[-*+]|\d+\.)\s+/, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()
     const bullets = md.split(/\r?\n/).filter((l) => /^\s*(?:[-*+]|\d+\.)\s+/.test(l)).map(clean).filter(Boolean)
     if (bullets.length) return bullets
@@ -1411,9 +1414,22 @@
     const servers: HomeRow[] = homeServers.filter((v) => v.edition === (isBedrock ? 'bedrock' : 'java')).sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite)).slice(0, 1).map((v) => ({
       key: 's:' + v.address + ':' + v.port, title: v.name || v.address, sub: v.address, when: 'Server', icon: v.icon || '', kind: 'server' as const, open: () => openPanel('servers'),
     }))
-    const rows: HomeRow[] = worlds.slice(0, servers.length ? 3 : 4)
+    const rows: HomeRow[] = worlds.slice(0, servers.length ? 5 : 6)
     rows.splice(Math.min(2, rows.length), 0, ...servers)
     return rows
+  })
+
+  /** Home > Needs attention: only what is already known, so it costs no check of its own. */
+  type Attention = { key: string; icon: string; title: string; sub: string; action: string; run: () => void }
+  const attention = $derived.by<Attention[]>(() => {
+    const items: Attention[] = []
+    if (launchFailure) items.push({ key: 'launch', icon: 'fa-solid fa-circle-exclamation', title: 'The last launch failed', sub: launchFailure, action: 'Check', run: () => openPanel('system-check') })
+    if (isJava) prelaunchWarnings.forEach((w, i) => items.push({ key: 'pre' + i, icon: 'fa-solid fa-triangle-exclamation', title: 'Before you play', sub: w.message, action: 'Open', run: () => openPanel('instance-detail') }))
+    // Defender exclusions and Developer Mode are choices, not missing parts.
+    const repairs = systemCheck.results.filter((c) => c.fix && c.id !== 'defender_exclusions' && c.id !== 'developer_mode')
+    if (repairs.length) items.push({ key: 'pc', icon: 'fa-solid fa-wrench', title: `This PC misses ${repairs.length} ${repairs.length === 1 ? 'part' : 'parts'}`, sub: repairs.map((c) => c.title).join(', '), action: 'Repair', run: () => openPanel('system-check') })
+    if (launcherUpdateAvailable) items.push({ key: 'update', icon: 'fa-solid fa-arrow-up', title: 'Launcher update', sub: `${availableUpdateInfo?.tag ?? 'A new version'} is ready`, action: 'Update', run: () => (updateModalOpen = true) })
+    return items
   })
 
   /** Top-bar account switch: applies a saved Microsoft account the same way
@@ -1720,6 +1736,7 @@
     worlds: 'bedrockworlds',
     servers: 'servers',
     utilities: 'utilities',
+    'system-check': 'system-check',
     credits: 'credits',
     clientlib: 'clientlibrary',
     stats: 'stats',
@@ -1813,7 +1830,7 @@
     credits: 'Credits',
     'instance-wizard': 'New Instance',
     'instance-detail': 'Instance',
-    'modrinth-browse-v2': 'Browse Mods',
+    'system-check': 'System check',
     'sync-packs': 'Sync Packs',
     'import-launcher': 'Import',
   }
@@ -1849,7 +1866,7 @@
     // Every screen lights up the place it belongs to.
     const instancesFamily: View[] = ['java-instances', 'instances', 'horizon-instances', 'instance-detail', 'instance-wizard', 'import-launcher', 'bedrock-versions', 'mc-versions']
     const modsFamily: View[] = [
-      'java-mods', 'modpacks', 'modrinth-browse-v2', 'sync-packs', 'bedrockpacks', 'bedrock-addons', 'levilamina-mods', 'horizon-mods', 'pack-tools', 'tweaks',
+      'java-mods', 'modpacks', 'sync-packs', 'bedrockpacks', 'bedrock-addons', 'levilamina-mods', 'horizon-mods', 'pack-tools', 'tweaks',
       'bedrockworlds', 'horizon-worlds', 'leveldat', 'servers', 'horizon-servers', 'bedrockbackups', 'java-backups', 'bedrockscreenshots', 'java-screenshots',
     ]
     const clientsFamily: View[] = ['clients', 'versions', 'clientlibrary', 'launchers', 'horizon', 'horizon-launch']
@@ -1861,7 +1878,7 @@
       { id: 'clients', label: 'Clients', d: RAIL_PATHS.clients, view: clientsView, family: clientsFamily },
       { id: 'skins', label: 'Skins', d: RAIL_PATHS.skins, view: 'skinlibrary', family: skinsFamily },
       { id: 'downloads', label: 'Downloads', d: RAIL_PATHS.downloads, view: 'downloads', family: [] },
-      { id: 'settings', label: 'Settings', d: RAIL_PATHS.settings, view: 'settings', family: ['utilities', 'logs', 'credits'] },
+      { id: 'settings', label: 'Settings', d: RAIL_PATHS.settings, view: 'settings', family: ['utilities', 'system-check', 'logs', 'credits'] },
     ]
   })
 
@@ -1879,7 +1896,7 @@
   }
 
   /** Title + count shown in the 60px header, matching the boards. */
-  const viewTitle = $derived(currentView === 'home' ? 'Home' : (VIEW_LABELS[currentView] ?? 'Home'))
+  const viewTitle = $derived(currentView === 'home' ? (moreOpen ? 'All panels' : 'Home') : (VIEW_LABELS[currentView] ?? 'Home'))
 
   // Dev builds only: lets tooling open a panel by its key for screenshots.
   if (import.meta.env.DEV) {
@@ -2630,7 +2647,7 @@
   ondragover={onWindowDragOver}
   ondrop={onWindowDrop}
 >
-  <div class="window-bg" style="background-image: url('/images/bg.jpg');"></div>
+  <div class="window-bg" class:off={currentView !== 'home' || moreOpen} style="background-image: url('/images/bg.jpg');"></div>
   <div class="drag-zone" role="presentation" onmousedown={onDragStart}></div>
 
   <!-- Icon rail (Revamp boards): logo, the seven destinations, Downloads
@@ -2714,10 +2731,10 @@
         <div class="client-card-meta">
           <span class="client-card-name">{@html highlight(r.label, query)}</span>
           {#if r.sub}<span class="client-card-sub">{@html highlight(r.sub, query)}</span>{/if}
+          {#if r.shortcut}
+            <span class="kbd-group dir-keys" aria-hidden="true">{#each r.shortcut.split('+') as k}<kbd class="kbd">{k}</kbd>{/each}</span>
+          {/if}
         </div>
-        {#if r.shortcut}
-          <span class="kbd-group" aria-hidden="true">{#each r.shortcut.split('+') as k}<kbd class="kbd">{k}</kbd>{/each}</span>
-        {/if}
         {#if !r.disabled}
           <button
             type="button"
@@ -2945,13 +2962,13 @@
 
     {#if settings}
       <div class="edition-switcher" role="presentation" onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.switchMinecraftEdition', settings?.Language)}>
-        <button class="edition-tab" class:active={isBedrock} onclick={() => setEdition('bedrock')}>
+        <button class="edition-tab" class:active={isBedrock} aria-label="Bedrock" aria-pressed={isBedrock} onclick={() => setEdition('bedrock')}>
           <img class="chip-icon" src="images/mc-logo.png" alt="" style="width:14px;height:14px;object-fit:contain;"><span>Bedrock</span>
         </button>
-        <button class="edition-tab" class:active={isJava} onclick={() => setEdition('java')}>
+        <button class="edition-tab" class:active={isJava} aria-label="Java" aria-pressed={isJava} onclick={() => setEdition('java')}>
           <img class="chip-icon" src="images/mc-java-logo.png" alt="" style="width:18px;height:18px;object-fit:contain;"><span>Java</span>
         </button>
-        <button class="edition-tab" class:active={isHorizon} onclick={() => setEdition('horizon')}>
+        <button class="edition-tab" class:active={isHorizon} aria-label="Horizon" aria-pressed={isHorizon} onclick={() => setEdition('horizon')}>
           <img class="chip-icon" src="images/clients/horizon.svg" alt="" style="width:14px;height:14px;object-fit:contain;"><span>Horizon</span>
         </button>
       </div>
@@ -3086,20 +3103,6 @@
           <i class="fa-solid fa-xmark"></i>
         </button>
       {/if}
-    </div>
-  {/if}
-
-  {#if isJava && prelaunchWarnings.length > 0 && currentView === 'home'}
-    <div class="announcement-banner" style="background:var(--warning-bg, #4a3a12); border-color:var(--warning-border, #a97d1a);">
-      <i class="fa-solid fa-triangle-exclamation"></i>
-      <div class="announcement-banner-text">
-        {#each prelaunchWarnings as w, i (i)}
-          <span class="announcement-banner-msg">{w.message}</span>
-        {/each}
-      </div>
-      <button class="announcement-banner-close" onclick={() => (prelaunchWarnings = [])} data-tooltip={t('tt.dismiss', settings?.Language)} aria-label={t('tt.dismiss', settings?.Language)}>
-        <i class="fa-solid fa-xmark"></i>
-      </button>
     </div>
   {/if}
 
@@ -3252,17 +3255,11 @@
         {#if status && status !== 'ready'}<p class="status-msg visible home-status">{status}</p>{/if}
               </div>
             </section>
-            {#if launchFailure}
-              <section class="launch-failure-doctor">
-                <SystemDoctorPanel reason={launchFailure} onDismiss={() => (launchFailure = null)} />
-              </section>
-            {/if}
-
             {#if homeRows.length > 0}
               <section class="home-worlds">
                 <div class="home-section-head">
-                  <h2>Worlds &amp; servers</h2>
-                  <span>Bedrock and Java together</span>
+                  <h2>Continue playing</h2>
+                  <span>Bedrock and Java, newest first</span>
                   <button type="button" class="home-card-link" onclick={() => openPanel('servers')} onmousedown={(e) => e.stopPropagation()}>See all</button>
                 </div>
                 <div class="home-world-rows">
@@ -3279,11 +3276,31 @@
           </div>
 
           <aside class="home-aside">
+            {#if attention.length > 0}
+              <section class="home-card">
+                <h2 class="home-card-title">Needs attention <small>{attention.length}</small></h2>
+                <div class="home-attention">
+                  {#each attention as a (a.key)}
+                    <button type="button" onclick={a.run} onmousedown={(e) => e.stopPropagation()}>
+                      <i class={a.icon} aria-hidden="true"></i>
+                      <span><strong>{a.title}</strong><small>{a.sub}</small></span>
+                      <em>{a.action}</em>
+                    </button>
+                  {/each}
+                </div>
+              </section>
+            {/if}
+
+            {#if settings.OnboardingCompleted && !settings.OnboardingChecklistDismissed}
+              <OnboardingChecklist {settings} onChange={saveSettings} onNavigate={(v) => openPanel(v as View)} />
+            {/if}
+
+            {#if !isBedrock}
             <section class="home-card home-mods">
-              <h2 class="home-card-title">{isBedrock ? 'Packs' : isHorizon ? 'Horizon mods' : `Mods · ${homeMods.length}`}<button type="button" class="home-card-link home-manage" onclick={() => (isBedrock ? openPanel('bedrock-addons') : isHorizon ? openHorizon('mods') : openPanel('java-mods'))} onmousedown={(e) => e.stopPropagation()}>Manage</button></h2>
-              {#if !isBedrock && homeMods.length > 0}
+              <h2 class="home-card-title">{isHorizon ? 'Horizon mods' : 'Mods'} <small>{homeMods.length}</small><button type="button" class="home-card-link home-manage" onclick={() => (isHorizon ? openHorizon('mods') : openPanel('java-mods'))} onmousedown={(e) => e.stopPropagation()}>Manage</button></h2>
+              {#if homeMods.length > 0}
                 <div class="home-mod-list">
-                  {#each homeMods.slice(0, 4) as m (m.file_name)}
+                  {#each homeMods.slice(0, 3) as m (m.file_name)}
                     <div class="home-mod" class:off={m.disabled}>
                       <span class="home-mod-ico" aria-hidden="true">{(m.name || m.mod_id || '?').slice(0, 2)}</span>
                       <span class="home-mod-text"><strong>{m.name || m.mod_id}</strong><small>{m.loader}{m.disabled ? ' · disabled' : ''}</small></span>
@@ -3291,9 +3308,10 @@
                   {/each}
                 </div>
               {:else}
-                <p class="home-card-body">{isBedrock ? 'Behavior and resource packs for your instance.' : 'No mods installed yet.'}</p>
+                <p class="home-card-body">No mods installed yet.</p>
               {/if}
             </section>
+            {/if}
 
             {#if pinnedPanels.length > 0}
               <section class="home-card">
@@ -3307,10 +3325,6 @@
                   {/each}
                 </div>
               </section>
-            {/if}
-
-            {#if settings.OnboardingCompleted && !settings.OnboardingChecklistDismissed}
-              <OnboardingChecklist {settings} onChange={saveSettings} onNavigate={(v) => openPanel(v as View)} />
             {/if}
 
             <section class="home-card home-whatsnew">
@@ -3675,8 +3689,14 @@
             </div>
           </div>
         {/if}
-      {:else if currentView === 'modrinth-browse-v2'}
-        <LazyView loader={views.ModrinthBrowseV2} instanceId={activeJavaInstance?.id} onBack={goBack} onToast={showToast} />
+      {:else if currentView === 'system-check'}
+        <LazyView loader={views.SystemCheckView}
+          reason={launchFailure}
+          onBack={goBack}
+          onClearReason={() => (launchFailure = null)}
+          onNavigate={(v: string) => openPanel(v as View)}
+          onToast={showToast}
+        />
       {:else if currentView === 'sync-packs'}
         <LazyView loader={views.SyncPacksView} onBack={goBack} onToast={showToast} />
       {:else if currentView === 'utilities'}
@@ -4110,6 +4130,10 @@
   .drop-zone-overlay small {
     font-size: 13px;
     color: var(--text-dim);
+  }
+  .dir-keys {
+    align-self: flex-start;
+    margin-top: 6px;
   }
   .home-board-actions {
     display: flex;

@@ -306,7 +306,7 @@
     align-items: center;
     gap: 4px;
     font-size: 11px;
-    color: var(--red);
+    color: var(--danger-text);
   }
   .client-update-flag {
     color: var(--accent-hover);

@@ -1006,7 +1006,7 @@ function fileName(p: string): string {
   }
   .ts-actions .btn-danger {
     background: transparent;
-    color: var(--red);
+    color: var(--danger-text);
     border: 1px solid rgba(240, 71, 71, 0.45);
   }
   .ts-slider-val {

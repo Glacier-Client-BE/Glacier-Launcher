@@ -713,6 +713,17 @@ pub fn open_developer_settings() -> Result<(), String> {
     open_with_shell(gl_launch::doctor::DEVELOPER_SETTINGS_URI)
 }
 
+/// Opens Minecraft's own page in the Microsoft Store app, which installs it.
+#[tauri::command(async)]
+pub fn open_minecraft_store_page(preview: bool) -> Result<(), String> {
+    let family = if preview {
+        "Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe"
+    } else {
+        "Microsoft.MinecraftUWP_8wekyb3d8bbwe"
+    };
+    open_with_shell(&format!("ms-windows-store://pdp/?PFN={family}"))
+}
+
 fn open_with_shell(target: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     std::process::Command::new("explorer.exe")

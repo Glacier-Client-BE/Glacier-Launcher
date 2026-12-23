@@ -1338,8 +1338,8 @@
   .inst-aside-btn { height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: var(--text); font: 500 13px var(--font-body); text-align: left; cursor: pointer; }
   .inst-aside-btn:hover:not(:disabled) { background: var(--bg-item-hover); }
   .inst-aside-btn:disabled { opacity: .5; cursor: default; }
-  .inst-aside-btn.is-danger { color: var(--red); }
-  .inst-aside-path { font-size: 11px; color: #7d84a3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+  .inst-aside-btn.is-danger { color: var(--danger-text); }
+  .inst-aside-path { font-size: 11px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
   :global(.inst-hero.inst-hero) { margin: 16px 16px 0; min-height: 152px; }
   :global(.inst-mod.inst-mod.is-picked) { background: color-mix(in srgb, var(--accent) 8%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
   :global(.inst-bulk.inst-bulk) { background: var(--bg-raised); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }

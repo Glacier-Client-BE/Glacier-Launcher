@@ -272,7 +272,7 @@
     color: var(--text-dim);
   }
   .horizon-view .setting-hint.is-error {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .horizon-view .settings-section > .setting-hint:last-child {
     border-top: 1px solid var(--line);

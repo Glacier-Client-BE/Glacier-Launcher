@@ -133,15 +133,28 @@
     }
   }
 
-  // vanillatweaks.net hotlink-blocks cross-origin <img> requests based on
-  // Referer (confirmed via direct testing: 403 with a foreign Referer, 200
-  // with none/same-origin) — breaks icon loading in both the original
-  // WebView2 app and this one. Fetching server-side via `fetch_image_bytes`
-  // (reqwest sends no Referer) and rendering as a data URL sidesteps it.
+  // vanillatweaks.net answers 403 to pictures requested by another site, so
+  // those come through the backend, a few at a time: a whole category at once
+  // makes the site drop most of the connections. Bedrock Tweaks has no such
+  // block, so its pictures load straight into the lazy <img>.
   let iconCache = $state<Map<string, string>>(new Map())
+  let iconQueue: string[] = []
+  let iconsLoading = 0
 
-  async function resolveIcon(url: string) {
-    if (!url || iconCache.has(url)) return
+  function resolveIcons(urls: string[]) {
+    // The category on screen first; what is left of the previous one can wait.
+    iconQueue = [...new Set([...urls.filter((u) => u && !iconCache.has(u)), ...iconQueue])]
+    for (let i = iconsLoading; i < 4; i++) void nextIcon()
+  }
+
+  async function nextIcon() {
+    const url = iconQueue.shift()
+    if (!url) return
+    if (!url.startsWith('https://vanillatweaks.net/')) {
+      iconCache = new Map(iconCache).set(url, url)
+      return nextIcon()
+    }
+    iconsLoading++
     try {
       const dataUrl = await invoke<string>('fetch_image_bytes', { url })
       iconCache = new Map(iconCache).set(url, dataUrl)
@@ -151,6 +164,9 @@
       // real backend fetch failure looked identical to "icons just don't
       // exist" instead of a diagnosable error.
       console.warn(`Tweak pack icon failed to load: ${url}`, e)
+    } finally {
+      iconsLoading--
+      void nextIcon()
     }
   }
 
@@ -189,7 +205,7 @@
    *  other category down the page. */
   function selectCategory(g: CategoryGroup) {
     selectedCategoryId = g.id
-    for (const c of g.categories) for (const p of c.packs) resolveIcon(p.icon_url)
+    resolveIcons(g.categories.flatMap((c) => c.packs.map((p) => p.icon_url)))
   }
 
   const selectedCategory = $derived(
@@ -472,7 +488,7 @@
                     <span class="tweak-icon client-card-icon tweak-icon-box">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="tweak-icon-fallback"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
                       {#if iconCache.has(p.icon_url)}
-                        <img class="tweak-icon-img" src={iconCache.get(p.icon_url)} alt="" loading="lazy" decoding="async" />
+                        <img class="tweak-icon-img" src={iconCache.get(p.icon_url)} alt="" loading="lazy" decoding="async" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />
                       {/if}
                     </span>
                     <div class="client-card-meta tw-meta">
@@ -654,7 +670,7 @@
   .tw-clear-btn { height: 36px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent; color: var(--text-dim); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
   .tw-clear-btn:disabled { opacity: 0.5; cursor: default; }
   .tw-footer .tw-build-btn { height: 40px; padding: 0 20px; border-radius: 10px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
-  .tw-footer .tw-build-btn:disabled { background: var(--line); color: #7d84a3; opacity: 1; }
+  .tw-footer .tw-build-btn:disabled { background: var(--line); color: var(--text-dim); opacity: 1; }
   .tw-head { display: flex; align-items: flex-end; gap: 16px; }
   .tw-head > div { flex: 1; min-width: 0; }
   .tw-head h2 { margin: 0; font-size: 20px; font-weight: 600; }

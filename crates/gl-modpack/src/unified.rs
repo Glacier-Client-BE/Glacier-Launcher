@@ -107,6 +107,7 @@ pub async fn search_mods(
     query: &str,
     limit: u32,
     offset: u32,
+    target: Option<&crate::ModTarget>,
 ) -> Result<Vec<UnifiedMod>> {
     match provider {
         Provider::Modrinth => {
@@ -125,6 +126,7 @@ pub async fn search_mods(
                     query,
                     limit,
                     page,
+                    target,
                 )
                 .await?;
             Ok(result.addons.into_iter().map(UnifiedMod::from).collect())

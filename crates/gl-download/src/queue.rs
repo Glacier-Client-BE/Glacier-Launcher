@@ -384,22 +384,15 @@ impl DownloadQueue {
         Ok(())
     }
 
-    /// Drops every tracked entry that isn't currently downloading. Mirrors
-    /// `ClearFinishedDownloads` (`Home.Downloads.cs`), which removes every
-    /// entry whose status `!= Downloading` - `Queued` included. Keeping queued
-    /// entries here would leave the button unable to clear a row the original
-    /// clears, and would disagree with `hasFinished` in the panel, which uses
-    /// the same `!= Downloading` test to decide whether to show the button.
+    /// Drops the entries that need nothing more: completed and cancelled ones.
+    /// A waiting, paused or failed download can still be continued, so it
+    /// stays until the user removes it.
     pub fn clear_finished(&self) {
         let mut reg = self.registry.lock().unwrap_or_else(|e| e.into_inner());
-        // `Paused` is deliberately not "finished" here alongside
-        // Downloading/Queued - clearing it would drop the tracked `req`
-        // `resume` needs, orphaning the `.tmp` it left on disk with no way
-        // to continue it short of removing the file by hand.
         reg.retain(|r| {
-            matches!(
+            !matches!(
                 r.watch.borrow().status,
-                DownloadStatus::Downloading | DownloadStatus::Paused
+                DownloadStatus::Completed | DownloadStatus::Cancelled
             )
         });
         drop(reg);
@@ -700,12 +693,9 @@ mod tests {
         assert_eq!(queue.available_permits(), 2);
     }
 
-    /// `ClearFinishedDownloads` (`Home.Downloads.cs`) removes every entry whose
-    /// status `!= Downloading`, which includes `Queued`. Holding the only
-    /// permit keeps a submitted download parked in `Queued` so we can assert
-    /// it gets cleared rather than kept.
+    /// Holding the only permit keeps a submitted download parked in `Queued`.
     #[tokio::test]
-    async fn clear_finished_also_drops_queued_entries() {
+    async fn clear_finished_keeps_queued_entries() {
         let queue = DownloadQueue::new(DownloadClient::from_client(reqwest::Client::new()), 1);
         let hold = queue.permits.clone().acquire_owned().await.unwrap();
 
@@ -718,9 +708,10 @@ mod tests {
         assert_eq!(entries[0].status, DownloadStatus::Queued);
 
         queue.clear_finished();
-        assert!(
-            queue.active_entries().is_empty(),
-            "a Queued entry must be cleared, matching the C# `!= Downloading` test"
+        assert_eq!(
+            queue.active_entries().len(),
+            1,
+            "a waiting download is not finished"
         );
         drop(hold);
     }

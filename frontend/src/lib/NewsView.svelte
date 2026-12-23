@@ -531,7 +531,7 @@
     gap: 6px;
     font-size: 12px;
     font-weight: 400;
-    color: var(--green);
+    color: var(--ok-text);
     flex: none;
   }
   .news-latest-dot {

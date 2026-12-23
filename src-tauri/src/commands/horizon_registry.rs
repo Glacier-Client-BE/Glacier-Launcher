@@ -1324,6 +1324,7 @@ pub async fn horizon_registry_search(
                 &args.query,
                 40,
                 0,
+                None,
             )
             .await
             .map_err(|e| e.to_string())?;

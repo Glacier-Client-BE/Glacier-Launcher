@@ -173,7 +173,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--green);
+    color: var(--ok-text);
     font-weight: 600;
 }
 
@@ -307,7 +307,7 @@
 
 .lib-cover-pill.is-live i {
     font-size: 7px;
-    color: var(--green);
+    color: var(--ok-text);
 }
 
 .lib-cover-pill.is-selected > i {
@@ -577,7 +577,7 @@
 .lib-play.is-stop,
 .inst-hero-play.is-stop {
     background: var(--red-bg);
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 .lib-play.is-stop:hover,
@@ -623,7 +623,7 @@
 
 .lib-more.is-danger {
     background: var(--red-bg);
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 /* List mode: the same tile, laid out as one row. */
@@ -857,7 +857,7 @@
 
 .lib-menu-item.is-danger,
 .lib-menu-item.is-danger > i:first-child {
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 .lib-menu-item.is-danger:hover:not(:disabled) {
@@ -937,7 +937,7 @@
 
 .btn-sm.lib-btn-danger {
     background: var(--red-bg);
-    color: var(--red);
+    color: var(--danger-text);
 }
 
 .btn-sm.lib-btn-danger:hover:not(:disabled) {
@@ -1054,7 +1054,7 @@
     padding: 2px 9px;
     border-radius: var(--r-pill);
     background: var(--line);
-    color: var(--text-dim);
+    color: var(--text-muted);
     font-size: 11px;
     font-weight: 500;
     white-space: nowrap;
@@ -1152,7 +1152,7 @@
 }
 
 .inst-note.is-warn > i {
-    color: var(--orange);
+    color: var(--warn-text);
 }
 
 .inst-mod-list {
@@ -1706,7 +1706,7 @@
 
 .wizard-version i {
     font-size: 10px;
-    color: var(--green);
+    color: var(--ok-text);
     flex-shrink: 0;
 }
 

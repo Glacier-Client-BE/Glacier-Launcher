@@ -88,7 +88,7 @@
     try {
       detected = await invoke<DetectedLauncher[]>('detect_external_launchers')
       if (detected.length === 0) {
-        toast('No other launchers were found under %APPDATA%. You can still point at a custom folder below.', 'info')
+        toast('No other launchers were found under %APPDATA%. Use the folder button beside a launcher to choose its folder.', 'info')
       }
     } catch (e) {
       toast(String(e), 'error')
@@ -216,8 +216,8 @@
         {@const found = detected.find((d) => d.launcher === kind)}
         <div class="instance-row" class:is-on={step === 'list' && activeLauncher?.launcher === kind}>
           <span class="row-grow" title={found ? found.root_path : undefined}>
-            {LAUNCHER_LABELS[kind]}
-            {#if found}<br /><small class="path-ell">{found.root_path}</small>{:else}<br /><small>Not found</small>{/if}
+            <span class="imp-launcher-name">{LAUNCHER_LABELS[kind]}</span>
+            {#if found}<small class="path-ell">{found.root_path}</small>{:else}<small>Not found</small>{/if}
           </span>
           {#if found}
             <button class="btn-sm" disabled={isBusy('import-scan')} onclick={() => openLauncher(found)}>{t('x.scan')}</button>
@@ -325,11 +325,11 @@
     font-variant-numeric: tabular-nums;
   }
   .badge-ok {
-    color: var(--green);
+    color: var(--ok-text);
     background: var(--green-bg);
   }
   .badge-err {
-    color: var(--red);
+    color: var(--danger-text);
     background: var(--red-bg);
   }
 
@@ -459,6 +459,12 @@
   }
   .imp-main .row-name {
     font-size: 15px;
+  }
+  .imp-launcher-name {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
   }
   .imp-main .instance-row {
     min-height: 64px;

@@ -358,6 +358,7 @@ pub fn run() {
             commands::system::open_path,
             commands::system::open_url,
             commands::system::open_developer_settings,
+            commands::system::open_minecraft_store_page,
             commands::system::run_system_doctor,
             commands::system::apply_system_fix,
             commands::skins::list_saved_skins,

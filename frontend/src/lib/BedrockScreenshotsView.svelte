@@ -24,10 +24,10 @@
  */
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import { UTILITIES } from './components/SubTabs.svelte'
+import UtilitySections from './components/UtilitySections.svelte'
 import PanelHeader from './components/PanelHeader.svelte'
 import ListSkeleton from './components/ListSkeleton.svelte'
-import { formatSize, formatRelativeTime, parentDir } from './format'
+import { formatSize, parentDir } from './format'
 import { swr, peek, invalidate } from './ui/swr'
 import { once, isBusy } from './ui/once'
 import { deferDelete } from './ui/undo'
@@ -61,6 +61,18 @@ let isLoadingBedrockScreenshots = $state(false)
 // gl-settings::LauncherSettings::bedrock_favorite_screenshots) and delete.
 let favoritePaths = $state<Set<string>>(new Set())
 let confirmDeletePath = $state('')
+
+/** "Oct 5, 14:32" (plus the year when it is not this one): file names are raw ids. */
+function shotTitle(shot: { name: string; modified_at: string }): string {
+  const d = new Date(shot.modified_at)
+  if (isNaN(d.getTime())) return shot.name
+  const day = d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  })
+  return `${day}, ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
+}
 
 /** Favorited tiles first, otherwise the backend's already-sorted order. */
 const sortedScreenshots = $derived(
@@ -355,21 +367,20 @@ loadFavorites()
     align-items: center;
   }
   .bs-bulk .btn-sm { height: 32px; padding: 0 12px; border-radius: 10px; font-weight: 600; background: transparent; border: 1px solid var(--line-strong); color: var(--text-muted); }
-  .bs-bulk .btn-sm.btn-danger { border: 0; color: var(--red); }
+  .bs-bulk .btn-sm.btn-danger { border: 0; color: var(--danger-text); }
   .bs-bulk > .version-sub:first-child { font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; margin-right: auto; }
   .bs-body { padding: 20px 24px; gap: 16px; }
-  .settings-layout > nav.settings-nav-rail { width: 258px; flex: 0 0 258px; }
   .bs-body :global(.screenshot-tile-overlay) { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 24px 12px 10px; background: linear-gradient(transparent, var(--bg)); }
-  .bs-body :global(.screenshot-tile-overlay .bs-star) { position: absolute; top: 8px; right: 8px; color: var(--orange); }
+  .bs-body :global(.screenshot-tile-overlay .bs-star) { position: absolute; top: 8px; right: 8px; color: var(--warn-text); }
   .bs-body :global(.screenshot-tile-name) { font-size: 12px; font-weight: 600; color: var(--text); max-width: 100%; }
   .bs-body :global(.screenshot-tile-meta) { font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
   .bs-countrow { display: flex; align-items: center; gap: 12px; }
   .bs-count { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .bs-order { margin-left: auto; font-size: 12px; color: var(--text-dim); }
-  .bs-body :global(.screenshot-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .bs-body :global(.screenshot-grid) { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
   .bs-body :global(.screenshot-tile) { border-radius: 12px; background: var(--bg-raised); border: 1px solid var(--line); box-shadow: none; aspect-ratio: 16 / 10; }
   .bs-body :global(.screenshot-tile.screenshot-tile-selected) { border-color: var(--accent); }
-  .bs-danger { color: var(--red); }
+  .bs-danger { color: var(--danger-text); }
   .bs-star { color: var(--yellow); }
   .bs-lightbox-actions {
     display: flex;
@@ -400,7 +411,7 @@ loadFavorites()
     font: 500 13px 'Plus Jakarta Sans'; text-align: left; cursor: pointer;
   }
   .more-menu-item:hover { background: var(--bg-item-hover); }
-  .more-menu-item.is-danger { color: var(--red); }
+  .more-menu-item.is-danger { color: var(--danger-text); }
 </style>
 
 <svelte:window onkeydown={lightboxKeydown} />
@@ -464,18 +475,7 @@ loadFavorites()
 {/if}
 
 <div class="settings-layout">
-  <nav class="settings-nav-rail" aria-label={t('tt.utilitiesSections')}>
-    {#each UTILITIES as nav (nav.key)}
-      <button
-        type="button"
-        class="settings-nav-btn {nav.key === 'photos' ? 'active' : ''}"
-        onclick={() => onNavigate(nav.key, 'utilities')}
-        onmousedown={(e) => e.stopPropagation()}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{#if nav.key === 'backups'}<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>{:else if nav.key === 'photos'}<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>{:else}<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>{/if}</svg> {nav.label}
-      </button>
-    {/each}
-  </nav>
+  <UtilitySections active="photos" onSelect={(key) => onNavigate(key, 'utilities')} />
 
   <div class="settings-content">
 <div class="panel-body bs-body">
@@ -516,14 +516,14 @@ loadFavorites()
           onclick={() => (selectMode ? toggleSelected(shot.path) : openScreenshot(shot))}
           onkeydown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) (selectMode ? toggleSelected(shot.path) : openScreenshot(shot)) }}
           onmousedown={(e) => e.stopPropagation()}
-          title={shot.name}
+          data-tooltip={shot.name}
         >
           {#if selectMode}
             <div class="screenshot-tile-select-check">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/>{#if selectedPaths.has(shot.path)}<path d="M8 12l3 3 5-6"/>{/if}</svg>
             </div>
           {/if}
-          <Thumb path={shot.path} alt={shot.name} edge={320} />
+          <Thumb path={shot.path} alt={shotTitle(shot)} edge={320} />
           <div class="screenshot-tile-actions">
             <button
               type="button"
@@ -552,8 +552,8 @@ loadFavorites()
             {#if favoritePaths.has(shot.path)}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="{true ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true" class="bs-star"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8 6.8 19.5l1-5.8-4.2-4.1 5.8-.8z"/></svg>
             {/if}
-            <span class="screenshot-tile-name">{shot.name}</span>
-            <span class="screenshot-tile-meta">{formatSize(shot.size_bytes)} · {formatRelativeTime(shot.modified_at)}</span>
+            <span class="screenshot-tile-name">{shotTitle(shot)}</span>
+            <span class="screenshot-tile-meta">{formatSize(shot.size_bytes)}</span>
           </div>
         </div>
       {/each}
@@ -576,11 +576,11 @@ loadFavorites()
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
     </button>
     <div class="lightbox-body" role="presentation" onclick={(e) => e.stopPropagation()}>
-      <img src={screenshotUrl(lightboxShot.path)} alt={lightboxShot.name} />
+      <img src={screenshotUrl(lightboxShot.path)} alt={shotTitle(lightboxShot)} />
       <div class="lightbox-caption">
         <div>
-          <span class="lightbox-caption-name">{lightboxShot.name}</span>
-          <span class="lightbox-caption-meta">{formatSize(lightboxShot.size_bytes)} · {formatRelativeTime(lightboxShot.modified_at)} · {lightboxIndex + 1} / {sortedScreenshots.length}</span>
+          <span class="lightbox-caption-name" data-tooltip={lightboxShot.name}>{shotTitle(lightboxShot)}</span>
+          <span class="lightbox-caption-meta">{formatSize(lightboxShot.size_bytes)} · {lightboxIndex + 1} / {sortedScreenshots.length}</span>
         </div>
         <div class="bs-lightbox-actions">
           <button type="button" class="panel-icon-btn" data-tooltip={t('tt.favorite')} aria-label={t('tt.favorite')} onclick={() => toggleFavorite(lightboxShot)}>

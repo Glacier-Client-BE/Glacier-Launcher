@@ -23,7 +23,6 @@
   // which is out of scope for this pass.
   import { invoke } from '@tauri-apps/api/core'
   import SubTabs from './components/SubTabs.svelte'
-  import { convertFileSrc } from '@tauri-apps/api/core'
   import { formatSize, formatRelativeTime } from './format'
   import type { LauncherSettings } from './settings'
   import { swr, peek, invalidate, invalidatePrefix } from './ui/swr'
@@ -136,7 +135,6 @@
   let savedServers = $state<SavedServer[]>([])
   let serversLoading = $state(true)
   let serversError = $state('')
-  let _confirmDeleteServerId = $state('')
   let refreshing = $state(false)
 
   // ── LAN world browser (feature 34) ──────────────────────────────────────
@@ -149,6 +147,7 @@
     lanError = ''
     try {
       lanGames = await invoke<LanGame[]>('scan_lan_games', { scanMs: 5000 })
+      void pingAllServers()
     } catch (e) {
       lanGames = []
       lanError = String(e)
@@ -190,10 +189,9 @@
     return `${s.address}:${s.port}`
   }
 
-  /** `:N0` group separators, as in `RenderServerStatus`. */
-  /** Ping speed for colour: under 120 ms fine, under 300 ms slow, else bad. */
+  /** Ping speed for colour: up to 100 ms fine, up to 200 ms slow, else bad. */
   function pingClass(ms: number): string {
-    return ms < 120 ? 'ping-good' : ms < 300 ? 'ping-slow' : 'ping-bad'
+    return ms <= 100 ? 'ping-good' : ms <= 200 ? 'ping-slow' : 'ping-bad'
   }
 
   /** "1,204/5,000", or "15,522 online" when a server reports a max below its player count. */
@@ -255,7 +253,7 @@
   async function pingAllServers() {
     const targets: SavedServer[] = []
     const seen = new Set<string>()
-    for (const s of [...savedServers, ..._serverSuggestions]) {
+    for (const s of [...savedServers, ..._serverSuggestions, ...lanGames.map(lanServer)]) {
       const key = serverKey(s)
       if (seen.has(key)) continue
       seen.add(key)
@@ -410,17 +408,8 @@
     openServerMenuId = ''
   }
 
-  /** Inline two-step confirm, matching BedrockBackupsView/InstancesView. */
-  function confirmDeleteServer(id: string) {
-    _confirmDeleteServerId = id
-  }
-  function cancelDeleteServer() {
-    _confirmDeleteServerId = ''
-  }
-
   /** Port of `DeleteServer` (Home.Panels.cs:162-167). */
   function deleteServer(s: SavedServer) {
-    _confirmDeleteServerId = ''
     if (pendingDeleteIds.has(s.id)) return
     const idx = savedServers.findIndex((x) => x.id === s.id)
     pendingDeleteIds.add(s.id)
@@ -497,19 +486,6 @@
     return !!s.icon && s.icon.startsWith('/images/')
   }
 
-  /** Port of `GetServerIconClass` (Home.Panels.cs:194-195). */
-  function getServerIconClass(s: SavedServer) {
-    return !s.icon || !s.icon.trim() ? 'fa-solid fa-server' : s.icon
-  }
-
-  /** Port of `GetServerIconStyle` (Home.Panels.cs:197-201). Image icons render on
-   *  a neutral surface rather than tinted behind a glyph. */
-  function getServerIconStyle(s: SavedServer) {
-    if (isServerIconImage(s)) return 'background:var(--bg-item-hover);'
-    const color = !s.icon_color || !s.icon_color.trim() ? 'var(--accent)' : s.icon_color
-    return `background:${color};`
-  }
-
   /** Port of `CopyServerAddress` (Home.Panels.cs:203-207). */
   async function copyServerAddress(s: SavedServer) {
     const text = `${s.address}:${s.port}`
@@ -558,27 +534,12 @@
     }
   }
 
-  type BedrockWorld = { name: string; folder_path: string; size_bytes: number; modified_at: string; icon_path: string | null }
   type BedrockBackup = { name: string; file_path: string; size_bytes: number; created_at: string }
-  let worlds = $state<BedrockWorld[]>([])
-  let worldsLoading = $state(true)
-  let worldsError = $state('')
   let backups = $state<BedrockBackup[]>([])
   let backingUp = $state(false)
   const lastBackup = $derived(
     backups.length ? backups.reduce((m, b) => (b.created_at > m.created_at ? b : m)) : null,
   )
-  async function loadWorlds() {
-    try {
-      const list = await invoke<BedrockWorld[]>('list_bedrock_worlds', { instanceDir: '' })
-      worlds = [...list].sort((a, b) => (b.modified_at > a.modified_at ? 1 : -1))
-    } catch (e) {
-      worlds = []
-      worldsError = String(e)
-    } finally {
-      worldsLoading = false
-    }
-  }
   async function loadBackups() {
     try {
       backups = await invoke<BedrockBackup[]>('list_bedrock_backups')
@@ -599,262 +560,246 @@
       backingUp = false
     }
   }
-  // svelte-ignore state_referenced_locally
-  if (!isJava) {
-    void loadWorlds()
-    void loadBackups()
+
+  /** One row of any of the three lists. Selecting only fills the details column. */
+  type Row = { kind: 'saved' | 'popular' | 'lan'; key: string; s: SavedServer }
+  const savedRows = $derived(sortedSavedServers.map((s): Row => ({ kind: 'saved', key: 'saved:' + s.id, s })))
+  const popularRows = $derived(unsavedSuggestions.map((s): Row => ({ kind: 'popular', key: 'popular:' + serverKey(s), s })))
+  const lanRows = $derived(lanGames.map((g): Row => ({ kind: 'lan', key: 'lan:' + g.host + ':' + g.port, s: lanServer(g) })))
+  let selectedKey = $state('')
+  const selectedRow = $derived(
+    [...savedRows, ...popularRows, ...lanRows].find((r) => r.key === selectedKey) ??
+      // A popular server that was just saved has moved to My servers: follow it.
+      savedRows.find((r) => 'popular:' + serverKey(r.s) === selectedKey) ??
+      savedRows[0] ?? popularRows[0] ?? lanRows[0] ?? null,
+  )
+
+  function lanServer(g: LanGame): SavedServer {
+    return { id: '', name: g.motd || 'LAN world', address: g.host, port: g.port, icon: '', icon_color: '', favorite: false, tags: [] }
   }
+
+  /** Signal bars: 4 up to 50 ms, 3 up to 100, 2 up to 200, else 1. */
+  function pingBars(ms: number): number {
+    return ms <= 50 ? 4 : ms <= 100 ? 3 : ms <= 200 ? 2 : 1
+  }
+
+  // svelte-ignore state_referenced_locally
+  if (!isJava) void loadBackups()
   openServers()
 </script>
 
 {#snippet headerActions()}
-    <button
-      class="panel-icon-btn versions-sort-btn"
-      onclick={refreshServerStatuses}
-      onmousedown={(e) => e.stopPropagation()}
-      data-tooltip={t('tt.refreshServerStatus')}
-      disabled={refreshing}
-    >
-      {#if refreshing}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="spinning"><path d="M12 3a9 9 0 1 0 9 9"/></svg>{:else}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>{/if}
-      <span>{t('common.refresh')}</span>
-    </button>
-    <button
-      class="btn-sm btn-primary"
-      onclick={openAddServerModal}
-      onmousedown={(e) => e.stopPropagation()}
-      data-tooltip={t('tt.addNewServer')}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      <span>{t('x.add')}</span>
-    </button>
+  <button
+    type="button"
+    class="panel-icon-btn"
+    onclick={refreshServerStatuses}
+    onmousedown={(e) => e.stopPropagation()}
+    data-tooltip={t('tt.refreshServerStatus')}
+    aria-label={t('tt.refreshServerStatus')}
+    disabled={refreshing}
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class:spinning={refreshing}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+  </button>
+  <button
+    type="button"
+    class="btn-sm btn-primary"
+    onclick={openAddServerModal}
+    onmousedown={(e) => e.stopPropagation()}
+    data-tooltip={t('tt.addNewServer')}
+  >
+    {@render plusIcon()}<span>Add server</span>
+  </button>
 {/snippet}
+
+{#snippet plusIcon()}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+{/snippet}
+
+{#snippet tile(s: SavedServer)}
+  <span class="sv-tile" class:is-logo={isServerIconImage(s)} style="--tint:{s.icon_color || 'var(--accent)'}" aria-hidden="true">
+    {#if isServerIconImage(s)}<img src={s.icon} alt="" loading="lazy" decoding="async" />{:else}{s.name.slice(0, 2)}{/if}
+  </span>
+{/snippet}
+
+{#snippet serverRow(r: Row)}
+  {@const s = r.s}
+  {@const key = serverKey(s)}
+  {@const st = _serverStatus.get(key)}
+  {@const pinging = _serverStatus.has(key) && st == null}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <article
+    class="sv-row"
+    class:is-selected={selectedRow?.key === r.key}
+    class:is-open={openServerMenuId !== '' && openServerMenuId === s.id}
+    class:dragging={r.kind === 'saved' && dragServerId === s.id}
+    draggable={r.kind === 'saved'}
+    ondragstart={() => r.kind === 'saved' && handleServerDragStart(s.id)}
+    ondragover={(e) => r.kind === 'saved' && handleServerDragOver(e)}
+    ondrop={() => r.kind === 'saved' && handleServerDrop(s.id)}
+    ondragend={() => (dragServerId = null)}
+  >
+    <button type="button" class="sv-pick" data-tooltip="{s.name} · {s.address}:{s.port}" aria-pressed={selectedRow?.key === r.key} onclick={() => (selectedKey = r.key)} onmousedown={(e) => e.stopPropagation()}>
+      {@render tile(s)}
+      <span class="sv-text">
+        <span class="sv-name">{#if s.favorite}<span class="fav-on" role="img" aria-label="Favorite">&#9733;</span> {/if}{s.name}</span>
+        <span class="sv-addr">{s.address}:{s.port}</span>
+      </span>
+    </button>
+    <span class="sv-players">
+      {#if st?.online}{playersLabel(st.players_online, st.players_max)}{:else if st}Offline{:else if pinging}Pinging…{/if}
+    </span>
+    {@render signal(st)}
+    <button type="button" class="sv-icon-btn" data-tooltip={t('tt.copyAddress')} aria-label={t('tt.copyAddress')} onclick={() => copyServerAddress(s)} onmousedown={(e) => e.stopPropagation()}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V4h11"/></svg>
+    </button>
+    {#if r.kind === 'saved'}
+      <div class="sv-menu" onmousedown={(e) => e.stopPropagation()} role="presentation">
+        <button type="button" class="sv-icon-btn" data-tooltip="Edit and more" aria-label="Edit and more" aria-expanded={openServerMenuId === s.id} onclick={() => toggleServerMenu(s.id)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+        </button>
+        {#if openServerMenuId === s.id}
+          <div class="tw-dropdown-menu">
+            <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); openEditServerModal(s) }}><span>Edit</span></button>
+            <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); copyServerAddress(s) }}><span>Copy address</span></button>
+            <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); toggleFavorite(s) }}><span>{s.favorite ? 'Unfavorite' : 'Favorite'}</span></button>
+            <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); deleteServer(s) }}><span>{t('tt.delete')}</span></button>
+          </div>
+        {/if}
+      </div>
+    {:else if r.kind === 'popular'}
+      <button type="button" class="sv-icon-btn" data-tooltip="Save to My servers" aria-label="Save to My servers" disabled={isBusy('server-suggest:' + key)} onclick={() => saveSuggestedServer(s)} onmousedown={(e) => e.stopPropagation()}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+      </button>
+    {/if}
+    <button type="button" class="sv-btn sv-join" class:is-primary={selectedRow?.key === r.key} disabled={launchingKey !== null} onclick={() => launchAndConnect(s)} onmousedown={(e) => e.stopPropagation()}>
+      {#if launchingKey === key}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spinning" aria-label="Joining"><path d="M12 3a9 9 0 1 0 9 9"/></svg>{:else}Join{/if}
+    </button>
+  </article>
+{/snippet}
+
+<!-- Ping: the number and the number of filled bars carry the meaning; colour only repeats it. -->
+{#snippet signal(st: ServerStatus | null | undefined)}
+  {@const bars = st?.online ? pingBars(st.latency_ms) : 0}
+  <span class="sv-ping {st?.online ? pingClass(st.latency_ms) : ''}">
+    <span class="sv-ms">{st?.online ? `${st.latency_ms} ms` : ''}</span>
+    <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+      {#each [0, 1, 2, 3] as i (i)}
+        <rect class:on={i < bars} x={i * 5} y={9 - i * 3} width="3" height={5 + i * 3} rx="1" />
+      {/each}
+    </svg>
+  </span>
+{/snippet}
+
 <PanelHeader title={t('nav.servers')} onBack={onBack} extraActions={headerActions} />
 
 {#if !isJava}
   <SubTabs strip="worlds-servers" active="servers" onNavigate={(k) => onNavigate?.(k)} />
 {/if}
 
-<div class="panel-body ws-body">
-<div class="ws-main">
-  {#if !isJava}
-  <div class="ws-head"><span class="ws-title">Worlds</span><small>Bedrock worlds, most recent first</small></div>
-  {#if worldsLoading && worlds.length === 0}
-    <div class="ws-grid">
-      {#each Array(4) as _, i (i)}<div class="ws-card is-skeleton"><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line skeleton-line-sm"></div></div>{/each}
-    </div>
-  {:else if worlds.length === 0}
-    <div class="ws-empty">{worldsError ? worldsError : 'No Bedrock worlds found yet.'}</div>
-  {:else}
-    <div class="ws-grid">
-      {#each worlds.slice(0, 12) as w (w.folder_path)}
-        <div class="ws-card">
-          <div class="ws-card-top">
-            {#if w.icon_path}<img class="ws-thumb" src={convertFileSrc(w.icon_path)} alt="" loading="lazy" decoding="async" />{:else}<span class="ws-check" aria-hidden="true"></span>{/if}
-            <div class="ws-card-name" title={w.name}>{w.name}</div>
-          </div>
-          <div class="ws-card-meta">Bedrock · {formatSize(w.size_bytes)} · Played {formatRelativeTime(w.modified_at)}</div>
-          <div class="ws-card-actions">
-            <button type="button" class="ws-play" onclick={() => onNavigate?.('bedrockworlds')} onmousedown={(e) => e.stopPropagation()}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg> Open
-            </button>
-            <button type="button" class="ws-more" aria-label="Backups" data-tooltip="Backups" onclick={() => onNavigate?.('bedrockbackups')} onmousedown={(e) => e.stopPropagation()}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
-            </button>
-          </div>
+<div class="panel-body sv-body">
+  <div class="sv-col">
+    <section class="sv-card">
+      <div class="sv-head"><h2>My servers</h2><small>{savedServers.length}</small></div>
+      {#if serversLoading && savedServers.length === 0}
+        {#each Array(2) as _, i (i)}
+          <div class="sv-row is-skeleton"><div class="sv-text"><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line skeleton-line-sm"></div></div></div>
+        {/each}
+      {:else if serversError && savedServers.length === 0}
+        <div class="sv-empty">
+          <span>Could not load saved servers</span>
+          <small>{serversError}</small>
+          <button type="button" class="sv-btn" onclick={openServers} onmousedown={(e) => e.stopPropagation()}>{t('common.retry')}</button>
         </div>
-      {/each}
-    </div>
-  {/if}
+      {:else if savedServers.length === 0}
+        <div class="sv-empty">
+          <span>{t('empty.noSavedServersYet')}</span>
+          <small>{isJava ? 'Add a server to join it in one click.' : t('empty.addMinecraftBedrockServerQuickLaunch')}</small>
+          <button type="button" class="sv-btn is-primary" onclick={openAddServerModal} onmousedown={(e) => e.stopPropagation()}>{@render plusIcon()} Add server</button>
+        </div>
+      {:else}
+        {#each savedRows as r (r.key)}{@render serverRow(r)}{/each}
+      {/if}
+    </section>
 
-  {/if}
-
-  {#if unsavedSuggestions.length > 0}
-    <span class="panel-section-label">{t('x.popular')}</span>
-    <div class="sv-rows">
-    {#each unsavedSuggestions as s (s.address + ':' + s.port)}
-      {@const hasStatus = _serverStatus.has(serverKey(s))}
-      {@const st = _serverStatus.get(serverKey(s))}
-      {@const tint = s.icon_color || 'var(--accent)'}
-      <article class="sv-row" style="--cv-tint:{tint}">
-        <div class="sv-icon" style={getServerIconStyle(s)} aria-hidden="true">
-          {#if isServerIconImage(s)}
-            <img src={s.icon} alt="" loading="lazy" decoding="async" class="sv-icon-img" />
-          {:else}
-            <i class={getServerIconClass(s)}></i>
-          {/if}
-        </div>
-        <div class="sv-main">
-          <div class="sv-name" title={s.name}>{s.name}</div>
-          <div class="sv-row-meta" title="{s.address}:{s.port}">
-            <span class="sv-addr">{s.address}:{s.port}</span>
-          </div>
-        </div>
-        {#if hasStatus}
-          {#if st == null}
-            <span class="server-ping checking">Pinging…</span>
-          {:else}
-            <span class="server-ping {st.online ? `online ${pingClass(st.latency_ms)}` : 'offline'}">
-              <span class="ping-dot"></span>{st.online
-                ? `${playersLabel(st.players_online, st.players_max)} · ${st.latency_ms} ms`
-                : 'Offline'}
-            </span>
-          {/if}
-        {/if}
-        <div class="sv-actions">
-            <button
-              type="button"
-              class="lib-more"
-              data-tooltip={t('tt.copyAddress')}
-              aria-label={t('tt.copyAddress')}
-              onclick={() => copyServerAddress(s)}
-              onmousedown={(e) => e.stopPropagation()}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V4h11"/></svg>
-            </button>
-            <button
-              type="button"
-              class="lib-more"
-              data-tooltip="Save"
-              aria-label="Save"
-              onclick={() => saveSuggestedServer(s)}
-              disabled={isBusy('server-suggest:' + serverKey(s))}
-              onmousedown={(e) => e.stopPropagation()}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
-            </button>
-            <button
-              type="button"
-              class="lib-more"
-              data-tooltip="Launch & connect"
-              aria-label="Launch & connect"
-              disabled={launchingKey !== null}
-              onclick={() => launchAndConnect(s)}
-              onmousedown={(e) => e.stopPropagation()}
-            >
-              {#if launchingKey === serverKey(s)}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="spinning"><path d="M12 3a9 9 0 1 0 9 9"/></svg>{:else}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>{/if}
-            </button>
-        </div>
-      </article>
-    {/each}
-    </div>
-  {/if}
-
-  {#if isJava}
-  <!-- Only Java announces "Open to LAN" worlds this way. -->
-  <div class="panel-section-label-row sv-lan-head">
-    <span class="panel-section-label">{t('x.lanGames')}</span>
-    <button
-      type="button"
-      class="btn-sm"
-      onclick={scanLanGames}
-      onmousedown={(e) => e.stopPropagation()}
-      disabled={lanScanning}
-      data-tooltip={t('tt.scanLocalNetworkOpenLanWorlds')}
-    >
-      {#if lanScanning}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="spinning"><path d="M12 3a9 9 0 1 0 9 9"/></svg>{:else}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>{/if}
-      {lanScanning ? 'Scanning…' : 'Scan'}
-    </button>
-  </div>
-  {#if lanError}
-    <span class="error-text" style="display:block;margin:4px 0;">{lanError}</span>
-  {:else if !lanScanning && lanGames.length === 0}
-    <small style="color:var(--text-muted);display:block;margin:4px 0 8px;">
-      No LAN worlds found yet. Open a world to LAN on this network, then Scan.
-    </small>
-  {/if}
-  <div class="sv-rows">
-  {#each lanGames as g (g.host + ':' + g.port)}
-    <div class="sv-row">
-      <div class="sv-icon" style="background:var(--bg-item-hover);" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-5h6v5"/></svg>
-      </div>
-      <div class="sv-main">
-        <div class="sv-name" title={g.motd || 'LAN World'}>{g.motd || 'LAN World'}</div>
-        <div class="sv-row-meta" title="{g.host}:{g.port}"><span class="sv-addr">{g.host}:{g.port}</span></div>
-      </div>
-      <div class="sv-actions">
-        <button type="button" class="ws-join" disabled={launchingKey !== null} onclick={() => launchAndConnect({ id: '', name: g.motd || 'LAN world', address: g.host, port: g.port, icon: '', icon_color: '', favorite: false, tags: [] })} onmousedown={(e) => e.stopPropagation()}>Join</button>
-        <button
-          type="button"
-          class="lib-more"
-          data-tooltip={t('tt.copyAddress')}
-          aria-label={t('tt.copyAddress')}
-          onclick={() => copyServerAddress({ id: '', name: g.motd, address: g.host, port: g.port, icon: '', icon_color: '', favorite: false, tags: [] })}
-          onmousedown={(e) => e.stopPropagation()}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V4h11"/></svg>
-        </button>
-      </div>
-    </div>
-  {/each}
-  </div>
-  {/if}
-</div>
-<aside class="ws-aside">
-  <div class="ws-side-card">
-    <div class="ws-side-head"><span class="ws-side-title">Servers</span><small>{savedServers.length} saved</small></div>
-    {#if serversLoading && savedServers.length === 0}
-      {#each Array(3) as _, i (i)}<div class="ws-srv is-skeleton"><div class="ws-srv-ico"></div><div class="sv-main"><div class="skeleton-block skeleton-line"></div></div></div>{/each}
-    {:else if serversError && savedServers.length === 0}
-      <small class="ws-side-note">Could not load saved servers: {serversError}</small>
-      <button type="button" class="ws-add" onclick={openServers} onmousedown={(e) => e.stopPropagation()}>{t('common.retry')}</button>
-    {:else if savedServers.length === 0}
-      <small class="ws-side-note">{t('empty.noSavedServersYet')}.{isJava ? '' : ' ' + t('empty.addMinecraftBedrockServerQuickLaunch')}</small>
+    {#if popularRows.length > 0}
+      <section class="sv-card">
+        <div class="sv-head"><h2>{t('x.popular')}</h2><small>{isJava ? 'Java' : 'Bedrock'} servers</small></div>
+        {#each popularRows as r (r.key)}{@render serverRow(r)}{/each}
+      </section>
     {/if}
-    {#each sortedSavedServers as s (s.id)}
-      {@const st = _serverStatus.get(serverKey(s))}
-      {@const hasStatus = _serverStatus.has(serverKey(s))}
-      <article class="ws-srv {dragServerId === s.id ? 'dragging' : ''} {openServerMenuId === s.id ? 'sv-row-open' : ''}" draggable="true"
-        ondragstart={() => handleServerDragStart(s.id)} ondragover={handleServerDragOver} ondrop={() => handleServerDrop(s.id)} ondragend={() => (dragServerId = null)}>
-        <div class="ws-srv-ico" style={getServerIconStyle(s)} aria-hidden="true">
-          {#if isServerIconImage(s)}<img src={s.icon} alt="" loading="lazy" decoding="async" class="sv-icon-img" />{:else}{s.name.slice(0, 2)}{/if}
-        </div>
-        <div class="sv-main">
-          <div class="ws-srv-name" title="{s.address}:{s.port}">{#if s.favorite}<span class="fav-on">&#9733;</span> {/if}{s.name}</div>
-          <div class="ws-srv-sub">{#if hasStatus && st != null && st.online}{playersLabel(st.players_online, st.players_max)}{:else if hasStatus && st == null}Pinging…{:else}{s.address}{/if}</div>
-        </div>
-        {#if hasStatus && st != null}
-          <span class="ws-ping server-ping {st.online ? `online ${pingClass(st.latency_ms)}` : 'offline'}">{st.online ? `${st.latency_ms} ms` : 'Offline'}</span>
-        {/if}
-        <button type="button" class="ws-join" disabled={launchingKey !== null} onclick={() => launchAndConnect(s)} onmousedown={(e) => e.stopPropagation()}>
-          {#if launchingKey === serverKey(s)}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spinning" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>{:else}Join{/if}
-        </button>
-        <div style="position:relative;" onmousedown={(e) => e.stopPropagation()}>
-          <button type="button" class="ws-srv-more" data-tooltip="More" aria-label="More" onclick={() => toggleServerMenu(s.id)}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg>
+
+    {#if isJava}
+      <!-- Only Java announces "Open to LAN" worlds this way. -->
+      <section class="sv-card">
+        <div class="sv-head">
+          <h2>On this network</h2>
+          <button type="button" class="sv-btn sv-scan" onclick={scanLanGames} onmousedown={(e) => e.stopPropagation()} disabled={lanScanning} data-tooltip={t('tt.scanLocalNetworkOpenLanWorlds')}>
+            {#if lanScanning}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" class="spinning"><path d="M12 3a9 9 0 1 0 9 9"/></svg>{:else}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>{/if}
+            {lanScanning ? 'Scanning…' : 'Scan'}
           </button>
-          {#if openServerMenuId === s.id}
-            <div class="tw-dropdown-menu">
-              <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); openEditServerModal(s) }}><span>Edit</span></button>
-              <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); copyServerAddress(s) }}><span>Copy address</span></button>
-              <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); toggleFavorite(s) }}><span>{s.favorite ? 'Unfavorite' : 'Favorite'}</span></button>
-              <button type="button" class="tw-dropdown-item" onclick={() => { closeServerMenu(); deleteServer(s) }}><span>{t('tt.delete')}</span></button>
-            </div>
+        </div>
+        {#if lanError}
+          <p class="sv-note error-text">{lanError}</p>
+        {:else if !lanScanning && lanRows.length === 0}
+          <p class="sv-note">No open worlds found. Open a world to LAN, then scan.</p>
+        {/if}
+        {#each lanRows as r (r.key)}{@render serverRow(r)}{/each}
+      </section>
+    {/if}
+  </div>
+
+  <aside class="sv-aside">
+    {#if selectedRow}
+      {@const s = selectedRow.s}
+      {@const st = _serverStatus.get(serverKey(s))}
+      <section class="sv-card sv-detail" aria-label="Selected server">
+        <div class="sv-detail-top" data-tooltip="{s.name} · {s.address}:{s.port}">
+          {@render tile(s)}
+          <span class="sv-text">
+            <span class="sv-name">{s.name}</span>
+            <span class="sv-addr">{s.address}</span>
+          </span>
+        </div>
+        <dl>
+          <div><dt>Players</dt><dd>{st?.online ? playersLabel(st.players_online, st.players_max) : st ? 'Offline' : '-'}</dd></div>
+          <div><dt>Ping</dt><dd>{st?.online ? `${st.latency_ms} ms` : '-'}</dd></div>
+          <div><dt>{t('label.port')}</dt><dd>{s.port}</dd></div>
+          {#if s.tags?.length}<div><dt>Tags</dt><dd>{s.tags.join(', ')}</dd></div>{/if}
+        </dl>
+        <button type="button" class="sv-btn is-primary" disabled={launchingKey !== null} onclick={() => launchAndConnect(s)} onmousedown={(e) => e.stopPropagation()}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
+          <span class="sv-join-name">{launchingKey === serverKey(s) ? 'Joining…' : `Join ${s.name}`}</span>
+        </button>
+        {#if selectedRow.kind === 'saved'}
+          <div class="sv-pair">
+            <button type="button" class="sv-btn" onclick={() => openEditServerModal(s)} onmousedown={(e) => e.stopPropagation()}>Edit</button>
+            <button type="button" class="sv-btn" onclick={() => deleteServer(s)} onmousedown={(e) => e.stopPropagation()}>{t('tt.remove')}</button>
+          </div>
+        {:else if selectedRow.kind === 'popular'}
+          <button type="button" class="sv-btn" disabled={isBusy('server-suggest:' + serverKey(s))} onclick={() => saveSuggestedServer(s)} onmousedown={(e) => e.stopPropagation()}>Save to My servers</button>
+        {/if}
+      </section>
+    {/if}
+    {#if !isJava}
+      <section class="sv-card sv-detail">
+        <div class="sv-head"><h2>Backups</h2>{#if backups.length}<small>{backups.length} saved</small>{/if}</div>
+        <div class="sv-bk">
+          {#if lastBackup}
+            <span class="sv-bk-when">Last backup {formatRelativeTime(lastBackup.created_at)}</span>
+            <span class="sv-addr">{lastBackup.name} · {formatSize(lastBackup.size_bytes)}</span>
+          {:else}
+            <span class="sv-addr">No backups yet</span>
           {/if}
         </div>
-      </article>
-    {/each}
-    <button type="button" class="ws-add" onclick={openAddServerModal} onmousedown={(e) => e.stopPropagation()} data-tooltip={t('tt.addNewServer')}>+ Add server</button>
-  </div>
-  {#if !isJava}
-  <div class="ws-side-card">
-    <div class="ws-side-head"><span class="ws-side-title">Backups</span>{#if backups.length}<small>{backups.length} saved</small>{/if}</div>
-    <div class="ws-bk-label">Last backup</div>
-    {#if lastBackup}
-      <div class="ws-bk-when">{formatRelativeTime(lastBackup.created_at)}</div>
-      <div class="ws-bk-sub">{lastBackup.name} · {formatSize(lastBackup.size_bytes)}</div>
-    {:else}
-      <div class="ws-bk-sub">No backups yet</div>
+        <button type="button" class="sv-btn" disabled={backingUp} onclick={backUpNow} onmousedown={(e) => e.stopPropagation()}>{backingUp ? 'Backing up…' : 'Back up now'}</button>
+        <button type="button" class="sv-btn" onclick={() => onNavigate?.('bedrockbackups')} onmousedown={(e) => e.stopPropagation()}>Manage backups</button>
+      </section>
     {/if}
-    <button type="button" class="ws-add" disabled={backingUp} onclick={backUpNow} onmousedown={(e) => e.stopPropagation()}>{backingUp ? 'Backing up…' : 'Back up now'}</button>
-    <button type="button" class="ws-add" onclick={() => onNavigate?.('bedrockbackups')} onmousedown={(e) => e.stopPropagation()}>Manage backups</button>
-  </div>
-  {/if}
-</aside>
+  </aside>
 </div>
 
 <!-- ── ADD/EDIT SERVER MODAL ── (Home.razor:4433-4477) -->
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && serverModalOpen) closeServerModal() }} />
+<svelte:window onkeydown={(e) => { if (e.key !== 'Escape') return; closeServerMenu(); if (serverModalOpen) closeServerModal() }} />
 
 {#if serverModalOpen}
   <div
@@ -931,221 +876,73 @@
 {/if}
 
 <style>
-  /* Board rows: 16px-radius cards on var(--bg-panel), 64px tall, 14px/600 name over
-     12px meta, a 10px status dot and 36px trailing actions. */
-  .sv-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    border-radius: 16px;
-    background: var(--bg-panel);
-    border: 1px solid var(--line-strong);
-    overflow: visible;
+  .sv-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; align-content: start; padding: 16px 24px; }
+  .sv-col { min-width: 0; display: flex; flex-direction: column; gap: 16px; container-type: inline-size; }
+  .sv-aside { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  @media (max-width: 1000px) {
+    .sv-body { grid-template-columns: minmax(0, 1fr); }
   }
-  .sv-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 56px;
-    padding: 10px 16px;
-    box-sizing: border-box;
-    border-radius: 0;
-    background: transparent;
-    border: 0;
-    border-bottom: 1px solid var(--line-strong);
-    transition: background-color var(--t), border-color var(--t), opacity var(--t);
-  }
+  .sv-card { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); min-width: 0; }
+  .sv-head { display: flex; align-items: center; gap: 8px; }
+  .sv-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+  .sv-head small { font-size: 12px; color: var(--text-dim); }
+  .sv-note { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
+  .sv-note.error-text { color: var(--danger-text); }
+
+  .sv-row { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 64px; padding: 8px 12px; box-sizing: border-box; border-radius: 12px; border: 1px solid transparent; }
   .sv-row:hover { background: var(--bg-item); }
-  .sv-row:first-child { border-radius: 16px 16px 0 0; }
-  .sv-row:last-child { border-bottom: 0; border-radius: 0 0 16px 16px; }
-  .sv-row:only-child { border-radius: 16px; }
-  .sv-row.is-skeleton {
-    pointer-events: none;
+  .sv-row.is-selected { background: var(--bg-raised); border-color: var(--accent); }
+  .sv-row.is-open { position: relative; z-index: 20; }
+  .sv-row.dragging { opacity: 0.55; }
+  .sv-row.is-skeleton { pointer-events: none; }
+  .sv-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: transparent; font-family: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+  .sv-pick:focus-visible, .sv-btn:focus-visible, .sv-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sv-tile { width: 40px; height: 40px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--tint) 35%, var(--bg-raised)); color: var(--text); font-size: 13px; font-weight: 600; }
+  .sv-tile.is-logo { background: var(--bg-item-hover); }
+  .sv-tile img { width: 100%; height: 100%; padding: 4px; box-sizing: border-box; object-fit: contain; }
+  .sv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sv-name, .sv-addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sv-name { font-size: 14px; font-weight: 600; color: var(--text); }
+  .sv-addr { font-size: 12px; color: var(--text-dim); }
+  .fav-on { color: var(--warn-text); }
+  .sv-players { flex: none; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sv-ping { flex: none; width: 84px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sv-ms { color: var(--text-muted); }
+  .sv-ping rect { fill: var(--line-strong); }
+  .sv-ping rect.on { fill: currentColor; }
+  .sv-ping.ping-good { color: var(--ok-text); }
+  .sv-ping.ping-slow { color: var(--warn-text); }
+  .sv-ping.ping-bad { color: var(--danger-text); }
+  @container (max-width: 560px) {
+    .sv-players { display: none; }
   }
-  /* Reordering feedback: the dragged row fades, its menu stays above the rest. */
-  .sv-row.dragging {
-    opacity: 0.55;
+  @container (max-width: 420px) {
+    .sv-ping { display: none; }
   }
-  .sv-row.sv-row-open {
-    position: relative;
-    z-index: 20;
-  }
-  .sv-icon {
-    width: 36px;
-    height: 36px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    border-radius: 10px;
-    color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .sv-icon i {
-    font-size: 15px;
-  }
-  .sv-main {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .sv-name {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sv-row-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    font-size: 12px;
-    color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
-  }
-  .sv-addr {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sv-row-meta .server-tags {
-    margin-top: 0;
-    flex: none;
-    flex-wrap: nowrap;
-    overflow: hidden;
-  }
-  .server-ping {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-    margin-top: 0;
-    min-width: 5ch;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-    transition: color var(--dur-base, 180ms) ease-out, opacity var(--dur-base, 180ms) ease-out;
-  }
-  .sv-row .server-ping .ping-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: currentColor;
-    box-shadow: none;
-    flex: none;
-  }
-  .sv-row .server-ping.checking {
-    color: var(--text-dim);
-    opacity: 1;
-  }
-  .sv-row .server-ping.online {
-    color: var(--green);
-  }
-  .sv-row .server-ping.online.ping-slow {
-    color: var(--orange);
-  }
-  .sv-row .server-ping.online.ping-bad,
-  .sv-row .server-ping.offline {
-    color: var(--red);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .server-ping { transition: none; }
-  }
-  .sv-actions {
-    position: relative;
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-  }
-  .sv-actions .lib-more {
-    width: 36px;
-    height: 36px;
-    margin-left: 0;
-    border-radius: 10px;
-    background: transparent;
-    border: 1px solid transparent;
-    color: var(--text-muted);
-  }
-  .sv-actions .lib-more:hover:not(:disabled) {
-    background: var(--bg-raised);
-    border-color: var(--line-strong);
-    color: var(--text);
-  }
-  .sv-actions .lib-more.is-danger {
-    border-color: rgba(240, 71, 71, 0.32);
-    color: #ff8a8a;
-  }
-  .sv-actions .lib-more[aria-pressed='true'] {
-    background: var(--bg-raised);
-  }
-  .fav-on {
-    color: var(--orange);
-  }
-  .sv-lan-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 32px;
-    margin-top: 12px;
-  }
-  .sv-empty-action { margin-top: 8px; }
-  .sv-icon-img {
-    width: 100%;
-    height: 100%;
-    padding: 4px;
-    box-sizing: border-box;
-    object-fit: contain;
-  }
-  /* Shared empty-state: 22px glyph at 45% opacity. */
-  .empty-state > svg {
-    width: 22px;
-    height: 22px;
-    opacity: 0.45;
-  }
-  .ws-body { display: grid; grid-template-columns: minmax(0, 1fr) 318px; gap: 20px; align-items: start; padding: 16px 24px; }
-  .ws-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-  .ws-head { display: flex; align-items: baseline; gap: 8px; }
-  .ws-title { font-size: 14px; font-weight: 600; color: var(--text); }
-  .ws-head small { font-size: 12px; color: var(--text-dim); }
-  .ws-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .ws-card { border-radius: 14px; background: var(--bg-panel); border: 1px solid var(--line); padding: 14px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .ws-card-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .ws-check { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--text-dim); flex: none; }
-  .ws-thumb { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; flex: none; }
-  .ws-card-name { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ws-card-meta { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ws-card-actions { display: flex; gap: 8px; margin-top: 6px; }
-  .ws-play, .ws-more, .ws-add, .ws-join, .ws-srv-more { font-weight: 600; font-size: 12px; font-family: inherit; cursor: pointer; color: var(--text); background: var(--bg-item); border: 1px solid var(--line-strong); border-radius: 10px; }
-  .ws-play { flex: 1; height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px; }
-  .ws-more { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-muted); }
-  .ws-play:hover, .ws-more:hover, .ws-add:hover:not(:disabled), .ws-join:hover:not(:disabled), .ws-srv-more:hover { background: var(--bg-raised); }
-  .ws-card.is-skeleton { min-height: 84px; }
-  .ws-empty { padding: 16px; font-size: 13px; color: var(--text-dim); border-radius: 14px; background: var(--bg-panel); border: 1px solid var(--line); }
-  .ws-aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .ws-side-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .ws-side-head { display: flex; align-items: baseline; gap: 8px; }
-  .ws-side-title { font-size: 14px; font-weight: 600; color: var(--text); }
-  .ws-side-head small, .ws-side-note, .ws-bk-label, .ws-bk-sub { font-size: 12px; color: var(--text-dim); }
-  .ws-bk-when { font-size: 14px; font-weight: 600; color: var(--text); }
-  .ws-srv { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .ws-srv.dragging { opacity: .55; }
-  .ws-srv-ico { width: 40px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center; overflow: hidden; font-size: 12px; font-weight: 600; color: var(--text-muted); }
-  .ws-srv-name { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ws-srv-sub { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ws-ping { font-size: 12px; }
-  .ws-join { height: 28px; padding: 0 12px; }
-  .ws-srv-more { width: 24px; height: 28px; display: grid; place-items: center; background: transparent; border-color: transparent; color: var(--text-dim); }
-  .ws-add { height: 40px; border-style: dashed; color: var(--text-muted); }
-  .ws-add:disabled, .ws-join:disabled { opacity: .5; cursor: default; }
-  .ws-srv-ico .sv-icon-img { padding: 4px; }
+
+  .sv-icon-btn { width: 32px; height: 32px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text-muted); cursor: pointer; }
+  .sv-icon-btn:hover:not(:disabled) { background: var(--bg-item-hover); border-color: var(--line-strong); color: var(--text); }
+  .sv-menu { position: relative; flex: none; }
+  .sv-btn { height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; min-width: 0; border-radius: 10px; background: var(--bg-item); border: 1px solid var(--line-strong); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .sv-btn:hover:not(:disabled) { background: var(--bg-item-hover); }
+  .sv-btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .sv-btn.is-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .sv-btn:disabled, .sv-icon-btn:disabled { cursor: default; color: var(--text-dim); background: var(--bg-inset); border-color: var(--line); }
+  .sv-join { width: 64px; padding: 0; }
+  .sv-scan { margin-left: auto; }
+  .sv-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; text-align: center; }
+  .sv-empty span { font-size: 14px; font-weight: 600; color: var(--text); }
+  .sv-empty small { max-width: 52ch; font-size: 12px; color: var(--text-muted); text-wrap: balance; }
+  .sv-empty .sv-btn { margin-top: 4px; }
+
+  .sv-detail { gap: 12px; }
+  .sv-detail-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .sv-detail dl { margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .sv-detail dl div { display: flex; justify-content: space-between; gap: 12px; }
+  .sv-detail dt { color: var(--text-dim); }
+  .sv-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+  .sv-join-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .sv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sv-bk { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .sv-bk-when { font-size: 14px; font-weight: 600; color: var(--text); }
 </style>

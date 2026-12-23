@@ -369,12 +369,15 @@
     }
   }
 
+  /** Why servers cannot run here, or '' when they can. */
+  export function blockReason(): string {
+    return list.installed ? '' : (list.installMessage ?? 'Servers need the horizon-server program of an installed Horizon build.')
+  }
+
   /** The panel header's New server button. */
   export function startCreate() {
-    if (!list.installed) {
-      error = list.installMessage ?? 'Servers need the horizon-server program of an installed Horizon build.'
-      return
-    }
+    // The banner and the button's tooltip already say why.
+    if (!list.installed) return
     openCreate()
   }
 
@@ -554,7 +557,13 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 8h.01M7 17h.01" /></svg>
       <span>No Horizon servers yet</span>
       <small>Make one to host your friends. Its world can be new or a copy of one of yours.</small>
-      <button type="button" class="btn-sm" disabled={!list.installed} onclick={openCreate}>
+      <button
+        type="button"
+        class="btn-sm btn-primary hs-new"
+        aria-disabled={!list.installed}
+        data-tooltip={blockReason() || undefined}
+        onclick={startCreate}
+      >
         New server
       </button>
     </div>
@@ -718,7 +727,7 @@
       <pre class="hs-console" aria-live="polite">{consoleFor === selected.id && consoleLines.length ? consoleLines.join('\n') : 'Type a command, or show the log. Commands need the server to be running.'}</pre>
     </div>
   {/if}
-  <div class="settings-section hs-net">
+  <div class="hs-net">
     <span class="panel-section-label">Friends over the internet</span>
     {#if !tailscale}
       <div class="setting-row">
@@ -1163,4 +1172,29 @@
   }
   .hs .hs-card .hs-head .hs-name { font-size: 17px; }
   .hs .hs-tabs { gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg-inset); width: max-content; max-width: 100%; }
+  .hs .btn-sm.hs-new[aria-disabled='true'],
+  .hs .btn-sm.hs-new[aria-disabled='true']:hover {
+    background: var(--bg-inset);
+    border: 1px solid var(--line);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+  .hs-net {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .hs .hs-net .panel-section-label {
+    padding: 0;
+    margin: 0;
+  }
+  .hs .hs-net .setting-row.setting-row {
+    min-height: 64px;
+    margin: 0;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+  }
 </style>

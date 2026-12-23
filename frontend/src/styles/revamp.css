@@ -28,8 +28,6 @@
 
 
 
-    --accent-hover: #8ea0e0;
-    --accent-press: #5b6eb8;
     --accent-bg: color-mix(in srgb, var(--accent) 14%, transparent);
     --accent-glow: color-mix(in srgb, var(--accent) 20%, transparent);
     --on-accent: var(--bg);
@@ -55,6 +53,12 @@
     --fs-md: 13px;
     --fs-lg: 14px;
     --fs-xl: 15px;
+}
+
+/* One slim scrollbar everywhere, in the theme's colours. */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent;
 }
 
 body {
@@ -229,11 +233,6 @@ body {
 }
 
 /* Header controls: 36px, radius 10, card surface. */
-.top-bar .search-trigger {
-    width: 40px;
-    height: 40px;
-}
-
 .top-bar .search-trigger,
 .top-bar .wnd-btn {
     width: 36px;
@@ -242,11 +241,6 @@ body {
     background: var(--bg-panel);
     border: 1px solid var(--line-strong);
     color: var(--text);
-}
-
-.top-bar .search-trigger {
-    width: 40px;
-    height: 40px;
 }
 
 .top-bar .search-trigger:hover,
@@ -604,7 +598,7 @@ button.btn-sm {
 .btn-danger {
     background: rgba(240, 71, 71, 0.14);
     border: 1px solid rgba(240, 71, 71, 0.32);
-    color: #ff8a8a;
+    color: var(--danger-text);
 }
 
 /* --- rows and cards ---------------------------------------------------- */
@@ -1170,17 +1164,8 @@ select {
     flex-direction: column;
     gap: 16px;
     min-width: 0;
-    overflow: hidden;
-}
-
-.home-main {
+    overflow-x: hidden;
     overflow-y: auto;
-    scrollbar-width: thin;
-}
-
-.home-aside {
-    overflow-y: auto;
-    scrollbar-width: thin;
 }
 
 .home-h1 {
@@ -1270,9 +1255,16 @@ select {
     min-width: 36px;
 }
 
-.home-card {
+
+
+
+
+/* Every surface on Home is the same card over the wallpaper. */
+.home-card,
+.home-worlds {
+    flex: none;
     border-radius: var(--r-md);
-    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+    background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
     border: 1px solid var(--line-strong);
     padding: 16px;
     display: flex;
@@ -1280,7 +1272,8 @@ select {
     gap: 10px;
 }
 
-.home-card-title {
+.home-card-title,
+.home-section-head {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1289,17 +1282,86 @@ select {
     font-weight: 600;
     color: var(--text);
 }
-
-.home-card-title .home-card-link {
+.home-section-head h2 { font-size: 14px; font-weight: 600; }
+.home-card-title small,
+.home-section-head span { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+.home-card-link {
     margin-left: auto;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-dim);
-    background: none;
-    border: 0;
-    cursor: pointer;
     padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-text);
+    font: 600 12px var(--font-body);
+    cursor: pointer;
 }
+button.home-card-link:hover { text-decoration: underline; }
+
+/* Worlds and servers fill what is left of the column, two beside each other. */
+.home-worlds { flex: 1 0 auto; }
+.home-world-rows {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-auto-rows: minmax(60px, 1fr);
+    gap: 10px;
+}
+.home-world-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 10px 14px 10px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    color: var(--text);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.home-world-row:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.home-world-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-world-meta strong { font-size: 14px; font-weight: 600; }
+.home-world-meta strong,
+.home-world-meta small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-world-meta small,
+.home-world-when { font-size: 12px; color: var(--text-dim); }
+.home-world-when { flex: none; }
+/* The block tile shows when a world has no picture of its own. */
+.home-world-ico {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--bg-raised) url('/images/mc-logo.png') center / 24px no-repeat;
+}
+.home-world-ico.server { background-image: none; }
+.home-world-ico img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
+
+.home-attention { display: flex; flex-direction: column; margin-bottom: -8px; }
+.home-attention button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border: 0;
+    border-top: 1px solid var(--line-strong);
+    background: none;
+    color: var(--text);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.home-attention i { flex: none; width: 18px; color: var(--warn-text); }
+.home-attention span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-attention strong { font-size: 13px; font-weight: 600; }
+.home-attention small { font-size: 12px; line-height: 1.4; color: var(--text-dim); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-attention em { font: 600 13px var(--font-body); color: var(--accent-text); }
+.home-attention button:hover em { text-decoration: underline; }
+
+.home-mod-list { display: flex; flex-direction: column; }
+.home-mod { display: flex; align-items: center; gap: 10px; height: 44px; min-width: 0; }
 
 .home-card-body {
     margin: 0;
@@ -1308,131 +1370,22 @@ select {
     color: var(--text-muted);
 }
 
-/* The onboarding checklist sits in the aside as one more card. */
-.onboarding-checklist-card {
-    border-radius: var(--r-md);
-    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
-    border: 1px solid var(--line-strong);
-    padding: 16px;
-    box-shadow: none;
-}
 
-.home-section-head {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-}
 
-.home-section-head h2 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text);
-}
 
-.home-section-head span {
-    font-size: 12px;
-    color: var(--text-dim);
-}
 
-.home-section-head .home-card-link {
-    margin-left: auto;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent);
-    background: none;
-    border: 0;
-    cursor: pointer;
-    padding: 0;
-}
 
-.home-worlds {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-height: 0;
-}
 
-.home-world-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
 
-.home-world-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    height: 48px;
-    padding: 0 12px;
-    border-radius: 10px;
-    color: var(--text);
-    background: transparent;
-    border: 0;
-    text-align: left;
-    cursor: pointer;
-    font-family: inherit;
-}
 
-.home-world-row:hover {
-    background: var(--bg-item);
-}
 
-.home-world-row strong {
-    font-size: 14px;
-    font-weight: 600;
-}
 
-.home-world-row .home-world-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    flex: 1;
-    min-width: 0;
-}
 
-.home-world-row small {
-    font-size: 12px;
-    color: var(--text-dim);
-}
 
 .home-status {
     font-size: 12px;
     color: var(--text-dim);
     pointer-events: auto;
-}
-
-.home-chips {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.home-chip {
-    height: 40px;
-    padding: 0 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
-    border: 1px solid var(--line-strong);
-    color: var(--text-muted);
-    font-size: 13px;
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-}
-
-.home-chip strong {
-    color: var(--text);
-}
-
-.home-chip-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--green);
 }
 
 /* The old centered-home artefacts no longer exist under this layout. */
@@ -1473,8 +1426,6 @@ select {
    ========================================================================= */
 
 :root {
-    --link: #8ea0e0;
-    --accent-text: #b3c0ef;
     --scrim: rgba(5, 6, 12, 0.6);
     --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.5);
     --shadow-toast: 0 16px 40px rgba(0, 0, 0, 0.45);
@@ -1535,14 +1486,14 @@ select {
 .btn-danger,
 .btn-sm.btn-danger,
 .lib-btn-danger {
-    background: var(--red);
+    background: color-mix(in srgb, var(--red) 82%, black);
     border: 0;
     color: #fff;
 }
 
 .btn-danger:hover:not(:disabled),
 .lib-btn-danger:hover:not(:disabled) {
-    background: #f35e5e;
+    background: color-mix(in srgb, var(--red) 90%, black);
     color: #fff;
 }
 
@@ -1706,7 +1657,7 @@ code {
     color: var(--text);
 }
 .home-hero-right .btn-row .home-chip-btn { display: inline-flex; align-items: center; gap: 8px; width: auto; }
-.home-more { position: relative; }
+.home-more { position: relative; display: flex; }
 .home-more-menu {
     position: absolute; left: 0; top: 44px; z-index: 30; width: 296px; padding: 4px;
     display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: 12px;
@@ -1841,17 +1792,8 @@ code {
 .home-hero-left .home-tag { display: none; }
 
 /* Worlds & servers rows */
-.home-world-ico {
-    flex: none; width: 18px; height: 18px; border-radius: 4px;
-    border: 1.5px solid var(--text-dim); opacity: 0.7;
-}
-.home-world-when { margin-left: auto; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-.home-section-head .home-card-link { text-decoration: underline; }
 
 /* Mods card */
-.home-card-title .home-manage { text-decoration: underline; color: var(--text-muted); }
-.home-mod-list { display: flex; flex-direction: column; gap: 10px; }
-.home-mod { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .home-mod.off { opacity: 0.55; }
 .home-mod-ico {
     flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
@@ -1861,7 +1803,6 @@ code {
 .home-mod-text strong { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-mod-text small { font-size: 11px; color: var(--text-dim); }
 
-.home-aside { padding-bottom: 170px; }
 
 /* --- Header: compact, edition control + tools on the right --------------- */
 .top-bar { gap: 8px; }
@@ -1869,9 +1810,7 @@ code {
 .top-bar .edition-tab { height: 26px; padding: 0 10px 0 8px; font-size: 12px; border-radius: 8px; }
 .top-bar .edition-tab .chip-icon { width: 14px !important; height: 14px !important; }
 .top-bar .update-pill,
-.top-bar .search-trigger,
 .top-bar .setting-select { height: 32px; }
-.top-bar .search-trigger { width: 32px; }
 .top-bar .update-pill { padding: 0 10px; font-size: 12px; box-shadow: none; }
 .top-bar .topbar-client-chip,
 .top-bar .topbar-client-chip-btn { height: 32px; font-size: 12px; max-width: 150px; }
@@ -1977,7 +1916,6 @@ code {
 .top-bar .edition-switcher { height: 40px; border-radius: 14px; }
 .top-bar .edition-tab { height: 32px; padding: 0 12px 0 9px; font-size: 13px; border-radius: 11px; }
 .top-bar .edition-tab .chip-icon { width: 18px !important; height: 18px !important; }
-.top-bar .search-trigger { width: 40px; height: 40px; }
 .top-bar .update-pill { height: 36px; padding: 0 12px; }
 
 .home-hero-left { width: 170px; padding: 0; }
@@ -1985,14 +1923,7 @@ code {
 .home-hero-right .btn-row { column-gap: 10px; row-gap: 10px; }
 .home-hero-right .btn-row .home-chip-btn { height: 36px; }
 
-.home-card { gap: 8px; }
-.home-card-title { margin-bottom: 0; }
-.home-mod-list { gap: 0; margin-top: 2px; }
-.home-mod { gap: 10px; height: 44px; }
 
-.home-world-rows { gap: 0; }
-.home-world-when { margin-left: 0; width: 64px; text-align: right; color: var(--text-dim); }
-.home-section-head .home-card-link { color: var(--text-muted); }
 
 /* ============================================================================
    10. Shared fixes from the view passes
@@ -2083,9 +2014,6 @@ input[type="checkbox"]:checked::after {
    ========================================================================= */
 
 /* Home right column: Mods/Packs, What's new, then the chips, stacked. */
-.home-aside { padding-bottom: 20px; gap: 8px; }
-.home-aside > .home-card,
-.home-aside > .onboarding-checklist-card { margin-bottom: 8px; }
 .window .footer {
     position: static;
     inset: auto;
@@ -2105,7 +2033,7 @@ input[type="checkbox"]:checked::after {
     gap: 8px;
 }
 .window .footer-profile-area { z-index: 96; }
-.window .footer .footer-notice { position: absolute; left: 96px; bottom: 20px; }
+.window .footer .footer-notice { position: static; width: 100%; }
 
 /* Client chip now lives in the hero's chip row. */
 .home-hero-right .btn-row .topbar-client-chip {
@@ -2166,8 +2094,12 @@ input[type="checkbox"]:checked::after {
 .panel-overlay .panel-header:not(.panel-header-inline) { display: none; }
 .panel-overlay .panel-header-inline .panel-title { display: block; }
 .panel-overlay .panel-header-inline .panel-back-btn { position: static; }
-.top-bar .panel-back-btn { width: 40px; height: 40px; flex: none; }
-.top-bar #tb-account .footer-profile-area { position: static; inset: auto; max-width: 200px; height: 40px; border-radius: 10px; }
+.top-bar .panel-back-btn { width: 36px; height: 36px; flex: none; }
+/* Whatever a screen puts in the header is as tall as the header's own buttons. */
+#tb-actions button { height: 36px; min-height: 36px; border-radius: 10px; font-size: 13px; }
+#tb-actions .icon-btn { width: 36px; }
+#tb-actions .seg-control button, #tb-actions .inst-seg button, #tb-actions [role="group"] button { height: 30px; min-height: 30px; border-radius: 8px; }
+.top-bar #tb-account .footer-profile-area { position: static; inset: auto; max-width: 200px; height: 36px; border-radius: 10px; }
 .top-bar #tb-account .footer-profile-area .username { max-width: 130px; }
 @media (max-width: 1100px) { #tb-lead .panel-subtitle { display: none; } }
 
@@ -2184,7 +2116,6 @@ input[type="checkbox"]:checked::after {
 .settings-section { flex: none; }
 
 /* Home pass vs mockup: hero hugs its content, compact account chip. */
-.home-main { justify-content: flex-start; }
 .home-hero-card { flex: none; }
 .home-hero-left { min-height: 0; }
 .top-bar .footer-profile-area .user-handle,
@@ -2207,13 +2138,6 @@ input[type="checkbox"]:checked::after {
 .home-aside .footer-right .fcl { flex: 1 1 auto !important; }
 .home-aside .footer-right .footer-mc-version { width: 100% !important; }
 /* Home world/server rows: real world icon (world_icon / icon.png) or server logo, block tile underneath as fallback. */
-.home-world-ico {
-    width: 36px !important; height: 36px !important; border: 0 !important; opacity: 1 !important;
-    border-radius: 8px !important; overflow: hidden; flex: none;
-    background: var(--bg-raised) url('/images/mc-logo.png') center / 20px no-repeat;
-}
-.home-world-ico.server { background-image: none; background-color: var(--bg-raised); }
-.home-world-ico img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
 
 /* Theme presets only override --bg/--bg-panel; derive the inset/raised/rail surfaces
    from them so the rail, chips and raised rows follow every preset (default dark keeps its exact values). */
@@ -2224,6 +2148,8 @@ input[type="checkbox"]:checked::after {
     --border-strong: color-mix(in srgb, var(--bg-panel), white 14%);
 }
 :root[data-theme="light"] {
+    --on-accent: #0e1116;
+    --text-on-accent: #0e1116;
     --bg-inset: #eceef2;
     --bg-rail: #ffffff;
     --bg-raised: #e6e8ee;

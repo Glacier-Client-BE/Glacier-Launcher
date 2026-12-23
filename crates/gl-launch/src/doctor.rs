@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 pub const VC_REDIST_X64_URL: &str = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
 /// Microsoft Store search for Gaming Services. A search URI avoids hard-coding a product ID.
 pub const STORE_GAMING_SERVICES_URI: &str =
-    "ms-windowsstore://search/?query=Microsoft%20Gaming%20Services";
+    "ms-windows-store://search/?query=Microsoft%20Gaming%20Services";
 /// Microsoft Store search for GameInput.
-pub const STORE_GAMEINPUT_URI: &str = "ms-windowsstore://search/?query=Microsoft%20GameInput";
+pub const STORE_GAMEINPUT_URI: &str = "ms-windows-store://search/?query=Microsoft%20GameInput";
 /// WebView2 evergreen runtime download page (opened in the browser, not run).
 pub const WEBVIEW2_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 /// Settings page for the Developer Mode toggle.
@@ -67,7 +67,7 @@ pub enum CheckStatus {
 pub enum FixAction {
     /// Download the official VC++ redistributable and run it silently (elevated).
     InstallVcRuntime { url: String },
-    /// Open a Microsoft Store URI (`ms-windowsstore:`).
+    /// Open a Microsoft Store URI (`ms-windows-store:`).
     OpenStore { uri: String },
     /// Open an https page in the browser.
     OpenUrl { url: String },
@@ -234,7 +234,7 @@ fn check_one(id: CheckId, probe: &dyn SystemProbe, ctx: &DoctorContext) -> Check
                 warn(
                     id,
                     title,
-                    "The launcher is not running as administrator. Client DLL injection will fail. Restart the launcher with 'Run as administrator' to fix this. The doctor cannot do it for you.",
+                    "The launcher is not running as administrator. Client DLL injection will fail. Close the launcher and open it with 'Run as administrator'.",
                 )
             }
         }

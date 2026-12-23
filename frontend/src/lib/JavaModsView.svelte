@@ -281,9 +281,6 @@
   }
   type MrSearchResultPayload = { projects: MrProject[]; total_count: number }
 
-  type MrDependencyWarning = { project_id: string; title: string; installed: boolean }
-  type InstallModrinthModResult = { file_name: string; dependency_warnings: MrDependencyWarning[] }
-
   // Matches gl_modpack::models::MrVersion.
   type MrVersion = {
     id: string
@@ -302,7 +299,10 @@
   // layout parity but only "all"/"mods" actually issue a request; picking
   // another category shows a note rather than a fake empty result.
   let cfCategory = $state('all')
-  let cfSearchQuery = $state('')
+  /** One search box for both sources. */
+  let searchText = $state('')
+  /** Query and instance filter of the last CurseForge search; null until there was one. */
+  let cfSearchedSig: string | null = null
   let cfSearching = $state(false)
   let cfError = $state('')
   let cfHasSearched = $state(false)
@@ -339,14 +339,24 @@
     cfError = ''
     cfHasSearched = true
     const offset = loadMore ? cfResults.length : 0
+    const query = searchText.trim()
+    if (!loadMore) {
+      cfSearchedSig = cfSig
+      cfResults = []
+    }
     try {
       const res = await invoke<UnifiedMod[]>('search_mods', {
         provider: 'curseforge',
-        query: cfSearchQuery,
+        query,
         curseforgeApiKey: settings.CurseForgeApiKey,
         offset,
+        instanceId: fitting ? activeInstanceId : null,
       })
-      if (seq === cfSeq) cfResults = loadMore ? [...cfResults, ...res] : res
+      if (seq === cfSeq) {
+        // CurseForge pages by 20, so a later page can repeat results already listed.
+        const seen = new Set(loadMore ? cfResults.map((m) => m.id) : [])
+        cfResults = loadMore ? [...cfResults, ...res.filter((m) => !seen.has(m.id))] : res
+      }
     } catch (e) {
       if (seq === cfSeq) cfError = String(e)
     } finally {
@@ -393,36 +403,119 @@ await loadMods()
     }
   }
 
-  let mrCategory = $state('mod')
-  let mrSearchQuery = $state('')
+  // ── Modrinth search ──────────────────────────────────────────────────────
+  // Loader, Minecraft version, category and sort are all filtered by Modrinth.
+  const LOADER_CHIPS = ['fabric', 'forge', 'quilt', 'neoforge']
+  const SORTS = [
+    { id: 'relevance', label: 'Relevance' },
+    { id: 'downloads', label: 'Downloads' },
+    { id: 'newest', label: 'Newest' },
+    { id: 'updated', label: 'Updated' },
+    { id: 'name', label: 'Name (A-Z)' },
+  ]
+  /** Modrinth's mod categories; the first two are always shown. */
+  const TOPICS = [
+    { id: 'optimization', label: 'Performance' },
+    { id: 'utility', label: 'Utility' },
+    ...['adventure', 'decoration', 'equipment', 'food', 'game-mechanics', 'library', 'magic', 'management', 'mobs', 'social', 'storage', 'technology', 'transportation', 'worldgen'].map(
+      (id) => ({ id, label: id[0].toUpperCase() + id.slice(1).replace('-', ' ') }),
+    ),
+  ]
+  let mrType = $state('mod')
+  let mrTopic = $state('')
+  let mrSort = $state('relevance')
+  let allTopics = $state(false)
+  /** Off: only what the instance can load. On: the loader and version below apply. */
+  let showUnfit = $state(false)
+  let pickedLoaders = $state<string[]>([])
+  let pickedVersion = $state('')
+  /** Narrow windows only: the filter cards are folded away until asked for. */
+  let filtersOpen = $state(false)
+
   let mrSearching = $state(false)
   let mrError = $state('')
   let mrHasSearched = $state(false)
   let mrResults = $state<MrProject[]>([])
   let mrTotalCount = $state(0)
-  let mrDownloadingId = $state<string | null>(null)
-  const mrDownloadProgress = 0
+  /** Filters of the last first-page search. */
+  let mrSearchedSig = ''
+
+  /** Loader and Minecraft version of the instance, read the way the install step reads them. */
+  const target = $derived.by(() => {
+    const inst = activeInstance
+    if (!inst) return { mc: '', loader: 'vanilla' }
+    const own = [inst.loader_profile_id, inst.version_id].map((v) => v?.trim() ?? '').filter(Boolean)
+    const infos = (own.length ? own : [settings.JavaActiveVersion ?? '']).map((v) =>
+      describeInstance({ version_id: v, loader: inst.loader, loader_version: null }),
+    )
+    return {
+      mc: infos.find((i) => i.mc)?.mc ?? '',
+      loader: infos.find((i) => i.loader !== 'vanilla')?.loader ?? 'vanilla',
+    }
+  })
+  /** A modpack makes its own instance, and mods need a loader, so neither can "fit" then. */
+  const canFit = $derived(
+    !!target.mc &&
+      (javaModsTab === 'curseforge' ? target.loader !== 'vanilla' : mrType !== 'modpack' && (mrType !== 'mod' || target.loader !== 'vanilla')),
+  )
+  const fitting = $derived(canFit && !showUnfit)
+  const cfSig = $derived(JSON.stringify([searchText.trim(), fitting && [target.mc, target.loader]]))
+  const usesLoaders = $derived(mrType === 'mod' || mrType === 'modpack')
+
+  const mrArgs = $derived({
+    query: searchText.trim(),
+    projectType: mrType,
+    // Resource packs and shaders have no mod loader: only the version applies to them.
+    loaders: !usesLoaders
+      ? []
+      : fitting
+        ? target.loader === 'quilt'
+          ? ['quilt', 'fabric']
+          : [target.loader]
+        : [...pickedLoaders],
+    gameVersion: fitting ? target.mc : pickedVersion.trim(),
+    category: mrTopic.trim().toLowerCase(),
+    sort: mrSort,
+  })
+  const mrSig = $derived(JSON.stringify(mrArgs))
+
+  /** Modrinth has no name order, so that one is applied to the loaded results. */
+  const mrShown = $derived(
+    mrSort === 'name' ? [...mrResults].sort((a, b) => a.title.localeCompare(b.title)) : mrResults,
+  )
 
   async function searchModrinth(loadMore = false) {
     if (!activeInstanceId) {
       mrError = 'Select a Java instance first.'
       return
     }
+    // The filters changed and their own search is about to run: don't page the old list with them.
+    if (loadMore && mrSig !== mrSearchedSig) return
     const seq = ++mrSeq
+    const args = mrArgs
+    const sig = mrSig
     mrSearching = true
     mrError = ''
     mrHasSearched = true
     const offset = loadMore ? mrResults.length : 0
-    const query = mrSearchQuery
-    const projectType = mrCategory
+    if (!loadMore) {
+      mrSearchedSig = sig
+      mrResults = []
+      mrTotalCount = 0
+    }
     try {
-      const fetchPage = () => invoke<MrSearchResultPayload>('search_modrinth_projects', { query, projectType, offset })
+      const fetchPage = () =>
+        invoke<MrSearchResultPayload>('search_modrinth_projects', {
+          ...args,
+          sort: args.sort === 'name' ? 'relevance' : args.sort,
+          offset,
+        })
       let res: MrSearchResultPayload
       if (loadMore) {
         res = await fetchPage()
       } else {
         // First page of a search is remote and changes slowly: 60s cache (a stale list is replaced in place).
-        const key = `mr-search:${projectType}:${query.trim().toLowerCase()}`
+        const key = `mr-search:${sig}`
         const cached = peek<MrSearchResultPayload>(key)
         if (cached) {
           mrResults = cached.projects
@@ -440,34 +533,119 @@ await loadMods()
         })
       }
       if (seq !== mrSeq) return
-      mrResults = loadMore ? [...mrResults, ...res.projects] : res.projects
+      const seen = new Set(loadMore ? mrResults.map((p) => p.id) : [])
+      mrResults = loadMore ? [...mrResults, ...res.projects.filter((p) => !seen.has(p.id))] : res.projects
       mrTotalCount = res.total_count
     } catch (e) {
       if (seq !== mrSeq) return
-      if (!loadMore) mrResults = []
       mrError = String(e)
     } finally {
       if (seq === mrSeq) mrSearching = false
     }
   }
 
-  function selectMrCategory(key: string) {
-    mrCategory = key
-    void searchModrinth()
+  function selectType(key: string) {
+    if (mrType === key) return
+    mrType = key
+    mrTopic = ''
   }
 
-  // Show popular results as soon as a browse tab opens (or the instance
-  // changes), instead of an empty list until the user searches or switches category.
+  function toggleLoader(l: string) {
+    pickedLoaders = pickedLoaders.includes(l) ? pickedLoaders.filter((x) => x !== l) : [...pickedLoaders, l]
+  }
+
+  function setShowUnfit(on: boolean) {
+    showUnfit = on
+    if (!on) {
+      pickedLoaders = []
+      pickedVersion = ''
+    }
+  }
+
+  function resetFilters() {
+    searchText = ''
+    mrType = 'mod'
+    cfCategory = 'all'
+    mrTopic = ''
+    mrSort = 'relevance'
+    allTopics = false
+    setShowUnfit(false)
+  }
+
+  // Search when a browse tab opens and whenever the query, a filter or the instance changes.
   $effect(() => {
-    const tab = javaModsTab
-    const inst = activeInstanceId
-    if (!inst) return
-    untrack(() => {
-      if (tab === 'modrinth' && !mrHasSearched && !mrSearching) void searchModrinth()
-      if (tab === 'curseforge' && !cfHasSearched && !cfSearching && settings.CurseForgeApiKey?.trim())
-        void searchCurseForgeMods()
-    })
+    if (javaModsTab !== 'modrinth' || !activeInstance) return
+    const sig = mrSig
+    if (sig === mrSearchedSig) return
+    const timer = setTimeout(() => {
+      if (sig !== mrSearchedSig) void searchModrinth()
+    }, mrSearchedSig ? 250 : 0)
+    return () => clearTimeout(timer)
   })
+  $effect(() => {
+    if (javaModsTab !== 'curseforge' || !activeInstanceId || !settings.CurseForgeApiKey?.trim()) return
+    const sig = cfSig
+    if (sig === cfSearchedSig) return
+    const timer = setTimeout(() => {
+      if (sig !== cfSearchedSig) void searchCurseForgeMods()
+    }, cfSearchedSig === null ? 0 : 250)
+    return () => clearTimeout(timer)
+  })
+
+  /** Ids and names of this instance's mods, to mark results that are already in it. */
+  const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const installedKeys = $derived(
+    new Set(report.mods.flatMap((m) => [m.mod_id, m.name, ...m.provides]).map(norm).filter(Boolean)),
+  )
+  const isInstalled = (...names: string[]) => names.some((n) => installedKeys.has(norm(n)))
+
+  // ── Project details: description, gallery and version list ───────────────
+  type MrProjectDetails = {
+    gallery: { url: string; title?: string | null }[]
+    versions: {
+      name: string
+      version_number: string
+      game_versions: string[]
+      loaders: string[]
+      date_published: string
+    }[]
+  }
+  let detailProject = $state<MrProject | null>(null)
+  let detailView = $state<'gallery' | 'versions' | null>(null)
+  let details = $state<MrProjectDetails | null>(null)
+  let detailsError = $state('')
+
+  function openDetails(project: MrProject) {
+    detailProject = project
+    detailView = null
+    details = null
+    detailsError = ''
+  }
+
+  async function showDetails(view: 'gallery' | 'versions') {
+    const pid = detailProject?.id
+    if (!pid) return
+    detailView = view
+    detailsError = ''
+    if (details) return
+    try {
+      const d = await swr<MrProjectDetails>(
+        `modrinth:details:${pid}`,
+        () => invoke<MrProjectDetails>('get_modrinth_project_details', { projectId: pid }),
+        { ttlMs: 10 * 60_000 },
+      )
+      if (detailProject?.id === pid) details = d
+    } catch (e) {
+      if (detailProject?.id === pid) detailsError = String(e)
+    }
+  }
+
+  function installFromDetails() {
+    const project = detailProject
+    if (!project) return
+    detailProject = null
+    void openDependencyModal(project)
+  }
 
   // Feature 17: starred/favorited mod project ids, persisted in settings.
   const starredModIds = $derived(new Set(settings.StarredModIds ?? []))
@@ -484,11 +662,6 @@ await loadMods()
       onToast?.(String(e), 'error')
     }
   }
-
-  // Feature 12: dependency-resolution warnings surfaced after an install.
-  let lastInstallWarnings = $state<{ projectTitle: string; deps: MrDependencyWarning[] } | null>(
-    null,
-  )
 
   // ── Dependency-confirm modal (Phase 3: gl_modpack::dependencies) ─────────
   type PlannedFile = {
@@ -589,37 +762,6 @@ await loadMods()
       depError = String(e)
     } finally {
       depBusy = false
-    }
-  }
-
-  async function installModrinthMod(project: MrProject) {
-    if (!activeInstanceId || mrDownloadingId) return
-    await once('jm-mr-install:' + activeInstanceId + ':' + project.id, () => installModrinthModInner(project))
-  }
-
-  async function installModrinthModInner(project: MrProject) {
-    mrDownloadingId = project.id
-    lastInstallWarnings = null
-    try {
-      const result = await invoke<InstallModrinthModResult>('install_modrinth_mod', {
-        instanceId: activeInstanceId,
-        projectId: project.id,
-      })
-      const missing = result.dependency_warnings.filter((d) => !d.installed)
-      if (missing.length > 0) {
-        lastInstallWarnings = { projectTitle: project.title, deps: missing }
-        onToast?.(
-          `Installed '${project.title}', but it needs ${missing.length} mod${missing.length === 1 ? '' : 's'} you don't have.`,
-          'info',
-        )
-      } else {
-        onToast?.(t('toast.installedName', { name: project.title }), 'success')
-      }
-      await loadMods()
-    } catch (e) {
-      onToast?.(t('toast.failedToInstallName', { name: project.title, error: String(e) }), 'error')
-    } finally {
-      mrDownloadingId = null
     }
   }
 
@@ -1238,20 +1380,6 @@ await loadMods()
   </div>
 {/snippet}
 
-{#snippet coverSkeleton()}
-  <div class="cv-grid">
-    {#each [0, 1, 2, 3, 4, 5] as n (n)}
-      <div class="cv-card is-skeleton">
-        <div class="cv"></div>
-        <div class="cv-body">
-          <div class="skeleton-block skeleton-line"></div>
-          <div class="skeleton-block skeleton-line skeleton-line-sm"></div>
-        </div>
-      </div>
-    {/each}
-  </div>
-{/snippet}
-
 <PanelHeader title="Mods & content" {onBack}>
   {#snippet lead()}
     {#if activeInstance}
@@ -1268,7 +1396,9 @@ await loadMods()
     {/if}
   {/snippet}
   {#snippet extraActions()}
-    <ViewModeToggle mode={javaModsViewMode} onChange={setJavaModsViewMode} />
+    {#if javaModsTab === 'modrinth' || javaModsTab === 'curseforge' || javaModsTab === 'mods'}
+      <ViewModeToggle mode={javaModsViewMode} onChange={setJavaModsViewMode} />
+    {/if}
   {/snippet}
 </PanelHeader>
 
@@ -1287,12 +1417,12 @@ await loadMods()
   <nav class="jm-aside-card" aria-label={t('tt.modsAddonsSections')}>
     <span class="jm-aside-label">More for this instance</span>
     <div class="jm-aside-chips">
-      <button type="button" class="jm-aside-chip" onclick={() => (javaModsTab = 'loaders')} onmousedown={(e) => e.stopPropagation()}>Loaders</button>
-      <button type="button" class="jm-aside-chip" onclick={() => (javaModsTab = 'assets')} onmousedown={(e) => e.stopPropagation()}>Assets</button>
-      <button type="button" class="jm-aside-chip" onclick={() => onOpenDatapacksTab()} onmousedown={(e) => e.stopPropagation()}>Datapacks</button>
-      <button type="button" class="jm-aside-chip" onclick={() => (javaModsTab = 'tools')} onmousedown={(e) => e.stopPropagation()}>Tools</button>
-      <button type="button" class="jm-aside-chip" onclick={() => onNavigate('sync-packs')} onmousedown={(e) => e.stopPropagation()}>Sync packs</button>
-      <button type="button" class="jm-aside-chip" onclick={() => onNavigate('pack-tools')} onmousedown={(e) => e.stopPropagation()}>Pack tools</button>
+      <button type="button" class="jm-chip" onclick={() => (javaModsTab = 'loaders')} onmousedown={(e) => e.stopPropagation()}>Loaders</button>
+      <button type="button" class="jm-chip" onclick={() => (javaModsTab = 'assets')} onmousedown={(e) => e.stopPropagation()}>Assets</button>
+      <button type="button" class="jm-chip" onclick={() => onOpenDatapacksTab()} onmousedown={(e) => e.stopPropagation()}>Datapacks</button>
+      <button type="button" class="jm-chip" onclick={() => (javaModsTab = 'tools')} onmousedown={(e) => e.stopPropagation()}>Tools</button>
+      <button type="button" class="jm-chip" onclick={() => onNavigate('sync-packs')} onmousedown={(e) => e.stopPropagation()}>Sync packs</button>
+      <button type="button" class="jm-chip" onclick={() => onNavigate('pack-tools')} onmousedown={(e) => e.stopPropagation()}>Pack tools</button>
     </div>
   </nav>
 {/snippet}
@@ -1394,7 +1524,7 @@ await loadMods()
         </span>
         <span class="jm-context-text">
           <span class="jm-context-eyebrow">Managing</span>
-          <span class="jm-context-name" title={activeInstance.name}>{activeInstance.name}</span>
+          <span class="jm-context-name">{activeInstance.name}</span>
         </span>
         <span class="lib-meta">
           <span class="lib-loader loader-{ctxInfo.loader}">{loaderMeta(ctxInfo.loader).label}</span>
@@ -1613,26 +1743,6 @@ await loadMods()
         {/if}
       {/if}
 
-      {#if lastInstallWarnings}
-        <div class="mod-warnings jm-mb8">
-          <div class="mod-warnings-head jm-split">
-            <span
-              ><i class="fa-solid fa-triangle-exclamation"></i> '{lastInstallWarnings.projectTitle}' needs
-              these mods too</span
-            >
-            <button
-              class="panel-icon-btn"
-              onclick={() => (lastInstallWarnings = null)}
-              onmousedown={(e) => e.stopPropagation()}
-              aria-label={t('tt.dismiss')}><i class="fa-solid fa-xmark"></i></button
-            >
-          </div>
-          {#each lastInstallWarnings.deps as d}
-            <div class="mod-warning-item">{d.title} (not installed - not auto-installed)</div>
-          {/each}
-        </div>
-      {/if}
-
       {#if report.warnings.length > 0}
         <div class="mod-warnings">
           <div class="mod-warnings-head">
@@ -1706,7 +1816,7 @@ await loadMods()
             <button type="button" class="btn-sm" onclick={() => (modsFilter = 'all')}>Show all mods</button>
           </div>
         {:else}
-        <div class="version-list jm-inst-list">
+        <div class="version-list jm-inst-list" class:jm-grid={javaModsViewMode === 'grid'}>
         {#each visibleInstalledMods as mod (mod.file_name)}
           <div
             class="version-row jm-mod-row"
@@ -1730,7 +1840,7 @@ await loadMods()
             <span class="jm-mod-tile" aria-hidden="true">{mod.name.slice(0, 2)}</span>
             <div class="version-meta">
               <span class="version-name" class:jm-disabled={mod.disabled}>{mod.name}</span>
-              <span class="version-sub" title={mod.file_name}
+              <span class="version-sub" data-tooltip={mod.file_name}
                 >{mod.file_name}{mod.required_deps.length === 0 ? '' : ` · Requires ${mod.required_deps.join(', ')}`}</span
               >
             </div>
@@ -1822,6 +1932,7 @@ await loadMods()
               class="btn-sm"
               onclick={() => deletePack('resourcepack', pack)}
               aria-label={`Delete ${pack.name}`}
+              data-tooltip="Delete"
             >
               <i class="fa-solid fa-trash"></i>
             </button>
@@ -1874,6 +1985,7 @@ await loadMods()
               class="btn-sm"
               onclick={() => deletePack('shaderpack', pack)}
               aria-label={`Delete ${pack.name}`}
+              data-tooltip="Delete"
             >
               <i class="fa-solid fa-trash"></i>
             </button>
@@ -1996,6 +2108,7 @@ await loadMods()
               disabled={datapacksBusy}
               onclick={() => deleteJavaDatapack(pack)}
               aria-label={`Delete ${pack.name}`}
+              data-tooltip="Delete"
             >
               <i class="fa-solid fa-trash"></i>
             </button>
@@ -2074,182 +2187,299 @@ await loadMods()
   </div>
 {/if}
 
-{#if javaModsTab === 'curseforge'}
+{#if javaModsTab === 'curseforge' || javaModsTab === 'modrinth'}
+  {@const mr = javaModsTab === 'modrinth'}
   <div class="panel-body jm-browse">
-    <div class="jm-browse-main">
-    {#if cfCategory !== 'all' && cfCategory !== 'mods'}
-      <div class="empty-state">
-        <i class="fa-solid fa-cube"></i>
-        <span>{t('empty.modsOnlyNow')}</span>
-        <small>{t('empty.curseforgeSearchIsWiredUpMods')}</small>
-      </div>
-    {:else if cfSearching}
-      {@render coverSkeleton()}
-    {:else if cfError}
-      {@render errorRow(cfError, () => void searchCurseForgeMods())}
-    {:else if cfResults.length === 0 && cfHasSearched}
-      <div class="empty-state">
-        <i class="fa-solid fa-box-open"></i>
-        <span>{t('empty.noModsFound')}</span>
-        <small>{t('empty.tryDifferentSearchTerm')}</small>
-      </div>
-    {:else if cfResults.length === 0}
-      <div class="empty-state">
-        <i class="fa-solid fa-magnifying-glass"></i>
-        <span>{t('empty.browseCurseforge')}</span>
-        <small>{t('empty.searchJavaModsAboveRequiresCurseforge')}</small>
-      </div>
-    {:else}
-      <div class="jm-rows">
-      {#each cfResults as a (a.id)}
-        <article class="jm-res">
-          <span class="jm-res-icon">
-            {#if a.icon_url}<img src={a.icon_url} loading="lazy" decoding="async" alt="" />{:else}{a.name.slice(0, 2)}{/if}
-          </span>
-          <div class="jm-res-body">
-            <div class="jm-res-top"><strong title={a.name}>{a.name}</strong><span class="jm-res-type">Mod</span><img src="/images/loaders/curseforge.svg" alt="" width="16" height="16" /><span class="jm-dim">by {a.author}</span></div>
-            <p class="jm-res-desc">{a.summary}</p>
-          </div>
-          <div class="jm-res-side">
-            <span class="jm-dim">{formatDownloads(a.downloads)}</span>
-            {#if cfDownloadingId === a.id}
-              <InlineProgress progress={cfDownloadProgress} />
-            {:else}
-              <button type="button" class="jm-res-btn" disabled={!activeInstanceId} title={activeInstanceId ? 'Install into active instance' : 'Select an instance first'} onclick={() => installCurseForgeMod(a)} onmousedown={(e) => e.stopPropagation()}>Install</button>
-            {/if}
-          </div>
-        </article>
-      {/each}
-      </div>
-
-      <div class="jm-center-pad">
-        <button class="btn-sm" onclick={() => searchCurseForgeMods(true)}>
-          <i class="fa-solid fa-angles-down"></i> Load more
-        </button>
-      </div>
-    {/if}
-    </div>
-    <aside class="jm-browse-aside">
-      <label class="jm-aside-search">
+    <div class="jm-search-row">
+      <label class="jm-search">
         <i class="fa-solid fa-magnifying-glass"></i>
         <input
+          type="search"
           aria-label="Search mods"
-          placeholder={t('ph.searchCurseforgeJava')}
-          bind:value={cfSearchQuery}
+          placeholder={mr ? t('ph.searchModrinth') : t('ph.searchCurseforgeJava')}
+          bind:value={searchText}
           onkeydown={(e) => {
             e.stopPropagation()
-            if (e.key === 'Enter') void searchCurseForgeMods()
+            if (e.key === 'Enter') void (mr ? searchModrinth() : searchCurseForgeMods())
           }}
         />
       </label>
-      <div class="jm-aside-card">
-        <div class="jm-aside-group">
-          <span class="jm-aside-label">Type</span>
-          <div class="jm-aside-chips">
-            {#each CF_CATEGORIES as cat (cat.key)}
-              <button type="button" class="jm-aside-chip" class:on={cfCategory === cat.key} aria-pressed={cfCategory === cat.key} onclick={() => (cfCategory = cat.key)} onmousedown={(e) => e.stopPropagation()}>{cat.label}</button>
-            {/each}
-          </div>
-        </div>
-      </div>
-      {@render sectionLinks()}
-    </aside>
-  </div>
-{/if}
-
-{#if javaModsTab === 'modrinth'}
-  <div class="panel-body jm-browse">
-    <div class="jm-browse-main">
-    {#if mrSearching}
-      {@render coverSkeleton()}
-    {:else if mrError}
-      {@render errorRow(mrError, () => void searchModrinth())}
-    {:else if mrResults.length === 0 && mrHasSearched}
-      <div class="empty-state">
-        <i class="fa-solid fa-box-open"></i>
-        <span>{t('empty.noResultsFound')}</span>
-        <small>{t('empty.tryDifferentSearchTermOrCategory')}</small>
-      </div>
-    {:else if mrResults.length === 0}
-      <div class="empty-state">
-        <img class="jm-empty-logo" src="/images/loaders/modrinth.svg" alt="" />
-        <span>{t('empty.browseModrinth')}</span>
-        <small>{t('empty.searchModsModpacksResourcePacksOr')}</small>
-      </div>
-    {:else}
-      <div class="jm-rows">
-      {#each mrResults as p (p.id)}
-        <article class="jm-res">
-          <span class="jm-res-icon">
-            {#if p.icon_url}<img src={p.icon_url} loading="lazy" decoding="async" alt="" />{:else}{p.title.slice(0, 2)}{/if}
-          </span>
-          <div class="jm-res-body">
-            <div class="jm-res-top"><strong title={p.title}>{p.title}</strong><span class="jm-res-type">{p.project_type === 'mod' ? 'Mod' : p.project_type}</span><img src="/images/loaders/modrinth.svg" alt="" width="16" height="16" /><span class="jm-dim">by {p.author}</span></div>
-            <p class="jm-res-desc">{p.description}</p>
-            {#if p.category_name}<div class="jm-res-tags"><span>{p.category_name}</span></div>{/if}
-          </div>
-          <div class="jm-res-side">
-            <span class="jm-dim">{formatDownloads(p.downloads)}</span>
-            <div class="jm-res-actions">
-              <button type="button" class="jm-res-star" aria-label={isStarred(p.id) ? 'Unstar' : 'Star'} title={isStarred(p.id) ? 'Unstar' : 'Star'} onclick={() => toggleStar(p)} onmousedown={(e) => e.stopPropagation()}><i class={isStarred(p.id) ? 'fa-solid fa-star' : 'fa-regular fa-star'}></i></button>
-              {#if mrDownloadingId === p.id}
-                <InlineProgress progress={mrDownloadProgress} />
-              {:else}
-                <button type="button" class="jm-res-btn" disabled={p.project_type !== 'mod' || !activeInstanceId} title={p.project_type === 'mod' ? 'Install into active instance' : `Installing ${p.project_type}s isn't wired up yet`} onclick={() => openDependencyModal(p)} onmousedown={(e) => e.stopPropagation()}>Install</button>
-              {/if}
-            </div>
-          </div>
-        </article>
-      {/each}
-      </div>
-
-      {#if mrResults.length < mrTotalCount}
-        <div class="jm-center-pad">
-          <button class="btn-sm" onclick={() => searchModrinth(true)} onmousedown={(e) => e.stopPropagation()}>
-            <i class="fa-solid fa-angles-down"></i> Load more ({mrResults.length} / {mrTotalCount})
-          </button>
-        </div>
-      {/if}
-    {/if}
+      <button type="button" class="jm-chip jm-filters-btn" class:on={filtersOpen} aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>Filters</button>
     </div>
-    <aside class="jm-browse-aside">
-      <label class="jm-aside-search">
-        <i class="fa-solid fa-magnifying-glass"></i>
-        <input
-          aria-label="Search mods"
-          placeholder={t('ph.searchModrinth')}
-          bind:value={mrSearchQuery}
-          onkeydown={(e) => {
-            e.stopPropagation()
-            if (e.key === 'Enter') void searchModrinth()
-          }}
-        />
-      </label>
-      <div class="jm-aside-card">
+
+    <aside class="jm-browse-aside" class:open={filtersOpen}>
+      <div class="jm-aside-card jm-fold">
         <div class="jm-aside-group">
           <span class="jm-aside-label">Source</span>
           <div class="jm-aside-chips">
-            <button type="button" class="jm-aside-chip on" aria-pressed="true" onmousedown={(e) => e.stopPropagation()}>Modrinth</button>
-            <button type="button" class="jm-aside-chip" aria-pressed="false" onclick={() => (javaModsTab = 'curseforge')} onmousedown={(e) => e.stopPropagation()}>CurseForge</button>
+            <button type="button" class="jm-chip" class:on={mr} aria-pressed={mr} onclick={() => (javaModsTab = 'modrinth')}>Modrinth</button>
+            <button type="button" class="jm-chip" class:on={!mr} aria-pressed={!mr} onclick={() => (javaModsTab = 'curseforge')}>CurseForge</button>
           </div>
         </div>
         <div class="jm-aside-group">
           <span class="jm-aside-label">Type</span>
           <div class="jm-aside-chips">
-            {#each MR_CATEGORIES as cat (cat.key)}
-              <button type="button" class="jm-aside-chip" class:on={mrCategory === cat.key} aria-pressed={mrCategory === cat.key} onclick={() => selectMrCategory(cat.key)} onmousedown={(e) => e.stopPropagation()}>{cat.label}</button>
-            {/each}
+            {#if mr}
+              {#each MR_CATEGORIES as cat (cat.key)}
+                <button type="button" class="jm-chip" class:on={mrType === cat.key} aria-pressed={mrType === cat.key} onclick={() => selectType(cat.key)}>{cat.label}</button>
+              {/each}
+            {:else}
+              {#each CF_CATEGORIES as cat (cat.key)}
+                <button type="button" class="jm-chip" class:on={cfCategory === cat.key} aria-pressed={cfCategory === cat.key} onclick={() => (cfCategory = cat.key)}>{cat.label}</button>
+              {/each}
+            {/if}
           </div>
         </div>
-        <button type="button" class="jm-aside-reset" onclick={() => { mrSearchQuery = ''; mrCategory = 'mod'; void searchModrinth() }} onmousedown={(e) => e.stopPropagation()}>Reset filters</button>
+        {#if mr}
+          <div class="jm-aside-group">
+            <span class="jm-aside-label">Sort</span>
+            <div class="jm-aside-chips">
+              {#each SORTS as o (o.id)}
+                <button type="button" class="jm-chip" class:on={mrSort === o.id} aria-pressed={mrSort === o.id} onclick={() => (mrSort = o.id)}>{o.label}</button>
+              {/each}
+            </div>
+          </div>
+          {#if mrType === 'mod'}
+            <div class="jm-aside-group">
+              <span class="jm-aside-label">Category</span>
+              <div class="jm-aside-chips">
+                {#each TOPICS.filter((c, i) => allTopics || i < 2 || c.id === mrTopic) as c (c.id)}
+                  <button type="button" class="jm-chip" class:on={mrTopic === c.id} aria-pressed={mrTopic === c.id} onclick={() => (mrTopic = mrTopic === c.id ? '' : c.id)}>{c.label}</button>
+                {/each}
+                <button type="button" class="jm-chip" aria-expanded={allTopics} onclick={() => (allTopics = !allTopics)}>{allTopics ? 'Less' : 'More'}</button>
+              </div>
+            </div>
+          {/if}
+          <details class="jm-more-filters">
+            <summary>More filters</summary>
+            <div class="jm-more-body">
+              {#if fitting}
+                <span class="jm-dim">Loader and Minecraft version follow the instance. Turn on "Show what does not fit" to choose them.</span>
+              {:else}
+                {#if usesLoaders}
+                  <div class="jm-aside-group">
+                    <span class="jm-aside-label">Loader</span>
+                    <div class="jm-aside-chips">
+                      {#each LOADER_CHIPS as l (l)}
+                        <button type="button" class="jm-chip" class:on={pickedLoaders.includes(l)} aria-pressed={pickedLoaders.includes(l)} onclick={() => toggleLoader(l)}>{loaderMeta(l).label}</button>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+                <label class="jm-aside-group">
+                  <span class="jm-aside-label">{t('x.mcVersion')}</span>
+                  <input class="setting-input" bind:value={pickedVersion} placeholder="e.g. 1.21.1" onkeydown={(e) => e.stopPropagation()} />
+                </label>
+              {/if}
+              <label class="jm-aside-group">
+                <span class="jm-aside-label">{t('label.category')}</span>
+                <input class="setting-input" bind:value={mrTopic} placeholder="e.g. adventure" onkeydown={(e) => e.stopPropagation()} />
+              </label>
+            </div>
+          </details>
+        {/if}
+        <button type="button" class="jm-aside-reset" onclick={resetFilters}>Reset filters</button>
       </div>
+      {#if canFit}
+        <div class="jm-aside-card jm-fold jm-fit">
+          <span class="jm-fit-text">
+            <span class="jm-row-title">Show what does not fit</span>
+            <span class="jm-dim">Also show results for other versions and loaders</span>
+          </span>
+          <button type="button" class="jm-switch" class:on={showUnfit} aria-pressed={showUnfit} aria-label="Show what does not fit" data-tooltip="Show what does not fit" onclick={() => setShowUnfit(!showUnfit)}><span></span></button>
+        </div>
+      {/if}
       {@render sectionLinks()}
     </aside>
+
+    <div class="jm-browse-main">
+      {#if mr}
+        <div class="jm-result-head">
+          {#if activeInstance && fitting}
+            <span>Only results that work in <strong>{activeInstance.name}</strong></span>
+          {:else if activeInstance && mrType === 'mod' && target.loader === 'vanilla'}
+            <span>{activeInstance.name} has no mod loader, so mods can't load.</span>
+            <button type="button" class="jm-chip" onclick={() => (javaModsTab = 'loaders')}>Choose a loader</button>
+          {/if}
+          <span class="jm-dim jm-sorted">Sorted by {SORTS.find((o) => o.id === mrSort)?.label.toLowerCase()}</span>
+        </div>
+        {#if mrError}
+          {@render errorRow(mrError, () => void searchModrinth(mrResults.length > 0))}
+        {/if}
+        {#if mrResults.length === 0}
+          {#if mrSearching}
+            <ListSkeleton rows={5} />
+          {:else if mrHasSearched && !mrError}
+            <div class="empty-state">
+              <i class="fa-solid fa-box-open"></i>
+              <span>{t('empty.noResultsFound')}</span>
+              <small>{t('empty.tryDifferentSearchTermOrCategory')}</small>
+            </div>
+          {:else if !mrError}
+            <div class="empty-state">
+              <img class="jm-empty-logo" src="/images/loaders/modrinth.svg" alt="" />
+              <span>{t('empty.browseModrinth')}</span>
+              <small>{t('empty.searchModsModpacksResourcePacksOr')}</small>
+            </div>
+          {/if}
+        {:else}
+          <div class="jm-rows" class:jm-grid={javaModsViewMode === 'grid'}>
+            {#each mrShown as p (p.id)}
+              <article class="jm-res">
+                <span class="jm-res-icon">
+                  {#if p.icon_url}<img src={p.icon_url} loading="lazy" decoding="async" alt="" />{:else}{p.title.slice(0, 2)}{/if}
+                </span>
+                <div class="jm-res-body">
+                  <div class="jm-res-top"><strong>{p.title}</strong><span>by {p.author} · {formatDownloads(p.downloads)}</span></div>
+                  <p class="jm-res-desc">{p.description}</p>
+                </div>
+                <div class="jm-res-side">
+                  <button type="button" class="jm-icon-btn" aria-label={isStarred(p.id) ? 'Unstar' : 'Star'} data-tooltip={isStarred(p.id) ? 'Unstar' : 'Star'} onclick={() => toggleStar(p)}><i class={isStarred(p.id) ? 'fa-solid fa-star' : 'fa-regular fa-star'}></i></button>
+                  <button type="button" class="jm-icon-btn" aria-label={`More about ${p.title}`} data-tooltip="Details" onclick={() => openDetails(p)}><i class="fa-solid fa-ellipsis"></i></button>
+                  {#if p.project_type === 'mod' && isInstalled(p.slug, p.title)}
+                    <span class="jm-installed"><i class="fa-solid fa-check"></i> Installed</span>
+                  {:else if p.project_type === 'mod'}
+                    <button type="button" class="jm-res-btn" disabled={!activeInstanceId} onclick={() => openDependencyModal(p)}><i class="fa-solid fa-download"></i> Install</button>
+                  {:else if p.project_type === 'modpack'}
+                    <button type="button" class="jm-res-btn" onclick={() => onNavigate('modpacks', 'packs-addons')}>Open Modpacks</button>
+                  {:else}
+                    <span class="jm-dim">Can't install from here yet</span>
+                  {/if}
+                </div>
+              </article>
+            {/each}
+          </div>
+          {#if mrResults.length < mrTotalCount}
+            <div class="jm-center-pad">
+              <button class="btn-sm" disabled={mrSearching} onclick={() => searchModrinth(true)}>
+                {#if mrSearching}<span class="spinner"></span>{:else}<i class="fa-solid fa-angles-down"></i>{/if}
+                Load more ({mrResults.length} / {mrTotalCount})
+              </button>
+            </div>
+          {/if}
+        {/if}
+      {:else if cfCategory !== 'all' && cfCategory !== 'mods'}
+        <div class="empty-state">
+          <i class="fa-solid fa-cube"></i>
+          <span>{t('empty.modsOnlyNow')}</span>
+          <small>{t('empty.curseforgeSearchIsWiredUpMods')}</small>
+        </div>
+      {:else}
+        {#if activeInstance && fitting}
+          <div class="jm-result-head"><span>Only results that work in <strong>{activeInstance.name}</strong></span></div>
+        {/if}
+        {#if cfError}
+          {@render errorRow(cfError, () => void searchCurseForgeMods(cfResults.length > 0))}
+        {/if}
+        {#if cfResults.length === 0}
+          {#if cfSearching}
+            <ListSkeleton rows={5} />
+          {:else if cfHasSearched && !cfError}
+            <div class="empty-state">
+              <i class="fa-solid fa-box-open"></i>
+              <span>{t('empty.noModsFound')}</span>
+              <small>{t('empty.tryDifferentSearchTerm')}</small>
+            </div>
+          {:else if !cfError}
+            <div class="empty-state">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <span>{t('empty.browseCurseforge')}</span>
+              <small>{t('empty.searchJavaModsAboveRequiresCurseforge')}</small>
+            </div>
+          {/if}
+        {:else}
+          <div class="jm-rows" class:jm-grid={javaModsViewMode === 'grid'}>
+            {#each cfResults as a (a.id)}
+              <article class="jm-res">
+                <span class="jm-res-icon">
+                  {#if a.icon_url}<img src={a.icon_url} loading="lazy" decoding="async" alt="" />{:else}{a.name.slice(0, 2)}{/if}
+                </span>
+                <div class="jm-res-body">
+                  <div class="jm-res-top"><strong>{a.name}</strong><span>by {a.author} · {formatDownloads(a.downloads)}</span></div>
+                  <p class="jm-res-desc">{a.summary}</p>
+                </div>
+                <div class="jm-res-side">
+                  {#if cfDownloadingId === a.id}
+                    <InlineProgress progress={cfDownloadProgress} />
+                  {:else if isInstalled(a.name)}
+                    <span class="jm-installed"><i class="fa-solid fa-check"></i> Installed</span>
+                  {:else}
+                    <button type="button" class="jm-res-btn" disabled={!activeInstanceId} onclick={() => installCurseForgeMod(a)}><i class="fa-solid fa-download"></i> Install</button>
+                  {/if}
+                </div>
+              </article>
+            {/each}
+          </div>
+          {#if cfResults.length % 20 === 0}
+            <div class="jm-center-pad">
+              <button class="btn-sm" disabled={cfSearching} onclick={() => searchCurseForgeMods(true)}>
+                {#if cfSearching}<span class="spinner"></span>{:else}<i class="fa-solid fa-angles-down"></i>{/if} Load more
+              </button>
+            </div>
+          {/if}
+        {/if}
+      {/if}
+    </div>
   </div>
 {/if}
 
   </div>
 </div>
+
+<Modal open={detailProject !== null} title={detailProject?.title ?? ''} onClose={() => (detailProject = null)}>
+  {#if detailProject}
+    <div class="jm-detail-head">
+      <span class="jm-res-icon">
+        {#if detailProject.icon_url}<img src={detailProject.icon_url} alt="" />{:else}{detailProject.title.slice(0, 2)}{/if}
+      </span>
+      <span class="jm-dim">by {detailProject.author} · {formatDownloads(detailProject.downloads)} · {detailProject.project_type}{detailProject.category_name ? ` · ${detailProject.category_name}` : ''}</span>
+    </div>
+    <p class="jm-detail-text">{detailProject.description}</p>
+    <div class="jm-aside-chips">
+      <button type="button" class="jm-chip" class:on={detailView === 'gallery'} aria-pressed={detailView === 'gallery'} onclick={() => showDetails('gallery')}>Gallery</button>
+      <button type="button" class="jm-chip" class:on={detailView === 'versions'} aria-pressed={detailView === 'versions'} onclick={() => showDetails('versions')}>All versions</button>
+    </div>
+    {#if detailView}
+      {#if detailsError}
+        <p class="error-text">{detailsError}</p>
+      {:else if !details}
+        <ListSkeleton rows={2} />
+      {:else if detailView === 'gallery'}
+        {#if details.gallery.length === 0}
+          <span class="jm-dim">This project has no gallery images</span>
+        {:else}
+          <div class="jm-gallery">
+            {#each details.gallery as img (img.url)}
+              <figure>
+                <img src={img.url} alt={img.title ?? ''} loading="lazy" />
+                {#if img.title}<figcaption class="jm-dim">{img.title}</figcaption>{/if}
+              </figure>
+            {/each}
+          </div>
+        {/if}
+      {:else if details.versions.length === 0}
+        <span class="jm-dim">No versions published</span>
+      {:else}
+        <ul class="jm-versions">
+          {#each details.versions as v, i (i)}
+            <li>
+              <strong>{v.version_number}</strong>
+              <span>{v.game_versions.slice(0, 3).join(', ')}{v.game_versions.length > 3 ? '…' : ''}</span>
+              <span>{v.loaders.join(', ')}</span>
+              <span>{v.date_published.slice(0, 10)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+    <div class="jm-dialog-foot">
+      <button type="button" class="jm-btn-ghost" onclick={() => (detailProject = null)}>{t('common.close')}</button>
+      {#if detailProject.project_type === 'mod'}
+        <button type="button" class="jm-btn-primary" disabled={!activeInstanceId} onclick={installFromDetails}><i class="fa-solid fa-download"></i> Install</button>
+      {/if}
+    </div>
+  {/if}
+</Modal>
 
 <Modal
   open={depModalOpen}
@@ -2381,7 +2611,6 @@ await loadMods()
   .jm-pt6 { padding-top: 8px; }
   .jm-mb8 { margin-bottom: 8px; }
   .jm-mt6 { margin-top: 8px; }
-  .jm-mt10 { margin-top: 12px; }
   .jm-select-full { width: 100%; margin-bottom: 8px; }
   .jm-grow { flex: 1; min-width: 0; }
   .jm-split { display: flex; justify-content: space-between; align-items: center; }
@@ -2396,22 +2625,16 @@ await loadMods()
     border: 0;
     border-radius: 0;
   }
-  .jm-filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
-  .jm-filter-row > .jm-dim { margin-left: auto; }
+  .jm-filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; padding: 0 4px; min-height: 40px; }
   .jm-bulkbar { gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
   .jm-diff-row { display: flex; gap: 8px; padding: 6px 0; }
   .jm-changelog { white-space: pre-wrap; max-height: 180px; overflow: auto; }
-  .jm-danger { color: var(--red); }
-  .jm-disabled { opacity: 0.55; }
+  .jm-danger { color: var(--danger-text); }
   .jm-center-pad { text-align: center; padding: 8px; }
   .jm-center-pad-sm { text-align: center; padding: 4px; }
-  .jm-right-pad { text-align: right; padding-top: 12px; }
-  .jm-left { text-align: left; align-items: flex-start; }
   .jm-block { display: block; }
   .jm-indent { padding-left: 8px; }
-  /* Search results: list view keeps the cover cards in one column. */
-  .cv-grid.jm-cv-list { grid-template-columns: 1fr; }
-  .jm-pills { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; min-width: 0; }
+  .jm-loader-card small { color: var(--text-muted); }
 
   /* Typography: eyebrow / row title / caption. */
   .jm-row-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.3; text-wrap: balance; }
@@ -2426,20 +2649,17 @@ await loadMods()
   /* Affordance: 32px hit height, press .97 on transform, visible keyboard ring. */
   .jm-rail-logo { aspect-ratio: 1; }
   .settings-nav-btn,
-  .vcs-btn,
   .btn-sm,
   .panel-icon-btn {
     min-height: 32px;
     transition-property: background-color, border-color, color, opacity, transform;
   }
   .settings-nav-btn:active:not(:disabled),
-  .vcs-btn:active:not(:disabled),
   .btn-sm:active:not(:disabled),
   .panel-icon-btn:active:not(:disabled) {
     transform: scale(0.97);
   }
   .settings-nav-btn:focus-visible,
-  .vcs-btn:focus-visible,
   .btn-sm:focus-visible,
   .panel-icon-btn:focus-visible {
     outline: 2px solid var(--accent);
@@ -2454,21 +2674,11 @@ await loadMods()
   @media (prefers-reduced-motion: reduce) {
     .jm-error-row { animation: none; }
     .settings-nav-btn:active:not(:disabled),
-    .vcs-btn:active:not(:disabled),
     .btn-sm:active:not(:disabled),
     .panel-icon-btn:active:not(:disabled) { transform: none; }
   }
 
-  /* Icon tiles (loader cards + asset cards). */
-  .jm-tile { padding: 8px; }
-  .jm-tile--green { background: var(--green-bg); color: var(--green); }
-  .jm-tile--orange { background: var(--orange-bg); color: var(--orange); }
-  .jm-tile--accent { background: var(--accent-bg); color: var(--accent); }
-  .jm-tile--red { background: var(--red-bg); color: var(--red); }
-
-  /* Search-result identity icon fallback (cover cards). */
-  .jm-cover-icon { font-size: 18px; color: var(--accent); }
-  .jm-empty-logo { width: 34px; height: 34px; object-fit: contain; opacity: 0.85; }
+  .jm-empty-logo { width: 34px; height: 34px; object-fit: contain; }
 
   /* Error row: one consistent treatment, with Retry where a retry exists. */
   .jm-error-row {
@@ -2479,59 +2689,42 @@ await loadMods()
     margin-bottom: 8px;
     border-radius: var(--r-sm);
     background: var(--red-bg);
-    color: var(--red);
+    color: var(--danger-text);
     font-size: 12px;
   }
   .jm-error-row .jm-error-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .jm-error-row .btn-sm { color: var(--text); }
 
-  /* Installed mod rows: 64px, 16px-radius surface, tile + name + switch. */
-  .jm-mod-row {
+  /* Installed mod rows: tile + name + switch. */
+  .version-list.jm-inst-list { display: flex; flex-direction: column; gap: 4px; }
+  .jm-inst-list .jm-mod-row {
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 64px;
-    min-height: 64px;
+    width: 100%;
+    height: 56px;
     box-sizing: border-box;
-    padding: 0 12px 0 16px;
-    border-radius: 16px;
+    padding: 0 12px;
+    border-radius: 12px;
     background: var(--bg-panel);
     border: 1px solid var(--line);
+    /* app.css contains rows, which would clip the row's menu. */
+    contain: none;
     transition: background-color var(--t), border-color var(--t);
   }
-  .jm-mod-row:hover {
-    background: var(--bg-item-hover);
-    border-color: var(--line-strong);
-  }
-  .jm-mod-row.jm-selected {
-    background: var(--bg-item-hover);
-    border-color: var(--accent);
-  }
-  .jm-mod-row .version-meta {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .jm-mod-row .version-name {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .jm-mod-row .version-sub {
-    font-size: 12px;
-    color: var(--text-dim);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .jm-inst-list .jm-mod-row:hover { background: var(--bg-item-hover); border-color: var(--line-strong); }
+  .jm-inst-list .jm-mod-row.jm-selected { background: var(--accent-bg); border-color: var(--accent); }
+  .jm-inst-list .version-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .jm-inst-list .version-name { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jm-inst-list .version-name.jm-disabled { color: var(--text-muted); }
+  .jm-inst-list .version-sub { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .version-list.jm-inst-list.jm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+  .jm-inst-list.jm-grid .jm-mod-row { height: auto; flex-wrap: wrap; padding: 12px; border-radius: 16px; }
+  .jm-inst-list.jm-grid .version-meta { flex-basis: calc(100% - 60px); }
+  .jm-inst-list.jm-grid .jm-switch { margin-left: auto; }
   .jm-mod-tile {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     flex: none;
     border-radius: 10px;
     background: var(--bg-raised);
@@ -2615,7 +2808,7 @@ await loadMods()
     cursor: pointer;
   }
   .jm-menu-item:hover { background: var(--line); }
-  .jm-menu-item.jm-danger { color: var(--red); }
+  .jm-menu-item.jm-danger { color: var(--danger-text); }
 
   /* Install-mod dialog: file list with checkboxes, one accent action. */
   .jm-no-conflicts { margin: 0; }
@@ -2626,7 +2819,7 @@ await loadMods()
     font-size: 12px;
     color: var(--text-dim);
   }
-  .jm-conflicts svg { flex: none; margin-top: 2px; color: var(--orange); }
+  .jm-conflicts svg { flex: none; margin-top: 2px; color: var(--warn-text); }
   .jm-dep-group { display: flex; flex-direction: column; gap: 8px; }
   .jm-dep-label { font-size: 12px; font-weight: 500; color: var(--text-dim); }
   .jm-dep-list {
@@ -2677,77 +2870,6 @@ await loadMods()
   .jm-btn-primary { background: var(--accent); color: var(--on-accent); }
   .jm-btn-primary:disabled { opacity: 0.6; cursor: default; }
 
-  /* ── Board language ──────────────────────────────────────────────────────
-     Filter tabs, search fields, result cards and asset tiles follow the
-     "Glacier Mods & content" board: var(--bg-inset) segmented tracks, 44px fields,
-     16px card radii and neutral icon squares. */
-
-  /* Segmented filter tabs (CurseForge / Modrinth categories): rule 7. */
-  .versions-client-switcher {
-    gap: 4px;
-    margin: 0;
-    padding: 4px;
-    border-radius: 12px;
-    background: var(--bg-rail);
-    border: 0;
-    overflow: visible;
-  }
-  .versions-client-switcher.switcher-wrap { row-gap: 4px; }
-  .versions-client-switcher .vcs-btn {
-    flex: 0 0 auto;
-    min-width: fit-content;
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 600;
-    gap: 6px;
-  }
-  .versions-client-switcher .vcs-btn:hover {
-    background: var(--line);
-    color: var(--text);
-  }
-  .versions-client-switcher .vcs-btn.active {
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: none;
-  }
-  .versions-client-switcher .vcs-btn i { font-size: 12px; }
-
-  /* 44px search field on var(--bg-panel) with the board's .08 ring. */
-  .panel-search-wrap { margin: 0; }
-  .panel-search-wrap > i { left: 14px; font-size: 14px; }
-  .panel-search-wrap .panel-search-input { padding-left: 42px; }
-
-  /* Search-result cards: flat var(--bg-panel) surfaces, hover to var(--bg-raised). */
-  .cv-grid { gap: 12px; }
-  .cv-card {
-    border-radius: 16px;
-    background: var(--bg-panel);
-    border: 1px solid var(--line);
-    transition: background-color var(--t), border-color var(--t);
-  }
-  .cv-card:hover {
-    transform: none;
-    background: var(--bg-item-hover);
-    border-color: var(--line-strong);
-  }
-  .cv-card .cv-body { padding: 12px 16px 16px; gap: 6px; }
-  .cv-card .cv-title { font-size: 14px; font-weight: 600; }
-  .cv-card .cv-sub { font-size: 12px; color: var(--text-dim); }
-  .cv-card .cv-desc { font-size: 12px; color: var(--text-dim); line-height: 1.45; }
-  .cv-card .cv-icon {
-    width: 38px;
-    height: 38px;
-    margin: -19px 0 0 14px;
-    border-radius: 10px;
-    border: 0;
-    background: var(--bg-raised);
-  }
-  .cv-card .cv-actions { gap: 8px; margin-top: 8px; }
-  .cv-actions :global(.icon-btn),
   .client-card-actions :global(.icon-btn) {
     width: 36px;
     height: 36px;
@@ -2755,39 +2877,22 @@ await loadMods()
     background: var(--line-strong);
     color: var(--text);
   }
-  .cv-actions :global(.icon-btn:not(:disabled):hover),
   .client-card-actions :global(.icon-btn:not(:disabled):hover) {
     background: var(--bg-item-hover);
   }
-  .cv-actions :global(.icon-btn i),
   .client-card-actions :global(.icon-btn i) { font-size: 15px; }
-
-  /* Installed-mods grid mode keeps 16px cards with left-aligned content. */
-  .version-list.grid-view .jm-mod-row {
-    height: auto;
-    min-height: 0;
-    flex-direction: column;
-    align-items: flex-start;
-    text-align: left;
-    gap: 8px;
-    padding: 16px;
-  }
-  .version-list.grid-view .jm-mod-row .version-meta { flex: 1; width: 100%; }
 
   /* Asset / tool cards: 16px padding, neutral icon squares on var(--bg-raised). */
   .client-card-cols { gap: 12px; }
   .client-card { padding: 16px; gap: 12px; border-color: var(--line); }
   .client-card .client-card-name { font-size: 14px; font-weight: 600; }
-  .client-card .client-card-sub { font-size: 12px; }
+  .client-card .client-card-sub { font-size: 12px; color: var(--text-muted); }
   .jm-tile { width: 38px; height: 38px; padding: 0; border-radius: 10px; }
   .jm-tile--green,
   .jm-tile--orange,
   .jm-tile--accent,
   .jm-tile--red { background: var(--bg-raised); color: var(--text-muted); }
-  /* Design pass: flat 16px rows, neutral tiles. */
-  .client-card, .cv-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); box-shadow: none; }
-  .jm-tile { background: var(--bg-raised); color: var(--text-muted); }
-  .jm-mod-row { border-radius: 12px; min-height: 56px; background: var(--bg-panel); border: 1px solid var(--line); }
+  .client-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); box-shadow: none; }
   /* Dialog design pass: 20px surface, 40px fields on inset, 40px footer buttons. */
   :global(.modal-content), :global(.modal) { border-radius: 20px; background: var(--bg-panel); border: 1px solid var(--line-strong); }
   :global(.lib-dialog) { display: flex; flex-direction: column; gap: 16px; }
@@ -2800,46 +2905,67 @@ await loadMods()
   :global(.lib-dialog-actions .btn-sm:not(.btn-primary):not(.lib-btn-danger)) { background: transparent; border: 0; color: var(--text-muted); }
   :global(.lib-dialog-actions .btn-primary) { background: var(--accent); color: var(--on-accent); border: 0; }
   :global(.lib-dialog-actions .lib-btn-danger) { background: var(--red); color: #fff; border: 0; }
-  .jm-browse { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; }
-  .jm-browse-main { min-width: 0; }
+  /* Browser: search and results on the left, filters on the right. */
+  .jm-browse { display: grid; grid-template-columns: minmax(0, 1fr) 290px; grid-template-rows: auto 1fr; grid-template-areas: 'search aside' 'main aside'; gap: 12px 16px; align-content: start; align-items: start; }
+  .jm-search-row { grid-area: search; display: flex; gap: 8px; min-width: 0; }
+  .jm-search { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--line-strong); color: var(--text-dim); }
+  .jm-search:focus-within { border-color: var(--accent); }
+  .jm-search input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; outline: none; }
+  .jm-filters-btn { display: none; height: 44px; }
+  .jm-browse-main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .jm-result-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--text-muted); }
+  .jm-result-head strong { color: var(--text); font-weight: 600; }
+  .jm-sorted { margin-left: auto; }
   .jm-rows { display: flex; flex-direction: column; gap: 12px; }
-  .jm-res { display: flex; gap: 14px; min-height: 104px; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); }
-  .jm-res-icon { width: 56px; height: 56px; flex: none; border-radius: 10px; background: var(--bg-raised); color: var(--text-muted); font: 600 20px var(--font-body); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .jm-res { display: flex; align-items: center; gap: 14px; box-sizing: border-box; padding: 14px 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); }
+  .jm-res-icon { width: 48px; height: 48px; flex: none; border-radius: 10px; background: var(--bg-raised); color: var(--text-muted); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .jm-res-icon img { width: 100%; height: 100%; object-fit: cover; }
-  .jm-res-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .jm-res-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
-  .jm-res-top strong { font-size: 16px; font-weight: 600; }
-  .jm-res-type { font-weight: 600; color: var(--text-muted); text-transform: capitalize; }
-  .jm-res-desc { margin: 0; color: var(--text-muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .jm-res-tags { display: flex; gap: 6px; }
-  .jm-res-tags span { padding: 2px 8px; border-radius: 7px; background: var(--bg-item); color: var(--text-dim); font-size: 11px; }
-  .jm-res-side { width: 130px; flex: none; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
-  .jm-res-actions { display: flex; align-items: center; gap: 6px; }
-  .jm-res-btn { height: 32px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--line-strong); color: var(--text); font: 600 12px var(--font-body); cursor: pointer; }
+  .jm-res-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .jm-res-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .jm-res-top strong { font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .jm-res-desc { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .jm-res-side { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+  .jm-rows.jm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+  .jm-grid .jm-res { flex-direction: column; align-items: flex-start; }
+  .jm-grid .jm-res-body { flex: 1 0 auto; width: 100%; }
+  .jm-grid .jm-res-side { width: 100%; }
+  .jm-res-btn { height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-raised); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .jm-res-btn:hover:not(:disabled) { background: var(--bg-item-hover); }
-  .jm-res-btn:disabled { opacity: .5; cursor: default; }
-  .jm-res-star { width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--text-dim); cursor: pointer; }
-  .jm-browse-aside { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 0; }
-  .jm-aside-search { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--line-strong); color: var(--text-dim); }
-  .jm-aside-search input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); font: inherit; outline: none; }
+  .jm-res-btn:disabled { color: var(--text-dim); cursor: default; }
+  .jm-installed { height: 36px; padding: 0 8px; display: flex; align-items: center; gap: 8px; color: var(--ok-text); font-size: 13px; font-weight: 600; }
+
+  .jm-browse-aside { grid-area: aside; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .jm-aside-card { border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
   .jm-aside-group { display: flex; flex-direction: column; gap: 8px; }
-  .jm-aside-label { font-size: 12px; font-weight: 600; color: var(--text-dim); }
+  .jm-aside-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
   .jm-aside-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .jm-aside-chip { height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-muted); font: 600 12px var(--font-body); cursor: pointer; }
-  .jm-aside-reset { height: 36px; border-radius: 10px; border: 0; background: transparent; color: var(--text-dim); font: 600 12px var(--font-body); cursor: pointer; }
-  .jm-aside-chip.on { background: var(--line-strong); border-color: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
-  @media (max-width: 1000px) { .jm-browse { grid-template-columns: 1fr; } .jm-browse-aside { position: static; order: -1; } }
-  .jm-filter-row { display: flex; align-items: center; gap: 12px; padding: 0 4px; min-height: 40px; }
+  .jm-chip { min-height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-muted); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .jm-chip:hover { background: var(--bg-item-hover); color: var(--text); }
+  .jm-chip.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+  .jm-more-filters summary { height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--line-strong); color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
+  .jm-more-filters summary:hover { background: var(--bg-item-hover); color: var(--text); }
+  .jm-more-body { display: flex; flex-direction: column; gap: 16px; padding-top: 12px; }
+  .jm-more-body .setting-input { width: 100%; box-sizing: border-box; }
+  .jm-aside-reset { height: 36px; border-radius: 10px; border: 0; background: transparent; color: var(--text-muted); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .jm-aside-reset:hover { background: var(--bg-item-hover); color: var(--text); }
+  .jm-fit { flex-direction: row; align-items: center; gap: 12px; }
+  .jm-fit-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+  .jm-detail-head { display: flex; align-items: center; gap: 12px; }
+  .jm-detail-text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+  .jm-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 8px; max-height: 240px; overflow: auto; }
+  .jm-gallery figure { margin: 0; }
+  .jm-gallery img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--bg-raised); }
+  .jm-versions { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; font-size: 12px; color: var(--text-muted); }
+  .jm-versions li { display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .jm-versions strong { color: var(--text); }
+
+  @media (max-width: 900px) {
+    .jm-browse { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'search' 'aside' 'main'; }
+    .jm-filters-btn { display: block; }
+    .jm-browse-aside:not(.open) .jm-fold { display: none; }
+  }
   .jm-inst-head { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: auto; }
-  .jm-inst-list { display: flex !important; flex-direction: column; gap: 4px; }
-  .jm-inst-list .jm-mod-row { height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; width: 100%; }
-  .jm-inst-list .jm-mod-row.jm-selected { background: color-mix(in srgb, var(--accent) 8%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
-  .jm-inst-list .version-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .jm-inst-list .version-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .jm-inst-list .version-name.jm-disabled { color: #7d84a3; }
-  .jm-inst-list .version-sub { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .jm-inst-list .jm-mod-tile { width: 32px; height: 32px; flex: none; border-radius: 10px; background: var(--bg-raised); color: var(--text-muted); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
   .jm-for { color: var(--text-dim); font-size: 14px; }
   .jm-for-select { height: 34px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--line-strong); font-weight: 600; font-size: 13px; }
   .jm-for-name { font-weight: 600; font-size: 13px; }

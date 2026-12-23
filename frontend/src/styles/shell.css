@@ -8,7 +8,6 @@
     --rail-open-w: 208px;
     --line: var(--line-strong);
     --line-strong: rgba(255, 255, 255, 0.14);
-    --text-muted: #6f7690;
     --fs-xs: 10px;
     --fs-sm: 11px;
     --fs-md: 12px;
@@ -216,7 +215,7 @@
     padding: 0 4px;
     box-sizing: border-box;
     border-radius: var(--r-pill);
-    background: var(--red);
+    background: color-mix(in srgb, var(--red) 84%, black);
     color: #fff;
     font-size: 9px;
     font-weight: 700;

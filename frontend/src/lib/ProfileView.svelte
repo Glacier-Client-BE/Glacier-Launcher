@@ -511,7 +511,7 @@
     font-size: 12px;
     font-weight: 500;
     line-height: 1.3;
-    color: var(--green);
+    color: var(--ok-text);
     flex-shrink: 0;
   }
   .pf-live span {

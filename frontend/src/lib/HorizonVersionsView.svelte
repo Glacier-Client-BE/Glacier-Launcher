@@ -576,7 +576,7 @@
   .horizon-view .cv-pill {
     font-size: 11px;
     font-weight: 500;
-    color: var(--green);
+    color: var(--ok-text);
     padding: 0;
     background: none;
   }
@@ -647,9 +647,10 @@
     overflow: hidden;
   }
   .horizon-view .client-card-cols .client-card {
-    height: 56px;
+    width: 100%;
+    min-height: 56px;
     box-sizing: border-box;
-    padding: 0 16px;
+    padding: 12px 16px;
     border-top: 1px solid var(--line);
     border-radius: 0;
     background: none;
@@ -660,19 +661,62 @@
   .horizon-view .client-card-cols .client-card:first-child {
     border-top: 0;
   }
+  .horizon-view .client-card-cols .client-card-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .horizon-view .client-card-cols .client-card-icon {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: var(--bg-inset);
+  }
+  .horizon-view .client-card-cols .client-card-icon .chip-icon {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    object-fit: contain;
+  }
+  .horizon-view .client-card-cols .client-card-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .horizon-view .client-card-cols .client-card-actions {
+    flex: none;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+  }
   .horizon-view .client-card-cols .client-card-name {
     font-size: 13px;
     font-weight: 600;
     color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .horizon-view .client-card-cols .client-card-sub {
     font-size: 12px;
     color: var(--text-dim);
   }
   .horizon-view .client-card-cols .vcs-btn {
+    flex: none;
+    height: 36px;
+    padding: 0 14px;
     background: var(--bg-raised);
     color: var(--text);
+    font-size: 13px;
     font-weight: 500;
+    white-space: nowrap;
   }
   .hv-layout {
     display: grid;
@@ -700,6 +744,13 @@
   .horizon-view .horizon-notes p {
     margin: 0;
   }
+  .horizon-view .horizon-notes b,
+  .horizon-view .horizon-notes p {
+    overflow-wrap: anywhere;
+  }
+  .hv-layout > .hv-aside {
+    min-width: 0;
+  }
   .hv-info {
     border-radius: 16px;
     background: var(--bg-panel);
@@ -726,6 +777,8 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     padding: 16px;
     border-radius: 16px;
     background: var(--bg-panel);

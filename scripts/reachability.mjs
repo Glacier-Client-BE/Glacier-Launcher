@@ -12,7 +12,7 @@
 // came too early, so repeat the run (TRACE=1 shows every click) before believing one.
 // Exit code 0 = every screen reachable, 1 = something is not, 2 = could not run.
 
-const SHARED = ['skinlibrary', 'profile', 'stats', 'logs', 'downloads', 'news', 'settings', 'credits']
+const SHARED = ['skinlibrary', 'profile', 'stats', 'logs', 'downloads', 'news', 'settings', 'credits', 'system-check']
 /** The screens each edition must offer. A new view belongs in at least one list. */
 const EXPECTED = {
   bedrock: [
@@ -22,7 +22,7 @@ const EXPECTED = {
   ],
   java: [
     'java-instances', 'instance-detail', 'instance-wizard', 'import-launcher', 'mc-versions', 'java-mods', 'modpacks',
-    'modrinth-browse-v2', 'sync-packs', 'tweaks', 'pack-tools', 'launchers', 'java-backups', 'java-screenshots',
+    'sync-packs', 'tweaks', 'pack-tools', 'launchers', 'java-backups', 'java-screenshots',
     'servers', ...SHARED,
   ],
   horizon: [

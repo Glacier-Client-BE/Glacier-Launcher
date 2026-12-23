@@ -267,7 +267,7 @@ function packTint(name: string): string {
     font: 500 13px 'Plus Jakarta Sans'; text-align: left; cursor: pointer;
   }
   .more-menu-item:hover { background: var(--bg-item-hover); }
-  .more-menu-item.is-danger { color: var(--red); }
+  .more-menu-item.is-danger { color: var(--danger-text); }
 
   .cv-sub { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 </style>

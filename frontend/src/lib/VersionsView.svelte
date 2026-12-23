@@ -886,7 +886,7 @@
   .vr-name, .vr-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .vr-name { font-size: 14px; font-weight: 600; }
   .vr-sub { font-size: 12px; color: var(--text-dim); }
-  .vr-sub.err { color: var(--red); }
+  .vr-sub.err { color: var(--danger-text); }
   .vr-actions { display: flex; align-items: center; gap: 4px; flex: none; }
   .vr-cta {
     height: 36px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--bg-raised); color: var(--text);
@@ -915,7 +915,7 @@
     text-align: left; font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer;
   }
   .vr-menu-item:hover { background: var(--bg-raised); }
-  .vr-menu-item.danger { color: var(--red); }
+  .vr-menu-item.danger { color: var(--danger-text); }
   .vs-more {
     align-self: flex-start; flex: none; height: 36px; padding: 0 16px; border-radius: 8px;
     border: 1px solid var(--line-strong); background: transparent; color: var(--text-muted);

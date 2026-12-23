@@ -147,7 +147,9 @@ impl ServerStatus {
 pub struct SavedSkin {
     pub name: String,
     pub path: String,
-    pub url: String,
+    /// When the file last changed, in ms. The UI appends it to the picture
+    /// address so an overwritten skin is not shown from the cache.
+    pub changed: u64,
     pub slim: bool,
 }
 

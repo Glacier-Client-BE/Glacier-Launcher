@@ -108,6 +108,8 @@
       }
       const extraDirs = edition === 'bedrock' ? await invoke<string[]>('bedrock_log_dirs').catch(() => []) : []
       files = await invoke<LogFile[]>('list_logs', { instanceDir: dir, extraDirs })
+      // The list is newest first. Open that one, unless the user already picked a log while loading.
+      if (!openFile && files.length > 0) void openLog(files[0])
     } catch (e) {
       error = String(e)
     } finally {
@@ -460,6 +462,7 @@
     border: 0;
     background: transparent;
     color: var(--text);
+    font-family: inherit;
     text-align: left;
     cursor: pointer;
     min-width: 0;
@@ -482,7 +485,7 @@
     justify-content: center;
   }
   .logs-file-icon.crash {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .logs-file-main {
     flex: 1;
@@ -513,7 +516,7 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    color: var(--red);
+    color: var(--danger-text);
     flex: none;
   }
   .logs-crash-dot {
@@ -538,11 +541,17 @@
   .logs-body.standalone {
     display: flex;
     flex-direction: column;
+    flex: 1;
     min-height: 0;
   }
   .logs-body.standalone .logs-split {
     flex: 1;
     min-height: 0;
+  }
+  /* Side by side, the list and the log scroll on their own. */
+  @media (min-width: 861px) {
+    .logs-body.standalone .logs-split { grid-template-rows: minmax(0, 1fr); }
+    .logs-body.standalone .logs-side { overflow-y: auto; }
   }
   .logs-body.standalone .logs-viewer {
     height: 100%;
@@ -553,6 +562,7 @@
   }
   .logs-body.standalone .logs-view {
     flex: 1;
+    max-height: none;
     min-height: 0;
     overflow: auto;
     color: var(--text-muted);
@@ -586,7 +596,7 @@
     color: var(--text-muted);
   }
   .logs-open-icon.crash {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .logs-btn {
     height: 36px;
@@ -679,7 +689,7 @@
     max-height: 60vh;
     overflow: auto;
   }
-  .lvl-error { color: var(--red); }
-  .lvl-warn { color: var(--orange); }
+  .lvl-error { color: var(--danger-text); }
+  .lvl-warn { color: var(--warn-text); }
   .lvl-debug { color: var(--text-dim); }
 </style>

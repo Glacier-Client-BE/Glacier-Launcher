@@ -39,7 +39,7 @@ pub async fn search_bedrock_addons(
 ) -> Result<CfSearchResult, String> {
     let client = gl_modpack::CurseForgeClient::new(state.http.clone(), api_key);
     client
-        .search(GAME_ID_BEDROCK, class_id, &query, 20, page)
+        .search(GAME_ID_BEDROCK, class_id, &query, 20, page, None)
         .await
         .map_err(|e| e.to_string())
 }

@@ -285,7 +285,7 @@
     font-size: 12px;
   }
   .ha-hint.ha-error {
-    color: var(--red);
+    color: var(--danger-text);
   }
   .ha-truncate {
     overflow: hidden;

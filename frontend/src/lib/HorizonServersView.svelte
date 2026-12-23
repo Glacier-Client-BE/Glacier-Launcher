@@ -18,27 +18,31 @@
     onNavigate?: (view: string) => void
   } = $props()
 
-  let servers = $state<{ startCreate: () => void; reload: () => void } | undefined>()
+  let servers = $state<{ startCreate: () => void; reload: () => void; blockReason: () => string } | undefined>()
+  const blocked = $derived(servers?.blockReason() ?? '')
 </script>
 
 {#snippet headerActions()}
   <button
-    class="panel-icon-btn versions-sort-btn"
+    type="button"
+    class="panel-icon-btn"
     onclick={() => servers?.reload()}
     onmousedown={(e) => e.stopPropagation()}
     data-tooltip="Refresh servers and Tailscale"
+    aria-label="Refresh servers and Tailscale"
   >
     <i class="fa-solid fa-rotate"></i>
-    <span>{t('common.refresh')}</span>
   </button>
   <button
-    class="panel-icon-btn versions-sort-btn"
+    type="button"
+    class="btn-sm btn-primary hsv-new"
+    aria-disabled={!!blocked}
     onclick={() => servers?.startCreate()}
     onmousedown={(e) => e.stopPropagation()}
-    data-tooltip="Make a Horizon server"
+    data-tooltip={blocked || 'Make a Horizon server'}
   >
     <i class="fa-solid fa-plus"></i>
-    <span>New</span>
+    <span>New server</span>
   </button>
 {/snippet}
 
@@ -49,3 +53,13 @@
 <div class="panel-body horizon-view">
   <HorizonServers bind:this={servers} />
 </div>
+
+<style>
+  .btn-sm.hsv-new[aria-disabled='true'],
+  .btn-sm.hsv-new[aria-disabled='true']:hover {
+    background: var(--bg-inset);
+    border: 1px solid var(--line);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+</style>

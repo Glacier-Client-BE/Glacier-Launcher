@@ -32,8 +32,6 @@
     author: string
     summary: string
     icon: string
-    /** Gallery-style picture for the card cover ('' when the source has none). */
-    thumbnail: string
     downloads: number
     source: 'cf' | 'mr'
   }
@@ -45,6 +43,8 @@
   let searched = $state(false)
   let error = $state('')
   let results = $state<PackResult[]>([])
+  /** Icon URLs that failed to load: those cards show the box instead. */
+  let brokenIcons = $state<string[]>([])
 
   // Filters. Modrinth's search takes game version, loader and sort server-side;
   // CurseForge's search takes none of them, so there the version/loader
@@ -175,7 +175,6 @@
           author: a.author_name,
           summary: a.summary,
           icon: a.thumbnail_url,
-          thumbnail: a.thumbnail_url,
           downloads: a.download_count,
           source: 'cf',
         }))
@@ -205,7 +204,6 @@
           author: p.author,
           summary: p.description,
           icon: p.icon_url,
-          thumbnail: '',
           downloads: p.downloads,
           source: 'mr',
         }))
@@ -368,19 +366,18 @@
   }
   .mp-thumb {
     position: relative;
-    height: 104px;
+    height: 96px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-radius: 10px;
     background: var(--bg-raised);
-    color: var(--text-dim);
-    font-size: 28px;
+    color: var(--text-muted);
   }
   .mp-thumb img {
-    width: 100%;
-    height: 100%;
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
     object-fit: cover;
   }
   .mp-count {
@@ -398,14 +395,6 @@
     font-size: 11px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
-  }
-  .mp-card .cv-icon {
-    width: 38px;
-    height: 38px;
-    margin: -19px 0 0 0;
-    border: 3px solid var(--bg-panel);
-    border-radius: 10px;
-    background: var(--bg-raised);
   }
   .mp-card .cv-body {
     padding: 12px 0 0;
@@ -444,19 +433,6 @@
     opacity: 0.5;
     cursor: default;
   }
-  .modpack-icon-fallback {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    background: var(--bg-raised);
-    color: var(--text-muted);
-  }
-  .mp-card .cv-icon i {
-    font-size: 18px;
-    color: var(--text-muted);
-  }
   .modpack-status {
     margin-top: 8px;
     font-size: 12px;
@@ -475,8 +451,6 @@
   .mp-aside-card + .mp-aside-card { margin-top: 12px; }
   .mp-main :global(.cv-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cv-card.mp-card { padding: 0; overflow: hidden; }
-  .mp-thumb { height: 96px; border-radius: 0; }
-  .mp-card .cv-icon { display: none; }
   .mp-card .cv-body { padding: 12px; }
   .mp-card .cv-desc { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; color: var(--text-muted); }
   .mp-card .cv-title, .mp-card .cv-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -558,19 +532,12 @@
   {#each visibleResults as r (r.source + r.id)}
     <article class="cv-card mp-card">
       <div class="mp-thumb">
-        {#if r.thumbnail}
-          <img src={r.thumbnail} loading="lazy" decoding="async" alt="" />
+        {#if r.icon && !brokenIcons.includes(r.icon)}
+          <img src={r.icon} width="64" height="64" loading="lazy" decoding="async" alt="" onerror={() => (brokenIcons = [...brokenIcons, r.icon])} />
         {:else}
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
         {/if}
         <span class="mp-count"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> {formatDownloads(r.downloads)}</span>
-      </div>
-      <div class="cv-icon">
-        {#if r.icon}
-          <img src={r.icon} loading="lazy" decoding="async" alt="" />
-        {:else}
-          <div class="modpack-icon-fallback"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
-        {/if}
       </div>
       <div class="cv-body">
         <div class="cv-title" title={r.title}>{r.title}</div>

@@ -14,7 +14,9 @@
    * did. The 2D static-image mode (mc-heads.net body render, crafatar
    * fallback) is kept intact as-is.
    *
-   * No scoped <style>: .skin-viewer/.skin-stage/.skin-body/.skin-canvas/
+   * A local skin (or a player with no uuid) is drawn flat by `SkinFront`.
+ *
+ * No scoped <style>: .skin-viewer/.skin-stage/.skin-body/.skin-canvas/
    * .skin-loading/.spinner/.skin-pills/.skin-pill/.skin-pill-sep all live
    * in app.css.
    */
@@ -31,6 +33,7 @@
     type Object3D,
   } from 'three'
   import { SkinViewer as GlSkinViewer, WalkingAnimation } from 'skinview3d'
+  import SkinFront from './SkinFront.svelte'
 
   let {
     uuid = '',
@@ -43,6 +46,7 @@
     hidePills = false,
     mode: controlledMode,
     onModeChange,
+    slim,
   }: {
     uuid?: string
     username?: string
@@ -56,6 +60,8 @@
     /** Controlled 2D/3D mode; when set, the parent owns the toggle. */
     mode?: string
     onModeChange?: (next: string) => void
+    /** Arm width chosen by the parent; overrides the saved Steve/Alex setting. */
+    slim?: boolean
   } = $props()
 
   // Seeded from settings exactly as `OnInitialized` did. A parent-supplied
@@ -71,6 +77,7 @@
 
   let model = $state(untrack(() => settings.SkinViewerModel) || 'default')
   let capeMode = $state(untrack(() => settings.SkinViewerCapeMode) || 'cape') // cape | elytra | off
+  const shownModel = $derived(slim === undefined ? model : slim ? 'slim' : 'default')
   let ready = $state(false)
   let failed = $state(false)
 
@@ -262,13 +269,21 @@
     canvasEl.style.height = '100%'
   }
 
+  /** 3D could not start: go back to flat, and tell a parent that owns the toggle. */
+  function fallBackTo2d() {
+    failed = true
+    mode = '2d'
+    if (onModeChange) onModeChange('2d')
+    else onChange({ ...settings, SkinViewerMode: '2d' })
+  }
+
   // (Re)build the 3D scene whenever we're in 3D mode and the relevant
   // inputs change — mirrors `Init3d`/`_need3dInit` from the original.
   $effect(() => {
     const skinUrl = skinTextureUrl
     const cape = capeMode === 'off' ? '' : capeUrl
     const capeEquip = capeMode === 'elytra' ? 'elytra' : 'cape'
-    const currentModel = model
+    const currentModel = shownModel
 
     if (mode !== '3d' || !canvasEl) {
       disposeViewer()
@@ -279,6 +294,7 @@
     failed = false
 
     let cancelled = false
+    let resize: ResizeObserver | undefined
     disposeViewer()
 
     try {
@@ -291,6 +307,10 @@
       v.renderer.debug.checkShaderErrors = false
       viewer = v
       fitCanvas(v)
+      if (canvasEl.parentElement) {
+        resize = new ResizeObserver(() => fitCanvas(v))
+        resize.observe(canvasEl.parentElement)
+      }
 
       v.loadSkin(skinUrl, { model: currentModel === 'slim' ? 'slim' : 'default' })
         .then(() => {
@@ -312,18 +332,15 @@
         })
         .catch(() => {
           if (cancelled) return
-          failed = true
-          mode = '2d'
-          onChange({ ...settings, SkinViewerMode: '2d' })
+          fallBackTo2d()
         })
     } catch {
-      failed = true
-      mode = '2d'
-      onChange({ ...settings, SkinViewerMode: '2d' })
+      fallBackTo2d()
     }
 
     return () => {
       cancelled = true
+      resize?.disconnect()
     }
   })
 
@@ -365,6 +382,10 @@
       {#if !ready}
         <div class="skin-loading"><span class="spinner"></span></div>
       {/if}
+    {:else if localSkinUrl || !cleanUuid}
+      <div class="skin-flat">
+        <SkinFront src={localSkinUrl} slim={shownModel === 'slim'} label="{displayName} skin" />
+      </div>
     {:else}
       <img
         class="skin-body"
@@ -402,6 +423,11 @@
 </div>
 
 <style>
+  .skin-flat {
+    position: absolute;
+    inset: 16px;
+  }
+
   /* responsive skin-canvas sizing — the canvas is styled to fill its parent */
   :global(.skin-canvas) {
     display: block;

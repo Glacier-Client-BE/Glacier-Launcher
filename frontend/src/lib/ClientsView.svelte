@@ -677,7 +677,7 @@
     color: var(--accent);
   }
   .cv-menu-item.is-danger {
-    color: #ff8a8a;
+    color: var(--danger-text);
   }
   .cv-menu-item:disabled {
     opacity: 0.5;

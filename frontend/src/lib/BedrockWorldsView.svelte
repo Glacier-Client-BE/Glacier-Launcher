@@ -328,7 +328,7 @@ loadMarketplaceReminderDismissed()
   .bw-card dl div { display: flex; justify-content: space-between; }
   .bw-card dt { color: var(--text-dim); }
   .bw-card dd { margin: 0; }
-  .bw-card .bw-flag { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--orange); }
+  .bw-card .bw-flag { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--warn-text); }
   .bw-card .bw-flag i { width: 7px; height: 7px; border-radius: 999px; background: var(--orange); flex: none; }
   .bw-link { height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: var(--bg-item); border: 1px solid var(--line-strong); color: var(--text-muted); font: 600 12px inherit; font-family: inherit; cursor: pointer; }
   .bw-link:hover { background: var(--bg-item-hover); color: var(--text); }
@@ -443,7 +443,7 @@ loadMarketplaceReminderDismissed()
   }
   .bw-actions .lib-more.is-danger {
     border-color: rgba(240, 71, 71, 0.32);
-    color: #ff8a8a;
+    color: var(--danger-text);
   }
   .bw-menu {
     position: absolute;

@@ -279,7 +279,7 @@
   {#if isLoading}
     <ListSkeleton rows={4} />
   {:else}
-  <span class="panel-section-label">Worlds ({instanceName})</span>
+  <span class="panel-section-label">Worlds · {worlds.length}</span>
   {#if worlds.length === 0}
     <div class="empty-state">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>
@@ -538,7 +538,7 @@
     flex: none;
     width: 34px;
     padding: 0;
-    color: var(--red);
+    color: var(--danger-text);
   }
   .bk-card-actions :global(button.btn-primary) {
     background: var(--accent);

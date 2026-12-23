@@ -73,6 +73,7 @@ impl CurseForgeClient {
         query: &str,
         page_size: u32,
         page: u32,
+        target: Option<&crate::ModTarget>,
     ) -> Result<CfSearchResult> {
         let mut url = format!(
             "{BASE_URL}/v1/mods/search?gameId={game_id}&pageSize={page_size}&index={}&sortField=2&sortOrder=desc",
@@ -84,6 +85,7 @@ impl CurseForgeClient {
         if !query.trim().is_empty() {
             url.push_str(&format!("&searchFilter={}", urlencoding_encode(query)));
         }
+        url.push_str(&target_filter(target));
 
         let json = self.get_json(&url).await?;
         let addons = json
@@ -111,19 +113,7 @@ impl CurseForgeClient {
         target: Option<&crate::ModTarget>,
     ) -> Result<Vec<CfFile>> {
         let mut url = format!("{BASE_URL}/v1/mods/{mod_id}/files?pageSize=20");
-        if let Some(target) = target {
-            url.push_str(&format!(
-                "&gameVersion={}",
-                urlencoding_encode(&target.game)
-            ));
-            // Quilt also runs Fabric mods, which this filter would drop.
-            if let Some(loader) = target
-                .curseforge_loader()
-                .filter(|_| target.loader != "quilt")
-            {
-                url.push_str(&format!("&modLoaderType={loader}"));
-            }
-        }
+        url.push_str(&target_filter(target));
         let json = self.get_json(&url).await?;
         let files = json
             .get("data")
@@ -201,6 +191,22 @@ impl CurseForgeClient {
             game_versions: game_versions_of(item),
         }))
     }
+}
+
+/// The query part that limits a search or a file list to what `target` can load.
+fn target_filter(target: Option<&crate::ModTarget>) -> String {
+    let Some(target) = target else {
+        return String::new();
+    };
+    let mut filter = format!("&gameVersion={}", urlencoding_encode(&target.game));
+    // Quilt also runs Fabric mods, which this filter would drop.
+    if let Some(loader) = target
+        .curseforge_loader()
+        .filter(|_| target.loader != "quilt")
+    {
+        filter.push_str(&format!("&modLoaderType={loader}"));
+    }
+    filter
 }
 
 fn parse_addon(item: &Value) -> CfAddon {
@@ -431,5 +437,22 @@ mod tests {
             url,
             "https://edge.forgecdn.net/files/2452/473/jei-1.19.2.jar"
         );
+    }
+
+    #[test]
+    fn a_target_limits_version_and_loader_but_quilt_keeps_fabric_mods() {
+        let target = |loader: &str| crate::ModTarget {
+            game: "1.21.11".into(),
+            loader: loader.into(),
+        };
+        assert_eq!(
+            target_filter(Some(&target("fabric"))),
+            "&gameVersion=1.21.11&modLoaderType=4"
+        );
+        assert_eq!(
+            target_filter(Some(&target("quilt"))),
+            "&gameVersion=1.21.11"
+        );
+        assert_eq!(target_filter(None), "");
     }
 }

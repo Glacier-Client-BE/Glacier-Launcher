@@ -140,7 +140,7 @@ window.setAccentColor = (color) => {
     const hex = color.replace('#', '');
     const r = parseInt(hex.slice(0,2),16), g = parseInt(hex.slice(2,4),16), b = parseInt(hex.slice(4,6),16);
     document.documentElement.style.setProperty('--accent', color);
-    document.documentElement.style.setProperty('--accent-hover', color);
+    document.documentElement.style.setProperty('--accent-hover', `color-mix(in srgb, ${color} 86%, var(--text))`);
     document.documentElement.style.setProperty('--accent-glow', `rgba(${r},${g},${b},0.42)`);
     document.documentElement.style.setProperty('--accent-bg',   `rgba(${r},${g},${b},0.10)`);
 };

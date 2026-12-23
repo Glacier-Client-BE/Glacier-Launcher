@@ -748,7 +748,7 @@
   .hmb-badge {
     font-size: 11px;
     font-weight: 500;
-    color: var(--orange);
+    color: var(--warn-text);
   }
   .hmb-head .panel-section-label {
     font-size: 12px;
@@ -771,6 +771,6 @@
     color: var(--text-muted);
   }
   .hmb .hmb-msg.error {
-    color: var(--red);
+    color: var(--danger-text);
   }
 </style>

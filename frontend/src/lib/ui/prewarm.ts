@@ -50,7 +50,7 @@ const PANEL_TO_VIEW: Record<string, string> = {
   'java-screenshots': 'JavaScreenshotsView',
   'instance-wizard': 'InstanceWizard',
   'instance-detail': 'InstanceDetailView',
-  'modrinth-browse-v2': 'ModrinthBrowseV2',
+  'system-check': 'SystemCheckView',
   'sync-packs': 'SyncPacksView',
   utilities: 'UtilitiesView',
   clientlibrary: 'ClientLibraryView',

@@ -99,7 +99,7 @@
   font-family: var(--font-mono, ui-monospace, monospace);
 }
 .horizon-view .setting-hint.is-error {
-  color: var(--red);
+  color: var(--danger-text);
 }
 .horizon-view .setting-hint.truncate {
   overflow: hidden;

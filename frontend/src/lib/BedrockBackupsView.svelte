@@ -14,7 +14,7 @@
  */
 import { invoke } from '@tauri-apps/api/core'
 import { untrack } from 'svelte'
-import { UTILITIES } from './components/SubTabs.svelte'
+import UtilitySections from './components/UtilitySections.svelte'
 import type { BedrockInstance } from './settings'
 import { formatSize, formatRelativeTime, parentDir } from './format'
 import { swr, peek, invalidate } from './ui/swr'
@@ -324,17 +324,19 @@ loadMarketplaceReminderDismissed()
 </script>
 
 <style>
-  .bb-notice {
+  /* Three classes so the global `.notice-bar.is-info` tint cannot fade the text. */
+  .notice-bar.bb-notice {
     margin: 0;
     padding: 12px 16px;
     border-radius: 12px;
     background: var(--bg-raised);
-    color: var(--text-muted);
-    font-size: 12px;
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
     display: flex;
     align-items: center;
     gap: 12px;
-    border: 0;
+    border: 1px solid var(--line-strong);
   }
   .bb-body { padding: 20px 24px; gap: 16px; }
   .bb-body :global(.cv-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -390,7 +392,7 @@ loadMarketplaceReminderDismissed()
   }
   .more-menu-item:hover { background: var(--bg-item-hover); }
   .more-menu-item:disabled { opacity: 0.5; cursor: default; }
-  .more-menu-item.is-danger { color: var(--red); }
+  .more-menu-item.is-danger { color: var(--danger-text); }
   .bb-more { display: flex; justify-content: center; padding: 12px 0; }
 
   .bb-choices {
@@ -423,7 +425,6 @@ loadMarketplaceReminderDismissed()
     background: color-mix(in srgb, var(--accent) 18%, transparent);
     color: var(--text);
   }
-  nav.settings-nav-rail { width: 258px; flex: none; }
   .bb-body .cv-card { display: flex; flex-direction: column; }
   .bb-cover { position: relative; height: 80px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--bg-raised); color: var(--text-muted); }
   .bb-cover .cv-btn { position: absolute; top: 8px; right: 8px; }
@@ -435,7 +436,7 @@ loadMarketplaceReminderDismissed()
   .bb-body .cv-actions .btn-sm.is-danger { background: var(--red); color: #fff; }
   .bb-body .cv-actions .bb-x { width: 32px; padding: 0; justify-content: center; }
   .bb-body .cv-actions .lib-more { width: 32px; height: 32px; border-radius: 10px; background: var(--bg-inset); color: var(--text-muted); display: flex; align-items: center; justify-content: center; }
-  .bb-body .cv-desc.warning-text { font-size: 12px; color: var(--orange); margin: 0; }
+  .bb-body .cv-desc.warning-text { font-size: 12px; color: var(--warn-text); margin: 0; }
 </style>
 
 <!-- `.panel-overlay` and `.panel-handle` are supplied once by App.svelte
@@ -474,18 +475,7 @@ loadMarketplaceReminderDismissed()
 <PanelHeader title={t('label.backups')} subtitle="Bedrock worlds and packs" onBack={onBack} extraActions={headerActions} />
 
 <div class="settings-layout">
-  <nav class="settings-nav-rail" aria-label={t('tt.utilitiesSections')}>
-    {#each UTILITIES as nav (nav.key)}
-      <button
-        type="button"
-        class="settings-nav-btn {nav.key === 'backups' ? 'active' : ''}"
-        onclick={() => onNavigate(nav.key, 'utilities')}
-        onmousedown={(e) => e.stopPropagation()}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{#if nav.key === 'backups'}<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>{:else if nav.key === 'photos'}<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>{:else}<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>{/if}</svg> {nav.label}
-      </button>
-    {/each}
-  </nav>
+  <UtilitySections active="backups" onSelect={(key) => onNavigate(key, 'utilities')} />
 
   <div class="settings-content">
 <div class="panel-body bb-body">
@@ -496,7 +486,7 @@ loadMarketplaceReminderDismissed()
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
       <span class="bb-grow"
         >Heads up: marketplace-purchased content (maps, skin packs, texture packs bought in-game)
-        isn't included when you export or back up a world locally — only your own saves and
+        isn't included when you export or back up a world locally. Only your own saves and
         installed add-ons are.</span
       >
       <button
@@ -598,9 +588,6 @@ loadMarketplaceReminderDismissed()
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>
       <span>{t('empty.noBackupsYet')}</span>
       <small>{t('empty.snapshotYourWorldsPacksBeforeRisky')}</small>
-      <button type="button" class="btn-sm btn-primary" disabled={isCreatingBackup} onclick={createBedrockBackup} onmousedown={(e) => e.stopPropagation()}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Back up now
-      </button>
     </div>
   {:else}
     {#if compareMode}
@@ -646,15 +633,15 @@ loadMarketplaceReminderDismissed()
           <svg class="bb-cover-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v4H3zM5 11v9h14v-9M10 15h4"/></svg>
         </div>
         <div class="cv-body">
-          <div class="cv-title" title={backup.name}>{backup.name}</div>
-          <div class="cv-sub" title={sub}>{sub}</div>
+          <div class="cv-title" data-tooltip={backup.name}>{backup.name}</div>
+          <div class="cv-sub">{sub}</div>
           {#if _confirmRestoreBackupPath === backup.file_path}
             <p class="cv-desc warning-text">This overwrites your current worlds &amp; packs.</p>
           {/if}
           <div class="cv-actions">
             {#if _confirmRestoreBackupPath === backup.file_path}
               <button type="button" class="btn-sm is-danger" disabled={isBusy('restore-backup')} onclick={() => restoreBedrockBackup(backup)} onmousedown={(e) => e.stopPropagation()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Restore</button>
-              <button type="button" class="btn-sm bb-x" aria-label="Cancel" title="Cancel" onclick={cancelRestoreBackup} onmousedown={(e) => e.stopPropagation()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+              <button type="button" class="btn-sm bb-x" aria-label="Cancel" data-tooltip="Cancel" onclick={cancelRestoreBackup} onmousedown={(e) => e.stopPropagation()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
             {:else}
               <details class="more-menu">
                 <summary class="lib-more" aria-label="More actions" data-tooltip="More actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg></summary>
