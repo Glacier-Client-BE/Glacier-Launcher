@@ -5,7 +5,7 @@
    *
    * Cost: shows a saved picture of the posed model. The 3D library and its
    * WebGL context (which can freeze the window for 2 seconds while the driver
-   * compiles) start only to take that picture once a day, or when the pointer
+   * compiles) start only when the skin itself has changed, or when the pointer
    * is over the figure to turn it. Nothing animates on its own.
    */
   import { onDestroy } from 'svelte'
@@ -35,8 +35,7 @@
 
   /** The picture of the last skin shown, kept across visits and restarts. */
   const PICTURE_KEY = 'glacier.homeSkin'
-  const PICTURE_MAX_AGE_MS = 24 * 60 * 60 * 1000
-  type Picture = { key: string; at: number; data: string }
+  type Picture = { key: string; texture: string; data: string }
 
   let canvasEl = $state<HTMLCanvasElement>()
   let picture = $state('')
@@ -69,7 +68,14 @@
     skinUrl = uuid ? `https://mc-heads.net/skin/${uuid}${v > 0 ? `?v=${v}` : ''}` : ''
   })
 
+  /** Goes up whenever the viewer is thrown away; older work then stops. */
+  let generation = 0
+  /** The one viewer being built or shown, shared by the picture and the pointer. */
+  let starting: Promise<Viewer | null> | null = null
+
   function dispose() {
+    generation++
+    starting = null
     try {
       viewer?.dispose()
     } catch {
@@ -88,10 +94,24 @@
     }
   }
 
+  /** The skin image itself, so a skin changed anywhere else is noticed too. */
+  async function fetchTexture(url: string): Promise<string> {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`skin: ${res.status}`)
+    const blob = await res.blob()
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as string)
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(blob)
+    })
+  }
+
   /** Builds the posed 3D model on the canvas and draws one frame of it. */
-  async function startViewer(el: HTMLCanvasElement, url: string, model: 'slim' | 'default', wanted: () => boolean) {
+  async function build(el: HTMLCanvasElement, url: string, model: 'slim' | 'default') {
+    const mine = generation
     const { SkinViewer } = await import('skinview3d')
-    if (!wanted()) return null
+    if (mine !== generation) return null
     const v = new SkinViewer({ canvas: el, width: 210, height: 290 }) as unknown as Viewer
     // Asking the driver for compile errors makes it finish compiling first.
     v.renderer.debug.checkShaderErrors = false
@@ -103,7 +123,7 @@
     v.playerObject.rotation.y = 0.45
     viewer = v
     await v.loadSkin(url, { model })
-    if (!wanted()) return null
+    if (mine !== generation) return null
     v.renderPaused = true
     v.render()
     return v
@@ -116,31 +136,35 @@
     dispose()
     picture = ''
     if (!url || !el) return
+    const mine = generation
     const key = `${model} ${url}`
     const saved = savedPicture(key)
     picture = saved?.data ?? ''
-    if (saved && Date.now() - saved.at < PICTURE_MAX_AGE_MS) return
-    let cancelled = false
-    // A fresh picture can wait until the window has settled; a first one can't.
+    // Checking for a new skin can wait until the window has settled; a first
+    // picture can't.
     const timer = setTimeout(
       async () => {
         try {
-          const v = await startViewer(el, url, model, () => !cancelled)
+          const texture = await fetchTexture(url)
+          if (mine !== generation || saved?.texture === texture) return
+          const v = await (starting ??= build(el, texture, model))
           if (!v) return
+          // The pointer may have started this viewer with the older image.
+          await v.loadSkin(texture, { model })
+          if (mine !== generation) return
+          v.render()
           // Right after render(), before the browser clears the drawing buffer.
           picture = el.toDataURL('image/png')
-          localStorage.setItem(PICTURE_KEY, JSON.stringify({ key, at: Date.now(), data: picture } satisfies Picture))
-          if (!live) dispose()
+          localStorage.setItem(PICTURE_KEY, JSON.stringify({ key, texture, data: picture } satisfies Picture))
+          if (!live && !hovered) dispose()
         } catch {
-          if (!cancelled) dispose()
+          // Offline: the saved picture stays.
+          if (mine === generation && !live) dispose()
         }
       },
       saved ? 5000 : 0,
     )
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
+    return () => clearTimeout(timer)
   })
 
   // The pointer is over the figure: swap the picture for the model and draw.
@@ -151,15 +175,15 @@
       viewer.renderPaused = !on || paused
       return
     }
-    if (!on || paused || viewer || !canvasEl || !skinUrl) return
-    const url = skinUrl
+    if (!on || paused || !canvasEl || !skinUrl) return
+    const mine = generation
     try {
-      const v = await startViewer(canvasEl, url, slim ? 'slim' : 'default', () => skinUrl === url && !!canvasEl)
-      if (!v) return
+      const v = await (starting ??= build(canvasEl, skinUrl, slim ? 'slim' : 'default'))
+      if (!v || mine !== generation) return
       live = true
       v.renderPaused = !hovered || paused
     } catch {
-      dispose()
+      if (mine === generation) dispose()
     }
   }
   $effect(() => {

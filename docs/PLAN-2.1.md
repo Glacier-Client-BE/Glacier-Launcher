@@ -54,7 +54,9 @@ Found in the screen pass, to be scheduled:
 
 | | Before | After |
 |---|---|---|
-| Opening a screen from Home | 74-2,976 ms, two freezes of about 2 s | 41-93 ms, no freeze |
+| Opening a screen from Home, same conditions | 50-1,737 ms, freezes of 1.3 s and 1.0 s (2 s each when cold) | 45-92 ms, no freeze |
+| First hover over the Home character | - | one hitch of about 0.4 s: the 3D cost moved here |
+| Start until the window exists, 3 runs in turns | 2,310 / 913 / 989 ms | 1,823 / 860 / 881 ms |
 | "Is Minecraft installed?" (Home, every Bedrock launch) | 1,228-2,125 ms through PowerShell | 8 ms from the registry |
 | Backend calls to open Bedrock Instances | 832 | 5 |
 | Dragging a slider 50 steps (UI test) | 50 full settings writes | 2 |
@@ -63,7 +65,9 @@ Found in the screen pass, to be scheduled:
 Also fixed: every visit to Home contacted Discord, and every update check bypassed its own cache and used up GitHub's hourly limit.
 Rule from now on: measure the optimised build. The developer build runs with optimisation switched off.
 
-Left for later: tokens are still readable in `settings.json`; encrypting them with Windows' own key store fits Phase 6.
+**Not tested for real:** downloading and running a launcher update (S5), Bedrock version switching (S7). The support bundle was checked with real settings but without game logs; removing tokens from logs is covered by unit tests only.
+
+Left for later: tokens are still readable in `settings.json`; encrypting them with Windows' own key store fits Phase 6. Settings files exported before Phase 2 (`Glacier Launcher/exports`) still hold tokens; deleting them is the user's decision. The reachability script sometimes misses "Import from another launcher", which works by hand; fix that before Phase 3 uses it as a gate.
 
 ## 1. Where things stand (before Phase 1)
 

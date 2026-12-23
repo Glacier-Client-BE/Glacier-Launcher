@@ -884,7 +884,11 @@ fn load_from_disk(path: &Path, legacy_path: &Path) -> gl_persistence::Result<Lau
 }
 
 fn write_to_disk(path: &Path, settings: &LauncherSettings) -> gl_persistence::Result<()> {
-    gl_persistence::save(path, SETTINGS_SCHEMA_VERSION, settings)
+    gl_persistence::save(path, SETTINGS_SCHEMA_VERSION, settings)?;
+    // The copy follows every save: an older one would keep the tokens of an
+    // account that has signed out, and could sign it back in. Best effort.
+    let _ = gl_persistence::save(&backup_path(path), SETTINGS_SCHEMA_VERSION, settings);
+    Ok(())
 }
 
 fn default_true_setting() -> bool {
@@ -1049,13 +1053,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let (path, legacy) = (dir.join("settings.json"), dir.join("legacy.json"));
         write_to_disk(&path, &signed_in()).unwrap();
-        // A normal start makes the copy.
         assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
 
         std::fs::write(&path, "{ \"schema_version\": 1, \"da").unwrap();
         assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
         // And the repaired file is readable again by itself.
         assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
+
+        // Signing out must not leave the tokens behind in the copy.
+        let out = LauncherSettings::default();
+        write_to_disk(&path, &out).unwrap();
+        std::fs::write(&path, "{").unwrap();
+        assert_eq!(load_from_disk(&path, &legacy).unwrap(), out);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
