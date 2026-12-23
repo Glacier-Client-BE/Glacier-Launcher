@@ -8,6 +8,8 @@
 // Every backend call is intercepted: only read-only commands reach the app, so a
 // click can never install, delete, launch, save or open anything.
 //   Without the app: node scripts/reachability.mjs --static
+// A screen listed as ok was really opened. On a slow PC a MISS can be a click that
+// came too early, so repeat the run (TRACE=1 shows every click) before believing one.
 // Exit code 0 = every screen reachable, 1 = something is not, 2 = could not run.
 
 const SHARED = ['skinlibrary', 'profile', 'stats', 'logs', 'downloads', 'news', 'settings', 'credits']
@@ -134,6 +136,14 @@ async function keepEdition(requestId, { responseStatusCode, responseHeaders }) {
     body: Buffer.from(JSON.stringify(settings)).toString('base64'),
   })
 }
+// Tauri falls back to WebView2's own message channel when a request fails (every
+// reload fails a few), and requests are all this script can block. So that
+// channel is switched off before any page code runs, on every load.
+const NO_FALLBACK = `(() => {
+  const off = () => { window.__fallbackCalls = (window.__fallbackCalls ?? 0) + 1 }
+  window.chrome.webview.postMessage = off
+  window.__fallbackOff = () => window.chrome.webview.postMessage === off
+})()`
 const evaluate = async (expression) => {
   const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
@@ -241,6 +251,7 @@ async function restart(edition) {
     await new Promise((r) => setTimeout(r, 200))
     if (await evaluate("typeof window.__glView === 'function' && !!document.querySelector('.edition-tab')").catch(() => false)) break
   }
+  if (!(await evaluate('window.__fallbackOff?.() === true'))) throw new Error('Could not switch off the fallback channel, so clicks would not be safe.')
   await evaluate(`(${install.toString()})()`)
   await evaluate("window.__reach.open('home')")
   if (!(await evaluate(`window.__reach.edition(${JSON.stringify(edition)})`))) throw new Error('No visible edition tab for ' + edition)
@@ -336,6 +347,8 @@ let failed = false
 let storage = null
 try {
   if ((await evaluate('typeof window.__glView')) !== 'function') throw new Error('window.__glView is missing: is this a dev build?')
+  await send('Page.enable')
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_FALLBACK })
   await send('Fetch.enable', { patterns: [{ urlPattern: '*ipc.localhost*' }] })
   exceptions.clear()
   // View modes and the picked Java client live in localStorage, which no IPC

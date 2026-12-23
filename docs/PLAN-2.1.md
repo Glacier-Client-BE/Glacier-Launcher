@@ -10,7 +10,9 @@ Bedrock, Java and Horizon better than any of the eight competitors does its own 
 **Phase 1 done (2026-12-23), on the local branch `update/2.1`.** Both copies are merged. Rust compiles, lint is clean, all Rust
 tests pass, and the UI has 0 type errors.
 
-Reachability baseline (same at 1280×800 and 720×480; `scripts/reachability.mjs`): Java 22 of 23, Bedrock 19 of 24, Horizon 11 of 14.
+Reachability baseline at 1280×800 and 720×480 (`scripts/reachability.mjs`): Java 22 of 23, Bedrock 19 of 24, Horizon 11 of 14.
+At 720×480 the script itself reached 21 in Java: it missed "Import from another launcher" twice, which opens fine when clicked by hand.
+The script needs that fixed before it can serve as a pass/fail gate in Phase 3.
 Still unreachable: Pack tools (Bedrock, Java), Profile, Play stats and Logs (Bedrock, Horizon), LeviLamina mods (Bedrock).
 A pass here means "reachable by some visible route", not "easy to find": the other rows of section 3b still stand.
 
@@ -20,6 +22,16 @@ Fixed along the way:
 - The "follow Windows" theme only worked while Theme Studio was open.
 - The doctor ran its administrator script from a temp file another program could swap, did not check the signature of the runtime
   it installs, offered to exclude the whole launcher folder from Defender, and reported GameInput as missing when it was installed.
+
+- The version is now 2.1.0. At 2.0.0, a release build of this branch would have replaced itself with the published 2.0.1.
+
+Not proven yet:
+- No game was launched after the merge, although the Java and Bedrock launch, playtime, tray and injection-delay code changed.
+- The doctor's administrator repair was rewritten but never run.
+- Client update checks showed "Couldn't check": GitHub's hourly limit was used up during testing. Recheck in Phase 3.
+
+Left out of the merge because the redesign replaces them (all recoverable from commit `19794c4`): the old Home widgets, the flat
+front/back skin preview, and virtual scrolling in Java mods and screenshots. `VirtualList.svelte` is kept for Phase 6, unused for now.
 
 Found in the screen pass, to be scheduled:
 - **Phase 2 (with S5):** the launcher downloads its own update again on every start, even when it already has the file.

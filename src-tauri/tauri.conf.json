@@ -1,7 +1,7 @@
 {
   "$schema": "../frontend/node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Glacier Launcher",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "identifier": "com.glacierclient.launcher",
   "build": {
     "frontendDist": "../frontend/dist",
