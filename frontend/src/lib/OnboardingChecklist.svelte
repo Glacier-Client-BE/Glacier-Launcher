@@ -7,6 +7,9 @@
   // items as the corresponding settings state becomes true — no separate
   // "mark done" action needed.
   import type { LauncherSettings } from './settings'
+  import SystemDoctorPanel from './SystemDoctorPanel.svelte'
+
+  let showDoctor = $state(false)
 
   let {
     settings,
@@ -112,9 +115,30 @@
       {/if}
     {/each}
   </div>
+  <div class="onboarding-checklist-doctor">
+    {#if showDoctor}
+      <SystemDoctorPanel onDismiss={() => (showDoctor = false)} />
+    {:else}
+      <button type="button" class="onboarding-checklist-doctor-toggle" onclick={() => (showDoctor = true)}>
+        <i class="fa-solid fa-stethoscope"></i> Check this PC for missing requirements
+      </button>
+    {/if}
+  </div>
 </div>
 
 <style>
+  .onboarding-checklist-doctor {
+    margin-top: 10px;
+  }
+  .onboarding-checklist-doctor-toggle {
+    border: 1px dashed var(--border, rgba(255, 255, 255, 0.15));
+    background: transparent;
+    color: inherit;
+    border-radius: 8px;
+    padding: 6px 10px;
+    cursor: pointer;
+    font-size: 0.9em;
+  }
   /* N5100-safe: opacity/transform-only motion, no box-shadow or filter animation. */
   .onboarding-checklist-card.onboarding-checklist-card {
     margin: 0;

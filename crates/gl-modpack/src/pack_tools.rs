@@ -98,7 +98,9 @@ pub fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
 }
 
 fn is_texture(name: &str) -> bool {
-    name.starts_with("assets/") && name.contains("/textures/") && name.to_ascii_lowercase().ends_with(".png")
+    name.starts_with("assets/")
+        && name.contains("/textures/")
+        && name.to_ascii_lowercase().ends_with(".png")
 }
 
 /// Finds the pack's root: `pack.mcmeta` (Java) or `manifest.json` (Bedrock)
@@ -112,10 +114,11 @@ pub fn root_prefix(names: &[String]) -> Option<String> {
     // A pack zipped with its folder: everything sits one level down.
     names
         .iter()
-        .filter_map(|n| n.split_once('/').map(|(dir, rest)| (dir, rest)))
+        .filter_map(|n| n.split_once('/'))
         .find(|(dir, rest)| {
             let base = format!("{dir}/");
-            (*rest == "pack.mcmeta" || *rest == "manifest.json") && names.iter().any(|n| n.starts_with(&base))
+            (*rest == "pack.mcmeta" || *rest == "manifest.json")
+                && names.iter().any(|n| n.starts_with(&base))
         })
         .map(|(dir, _)| format!("{dir}/"))
 }
@@ -125,7 +128,12 @@ pub fn check_pack(path: &Path) -> io::Result<PackReport> {
     let file_size = std::fs::metadata(path)?.len();
     let mut archive = open(path)?;
     let names: Vec<String> = (0..archive.len())
-        .filter_map(|i| archive.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.into_owned())))
+        .filter_map(|i| {
+            archive
+                .by_index(i)
+                .ok()
+                .and_then(|e| e.name().ok().map(|n| n.into_owned()))
+        })
         .filter(|n| !n.ends_with('/'))
         .collect();
     let mut issues = Vec::new();
@@ -133,16 +141,20 @@ pub fn check_pack(path: &Path) -> io::Result<PackReport> {
     if junk_files > 0 {
         issues.push(Issue {
             level: Level::Info,
-            message: format!("{junk_files} junk file(s) (system and macOS metadata). Shrink drops them."),
+            message: format!(
+                "{junk_files} junk file(s) (system and macOS metadata). Shrink drops them."
+            ),
         });
     }
 
     let prefix = root_prefix(&names);
     // OptiFine packs keep their rules under optifine/ and need OptiFine itself,
     // so the vanilla pack_format and texture warnings don't apply to them.
-    let optifine = prefix
-        .as_deref()
-        .is_some_and(|p| names.iter().any(|n| n.starts_with(&format!("{p}optifine/"))));
+    let optifine = prefix.as_deref().is_some_and(|p| {
+        names
+            .iter()
+            .any(|n| n.starts_with(&format!("{p}optifine/")))
+    });
     let mut kind = PackKind::Unknown;
     let mut pack_format = None;
     let mut description = String::new();
@@ -204,7 +216,9 @@ pub fn check_pack(path: &Path) -> io::Result<PackReport> {
     let mut bad_png = 0;
     for name in names.iter().filter(|n| !is_junk(n)) {
         let lower = name.to_ascii_lowercase();
-        let is_icon = prefix.as_deref().is_some_and(|p| name == &format!("{p}pack.png"));
+        let is_icon = prefix
+            .as_deref()
+            .is_some_and(|p| name == &format!("{p}pack.png"));
         if lower.ends_with(".png") {
             let mut bytes = Vec::new();
             if let Ok(mut e) = archive.by_name(name) {
@@ -234,7 +248,9 @@ pub fn check_pack(path: &Path) -> io::Result<PackReport> {
     if bad_json > 0 {
         issues.push(Issue {
             level: Level::Error,
-            message: format!("{bad_json} JSON file(s) can't be read; the game skips or rejects them."),
+            message: format!(
+                "{bad_json} JSON file(s) can't be read; the game skips or rejects them."
+            ),
         });
     }
     if bad_png > 0 {
@@ -258,7 +274,8 @@ pub fn check_pack(path: &Path) -> io::Result<PackReport> {
         if optifine {
             issues.push(Issue {
                 level: Level::Info,
-                message: "An OptiFine pack: it changes the game only when OptiFine is installed.".into(),
+                message: "An OptiFine pack: it changes the game only when OptiFine is installed."
+                    .into(),
             });
         } else {
             issues.push(Issue {
@@ -267,8 +284,17 @@ pub fn check_pack(path: &Path) -> io::Result<PackReport> {
             });
         }
     }
-    if !issues.iter().any(|i| i.level == Level::Error) && issues.iter().all(|i| i.level == Level::Info) && prefix.is_some() {
-        issues.insert(0, Issue { level: Level::Info, message: "Looks good: the game can load it.".into() });
+    if !issues.iter().any(|i| i.level == Level::Error)
+        && issues.iter().all(|i| i.level == Level::Info)
+        && prefix.is_some()
+    {
+        issues.insert(
+            0,
+            Issue {
+                level: Level::Info,
+                message: "Looks good: the game can load it.".into(),
+            },
+        );
     }
     issues.sort_by_key(|i| match i.level {
         Level::Error => 0,
@@ -316,9 +342,16 @@ fn decode_plain(bytes: &[u8]) -> Option<(Vec<u8>, png::Info<'static>)> {
     let info = reader.info().clone();
     let plain_color = matches!(
         info.color_type,
-        png::ColorType::Grayscale | png::ColorType::GrayscaleAlpha | png::ColorType::Rgb | png::ColorType::Rgba
+        png::ColorType::Grayscale
+            | png::ColorType::GrayscaleAlpha
+            | png::ColorType::Rgb
+            | png::ColorType::Rgba
     );
-    if !plain_color || info.bit_depth != png::BitDepth::Eight || info.interlaced || info.trns.is_some() {
+    if !plain_color
+        || info.bit_depth != png::BitDepth::Eight
+        || info.interlaced
+        || info.trns.is_some()
+    {
         return None;
     }
     if (info.width as u64) * (info.height as u64) > MAX_RECOLOR_PIXELS {
@@ -338,10 +371,17 @@ pub fn sibling_output(src: &Path, tag: &str) -> std::path::PathBuf {
 /// Like [`sibling_output`], with the extension given (`zip`, `mcpack`).
 pub fn sibling_output_ext(src: &Path, tag: &str, ext: &str) -> std::path::PathBuf {
     let dir = src.parent().unwrap_or_else(|| Path::new("."));
-    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "pack".into());
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "pack".into());
     let mut n = 0;
     loop {
-        let name = if n == 0 { format!("{stem} ({tag}).{ext}") } else { format!("{stem} ({tag} {n}).{ext}") };
+        let name = if n == 0 {
+            format!("{stem} ({tag}).{ext}")
+        } else {
+            format!("{stem} ({tag} {n}).{ext}")
+        };
         let candidate = dir.join(name);
         if !candidate.exists() {
             return candidate;
@@ -360,7 +400,9 @@ fn rewrite_zip(
     mut transform: impl FnMut(&str, Vec<u8>) -> (Vec<u8>, bool),
 ) -> io::Result<(usize, usize)> {
     if src == dst {
-        return Err(invalid("The output must be a different file from the pack."));
+        return Err(invalid(
+            "The output must be a different file from the pack.",
+        ));
     }
     let mut archive = open(src)?;
     let tmp = dst.with_extension("zip.tmp");
@@ -373,7 +415,10 @@ fn rewrite_zip(
             .compression_level(Some(9));
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i).map_err(|e| invalid(e.to_string()))?;
-            let name = entry.name().map_err(|e| invalid(e.to_string()))?.into_owned();
+            let name = entry
+                .name()
+                .map_err(|e| invalid(e.to_string()))?
+                .into_owned();
             if name.ends_with('/') {
                 continue;
             }
@@ -388,7 +433,8 @@ fn rewrite_zip(
             if did_change {
                 changed += 1;
             }
-            zip.start_file(name, options).map_err(|e| invalid(e.to_string()))?;
+            zip.start_file(name, options)
+                .map_err(|e| invalid(e.to_string()))?;
             zip.write_all(&bytes)?;
         }
         zip.finish().map_err(|e| invalid(e.to_string()))?;
@@ -401,19 +447,14 @@ fn rewrite_zip(
 /// when that is smaller.
 pub fn shrink_pack(src: &Path, dst: &Path) -> io::Result<ShrinkResult> {
     let before = std::fs::metadata(src)?.len();
-    let (dropped, pngs_smaller) = rewrite_zip(
-        src,
-        dst,
-        is_junk,
-        |name, bytes| {
-            if name.to_ascii_lowercase().ends_with(".png") {
-                if let Some(smaller) = recompress_png(&bytes) {
-                    return (smaller, true);
-                }
+    let (dropped, pngs_smaller) = rewrite_zip(src, dst, is_junk, |name, bytes| {
+        if name.to_ascii_lowercase().ends_with(".png") {
+            if let Some(smaller) = recompress_png(&bytes) {
+                return (smaller, true);
             }
-            (bytes, false)
-        },
-    )?;
+        }
+        (bytes, false)
+    })?;
     Ok(ShrinkResult {
         before,
         after: std::fs::metadata(dst)?.len(),
@@ -427,9 +468,21 @@ fn hue_rotate(rgb: [u8; 3], degrees: f32) -> [u8; 3] {
     let t = degrees.to_radians();
     let (a, b) = (t.cos(), t.sin());
     let m = [
-        [0.213 + a * 0.787 - b * 0.213, 0.715 - a * 0.715 - b * 0.715, 0.072 - a * 0.072 + b * 0.928],
-        [0.213 - a * 0.213 + b * 0.143, 0.715 + a * 0.285 + b * 0.140, 0.072 - a * 0.072 - b * 0.283],
-        [0.213 - a * 0.213 - b * 0.787, 0.715 - a * 0.715 + b * 0.715, 0.072 + a * 0.928 + b * 0.072],
+        [
+            0.213 + a * 0.787 - b * 0.213,
+            0.715 - a * 0.715 - b * 0.715,
+            0.072 - a * 0.072 + b * 0.928,
+        ],
+        [
+            0.213 - a * 0.213 + b * 0.143,
+            0.715 + a * 0.285 + b * 0.140,
+            0.072 - a * 0.072 - b * 0.283,
+        ],
+        [
+            0.213 - a * 0.213 - b * 0.787,
+            0.715 - a * 0.715 + b * 0.715,
+            0.072 + a * 0.928 + b * 0.072,
+        ],
     ];
     let v = [rgb[0] as f32, rgb[1] as f32, rgb[2] as f32];
     let mut out = [0u8; 3];
@@ -469,19 +522,14 @@ pub fn recolor_png(bytes: &[u8], degrees: f32) -> Option<Vec<u8>> {
 
 /// Writes a copy of the pack to `dst` with every texture's hue rotated.
 pub fn recolor_pack(src: &Path, dst: &Path, degrees: f32) -> io::Result<usize> {
-    let (_, changed) = rewrite_zip(
-        src,
-        dst,
-        is_junk,
-        |name, bytes| {
-            if is_texture(name) {
-                if let Some(out) = recolor_png(&bytes, degrees) {
-                    return (out, true);
-                }
+    let (_, changed) = rewrite_zip(src, dst, is_junk, |name, bytes| {
+        if is_texture(name) {
+            if let Some(out) = recolor_png(&bytes, degrees) {
+                return (out, true);
             }
-            (bytes, false)
-        },
-    )?;
+        }
+        (bytes, false)
+    })?;
     Ok(changed)
 }
 
@@ -556,11 +604,14 @@ mod tests {
     fn check_finds_a_good_pack_and_its_problems() {
         let dir = tempfile::tempdir().unwrap();
         let good = dir.path().join("good.zip");
-        let icon = png_bytes(4, 4, png::ColorType::Rgba, &vec![255; 4 * 4 * 4]);
+        let icon = png_bytes(4, 4, png::ColorType::Rgba, &[255; 4 * 4 * 4]);
         write_zip(
             &good,
             &[
-                ("pack.mcmeta", br#"{"pack":{"pack_format":46,"description":"Crisp"}}"#.to_vec()),
+                (
+                    "pack.mcmeta",
+                    br#"{"pack":{"pack_format":46,"description":"Crisp"}}"#.to_vec(),
+                ),
                 ("pack.png", icon.clone()),
                 ("assets/minecraft/textures/item/stick.png", icon.clone()),
                 (".DS_Store", vec![0]),
@@ -596,12 +647,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("pack.zip");
         // A flat image compresses far better at the best level than when stored fast.
-        let pixels: Vec<u8> = (0..64 * 64 * 4).map(|i| if i % 4 == 3 { 255 } else { (i / 4 % 3) as u8 * 40 }).collect();
+        let pixels: Vec<u8> = (0..64 * 64 * 4)
+            .map(|i| {
+                if i % 4 == 3 {
+                    255
+                } else {
+                    (i / 4 % 3) as u8 * 40
+                }
+            })
+            .collect();
         let texture = png_bytes(64, 64, png::ColorType::Rgba, &pixels);
         write_zip(
             &src,
             &[
-                ("pack.mcmeta", b"{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}".to_vec()),
+                (
+                    "pack.mcmeta",
+                    b"{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}".to_vec(),
+                ),
                 ("assets/minecraft/textures/block/a.png", texture.clone()),
                 ("__MACOSX/junk", vec![1, 2, 3]),
             ],
@@ -620,11 +682,19 @@ mod tests {
     fn recolor_changes_only_textures() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("pack.zip");
-        let red = png_bytes(2, 2, png::ColorType::Rgb, &[255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0]);
+        let red = png_bytes(
+            2,
+            2,
+            png::ColorType::Rgb,
+            &[255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0],
+        );
         write_zip(
             &src,
             &[
-                ("pack.mcmeta", b"{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}".to_vec()),
+                (
+                    "pack.mcmeta",
+                    b"{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}".to_vec(),
+                ),
                 ("pack.png", red.clone()),
                 ("assets/minecraft/textures/block/r.png", red.clone()),
             ],
@@ -633,9 +703,16 @@ mod tests {
         assert_eq!(recolor_pack(&src, &dst, 120.0).unwrap(), 1);
         let texture = extract_texture(&dst, "assets/minecraft/textures/block/r.png").unwrap();
         let (px, _) = decode_plain(&texture).unwrap();
-        assert_ne!(&px[..3], &[255, 0, 0], "red should turn green-ish under a 120° rotation");
+        assert_ne!(
+            &px[..3],
+            &[255, 0, 0],
+            "red should turn green-ish under a 120° rotation"
+        );
         let icon = extract_texture(&dst, "pack.png");
-        assert!(icon.is_err(), "pack.png is not a texture and is not listed as one");
+        assert!(
+            icon.is_err(),
+            "pack.png is not a texture and is not listed as one"
+        );
     }
 
     #[test]
@@ -645,12 +722,19 @@ mod tests {
         write_zip(
             &src,
             &[
-                ("pack.mcmeta", b"{\"pack\":{\"description\":\"Better grass\"}}".to_vec()),
+                (
+                    "pack.mcmeta",
+                    b"{\"pack\":{\"description\":\"Better grass\"}}".to_vec(),
+                ),
                 ("optifine/color.properties", b"x".to_vec()),
             ],
         );
         let report = check_pack(&src).unwrap();
-        assert!(!report.issues.iter().any(|i| i.level == Level::Warning), "{:?}", report.issues);
+        assert!(
+            !report.issues.iter().any(|i| i.level == Level::Warning),
+            "{:?}",
+            report.issues
+        );
         assert!(report.issues.iter().any(|i| i.message.contains("OptiFine")));
     }
 
@@ -669,7 +753,10 @@ mod tests {
         );
         assert_eq!(
             list_textures(&src, 10).unwrap(),
-            ["assets/minecraft/textures/a.png", "assets/minecraft/textures/z.png"]
+            [
+                "assets/minecraft/textures/a.png",
+                "assets/minecraft/textures/z.png"
+            ]
         );
         assert_eq!(list_textures(&src, 1).unwrap().len(), 1);
     }

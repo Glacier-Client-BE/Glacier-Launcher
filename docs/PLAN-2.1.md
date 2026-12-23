@@ -1,0 +1,223 @@
+# Glacier Launcher 2.1: master plan
+
+Written 2026-12-23. Work happens on the local branch `update/2.1`.
+
+**Goal:** a launcher that works on a clean PC first time, never loses data, looks finished on every screen, and covers
+Bedrock, Java and Horizon better than any of the eight competitors does its own half.
+
+## 0. Progress
+
+**Phase 1 done (2026-12-23), on the local branch `update/2.1`.** Both copies are merged. Rust compiles, lint is clean, all Rust
+tests pass, and the UI has 0 type errors.
+
+Reachability baseline (same at 1280×800 and 720×480; `scripts/reachability.mjs`): Java 22 of 23, Bedrock 19 of 24, Horizon 11 of 14.
+Still unreachable: Pack tools (Bedrock, Java), Profile, Play stats and Logs (Bedrock, Horizon), LeviLamina mods (Bedrock).
+A pass here means "reachable by some visible route", not "easy to find": the other rows of section 3b still stand.
+
+Fixed along the way:
+- Home's **More menu was cut off and unusable in every edition**; so was the client picker beside it.
+- Bedrock's "MC Versions" tab and link opened client versions instead of game versions.
+- The "follow Windows" theme only worked while Theme Studio was open.
+- The doctor ran its administrator script from a temp file another program could swap, did not check the signature of the runtime
+  it installs, offered to exclude the whole launcher folder from Defender, and reported GameInput as missing when it was installed.
+
+Found in the screen pass, to be scheduled:
+- **Phase 2 (with S5):** the launcher downloads its own update again on every start, even when it already has the file.
+- **Phase 3:** Settings › Java shows only Horizon options while Bedrock is selected. Utilities › System shows a developer note
+  instead of the graphics card.
+- **Phase 4:** the search box overlaps its icon; "All panels" cards cut their titles short; the doctor is cramped inside "Get started".
+
+## 1. Where things stand (before Phase 1)
+
+There are two diverged copies of the launcher, and neither is complete:
+
+| Copy | Has | Lacks |
+|---|---|---|
+| `rust-tauri-cutover` (main checkout) | The UI revamp from the design canvas, Horizon, pack tools, uncommitted skin/cape work | Everything in the row below |
+| `integration` worktree | Tier 0-1, committed: system doctor, backup retention, mod/client update checks, safe instance switching, virtual lists, thumbnails. Tier 2-4, **uncommitted**: CLI, crash-fix buttons, LeviLamina enable/disable, download history, playtime, tray recents, world mirroring, system theme, home widgets | The UI revamp. Its `App.svelte` is the old one |
+
+- The 21 other plan/agent worktrees hold nothing important that `integration` lacks (92-100% of their added lines are there; the rest looks like reworded lines).
+- **Tier 2-4 code is unverified.** Nothing shows it was compiled. The CLI's `doctor` and `world export` only print "unsupported", and the FPS-cap key name is marked as a guess.
+- Every finding below was checked against `integration`. Work it already contains is not scheduled again.
+
+## 2. What is broken
+
+Evidence: **R** = reproduced in the running app, **C** = confirmed in source by me, **A** = reported by an audit agent, to be confirmed before fixing.
+
+### Security and data loss
+| # | Problem | Ev. |
+|---|---|---|
+| S1 | A malicious modpack can write files anywhere (for example the Startup folder). Pack paths are joined unchecked at three places in `commands/modpack.rs`; Modrinth hashes are skipped too | C |
+| S2 | "Support bundle" zip contains live account tokens. Only two are removed; Java, Discord refresh, multi-account tokens and API keys stay | C |
+| S3 | The UI saves the whole settings object, so an old or partial copy overwrites newer data. This is how settings were wiped before; it can also undo a Discord login | C |
+| S4 | Stopping a Java game also force-kills a running Bedrock game | C |
+| S5 | Launcher self-update runs the downloaded installer with no hash or signature check | A |
+| S6 | Sign-out keeps refresh tokens; "reset settings" drops the accounts it says it keeps; a wiped settings file becomes the newest backup | A |
+| S7 | Switching Bedrock version removes the installed game before the new one is registered, so a failure leaves no game | A |
+
+### Core features that do not work
+| # | Problem | Ev. |
+|---|---|---|
+| B1 | **Java Play never downloads Java.** It looks in a different folder from the loader installer, then takes any Java on the PC, even the wrong version | C |
+| B2 | **Discord presence never starts by itself.** The setting is on by default but nothing starts it; it needs switching off and on each session. Vanilla can show as "Using Latite". Horizon, Lunar and Badlion show nothing | C / A |
+| B3 | **LeviLamina mods list is dead.** The registry address returns 404. The live one (`levimc.org/api/v5`, 269 projects) uses a different format, so the parser needs rewriting | R |
+| B4 | **Home says "Not installed" while Minecraft is installed.** The footer starts at "not installed" and the PowerShell lookup takes about 2.1 s every visit | R |
+| B5 | Bedrock GDK builds listed only in the community DB are a format we cannot unpack. Today they fail after a ~1 GB download; `integration` refuses them, but still lists them | A |
+| B6 | Joining a server or world uses the old `--server` argument. `quick_play` is stored but never passed to the game | C / A |
+| B7 | Horizon is hardcoded to 26.3. Upstream's main branch is on 26.4.1, so an upcoming nightly will probably break us. Our prepare step also skips sounds, so games may be silent | C / A |
+| B8 | Horizon Servers: likely endless reload loop on Settings/Backups, errors erased as soon as they appear, and one server's settings can be saved onto another | A |
+| B9 | "What's new in v2.0.0" lists v2.0.1 changes that are not installed | R |
+| B10 | Mod search: a slow old search can replace newer results. An interrupted Java install is treated as complete | A |
+| B11 | Settings with no effect: "Store game files in .minecraft", and "Show recently launched" (the revamp dropped it) | A |
+| B12 | Glacier Client card and changelog: `cdn.glacierclient.xyz/versions.json` returns 404 | R |
+
+## 3. What looks wrong, screen by screen
+
+I captured 42 views at 1280×800 and 12 at the 720×480 minimum. No console errors, off-screen buttons or broken images were detected, but looking at them shows:
+
+| Screen | Defects |
+|---|---|
+| All screens | Header stays navy when the theme is not blue. Dim text is too faint. Header button sizes vary. Wrong rail icon lights up for News, Tweaks, Launchers and Import |
+| Home | Bottom third empty; worlds list has no card; "39 weeks ago" is cut off; the skin sometimes does not draw at minimum size |
+| Clients | Subtitles cut mid-word; card heights waste space |
+| Bedrock instances | A blank black box beside "Current version" |
+| Bedrock versions | The Store "Release" button is blank: dark text on dark |
+| Browse Mods | White system scrollbar, a third of the width unused, and it duplicates Mods › Browse. Merge into one |
+| Modpacks | Every icon is a placeholder |
+| Skin Library | Tiles overlap and overflow the card, thumbnails are blank, and a selected skin previews as Steve |
+| Servers | Repeats the Worlds screen above the servers; blank menu buttons |
+| Screenshots | Grid touches the divider; titles are raw file IDs |
+| Utilities | V-Sync appears twice; menu icons differ from Backups/Photos, which share the same menu |
+| Java versions | Mixed text sizes in Details; "1 versions" |
+| Java backups | "Worlds ()" with no number |
+| Horizon versions | Patch notes overflow; the available row is cramped |
+| Horizon instances | "Create instance" is squashed flat |
+| Horizon servers | Tailscale row has lost its padding |
+| Import | Says "a custom folder below", but there is none below |
+| Logs | Uses a different font; starts with an empty pane instead of the newest log |
+
+**Not seen yet:** Settings pages other than General, Theme Studio, a filled instance page, a filled level.dat editor, dialogs, onboarding, the console window, and the Java and Horizon homes. The first screen pass in Phase 1 covers them.
+
+## 3b. Every screen must be reachable
+
+**Rule:** in every edition where a screen makes sense, it can be opened with visible buttons in at most three clicks from
+Home, at 1280×800 and at 720×480. Search and "All panels" are extras and do not count.
+
+I traced all 43 views in the redesigned UI. Every one has code that shows it, and none is completely orphaned.
+These break the rule:
+
+| Screen | Today | Fix |
+|---|---|---|
+| **Java: Installed mods, Modpacks** | The tabs exist, but `revamp.css:2159` hides them. Installed mods are left behind a "Sections" dropdown | One header strip: Browse, Installed, Modpacks, Tweaks |
+| **Java: Loaders, Assets, Datapacks** | Same dropdown only, while browsing | Always-visible section list |
+| **Pack tools** | Search / All panels only | Add to Mods & content in Bedrock and Java |
+| **Profile** (Bedrock, Horizon) | Search / All panels only; the account button in the header does nothing | Account button opens Profile in every edition |
+| **Play stats, Logs** (Bedrock, Horizon) | Only inside Profile, so also hidden | Add to Home › More; Logs also in Utilities |
+| **LeviLamina mods** | In a "..." menu that appears only after LeviLamina is downloaded | Button on the LeviLamina card; before download the page explains what to install |
+| **Client versions** (Latite, OderSo) | Only in a "..." menu | "Versions" button on the card |
+| **Sync packs, Import, Browse mods** | Under "Import" on Java Instances; Sync and Import are missing from search | Sync packs moves to Mods & content; Import stays; both added to search |
+| **Modpack filters** | Disappear below 900 px | Filter button that opens them |
+| **Servers** (Java) | Java home's "See all" opens the Bedrock server screen | Java server list, using the same screen with Java data |
+
+Also:
+- **Shortcuts:** search advertises Ctrl+5 for Servers, but the app ignores it, along with Ctrl+3, Ctrl+4, Ctrl+Tab and several Ctrl+Shift ones. Each gets connected or removed.
+- **Rail highlight:** every screen lights up the rail item it belongs to.
+- **Screens that need context** (instance page, level.dat editor) keep opening from their instance or world, and show a way back if opened without one.
+- **New screens** (Doctor, Repair, Storage, Discord settings) get their visible entry on the design board before they are built.
+
+**Permanent check:** a script starts at Home in each edition, clicks only visible navigation, and fails if any view is not reached
+in three clicks or has no way back. It runs at both window sizes, at the end of every phase. A second test in CI fails when a view is added without a navigation entry.
+
+## 3c. Backend work that has no button yet
+
+The merge brought in features whose backend is done but which nothing in the UI calls. Each gets a control in Phase 3 or 5, or is deleted:
+bulk pack delete, world mirroring between Bedrock instances, Bedrock quick settings (its FPS key is unverified),
+"keep running in the tray while playing", CLI `doctor` and `world export` (still answer "unsupported").
+
+## 4. New features, taken from the competition
+
+Ideas only. All eight projects are GPL, LGPL or custom-licensed and Glacier has no licence, so **no code is copied**.
+
+| Feature | Idea from | Value |
+|---|---|---|
+| **Discord presence 2.0**: client, version, server or world; elapsed time that survives view changes; correct when two games run; "Get Glacier" button; privacy levels (full, game only, off); optional custom text | NoRisk, Jiayi | High |
+| **One-click crash fix with undo**, finishing `integration`'s version: disable the mod, change its version, raise memory, switch Java | NoRisk | High |
+| **Repair instance**: check every file, download again only what is damaged | NoRisk | High |
+| **Client compatibility warning** before injecting into an unsupported Minecraft version (the table exists but is empty) | Flarial | High |
+| **Better injection readiness**: wait for the game's own loading signal, not only its window | Flarial | High |
+| **Bedrock playtime** in Stats and Home (today only Java counts) | CopperGolem | Medium |
+| **Install links and file types**: `glacier://install/...`, double-click `.mcpack`, `.mcworld`, `.mcaddon`, `.mrpack` | LeviLauncher | Medium |
+| **Copy worlds and packs between instances**, duplicate a Bedrock instance | LeviLauncher | Medium |
+| **LeviLamina versions**: choose a version, import a local mod | LeviLauncher | Medium |
+| **Desktop shortcut for any instance** (today Horizon only) | LeviLauncher | Medium |
+| **Storage manager**: what uses space, safe cleanup | CopperGolem | Medium |
+| **Recycle Bin deletes** instead of permanent ones | NoRisk | Medium |
+| **Smart Java memory/GC defaults** by version, RAM and loader | NoRisk | Medium |
+| **Download mirrors**: try all addresses, use the fastest, resume, verify | Flarial, Levi | Medium |
+| **Horizon**: moved data folders, signed registry list, "does this Java mod work?" check | Horizon | Medium |
+| **CLI finished**: `play`, `doctor`, `backup`, `world export` | LeviLauncher | Medium |
+| **MSIXVC installs**, so every listed Bedrock version installs. Research spike first | Flarial, Levi | High, risky |
+
+Left out on purpose: friends/chat (needs a server you would run and moderate), game clips, temporary profiles, native `preload-native` mods.
+
+## 5. Phases
+
+Each phase ends with one build, the tests, a full screen pass, the reachability check (must pass from Phase 3 on) and one commit. No phase starts on a red gate.
+
+### Phase 1: one codebase
+1. Snapshot-commit `integration` as it is, including new files, without `graphify-out` noise. Commit the skin/cape work separately.
+2. Merge both on this branch. **Backend:** keep both sides. **UI:** the revamp wins, and `integration`'s UI features are re-attached to it. The committed part alone conflicts in 9 files; the uncommitted part adds more.
+3. Compile, fix, run all tests; complete the screen pass, including everything not seen yet.
+
+4. Write the reachability script from section 3b and record its first result.
+
+Gate: `cargo check`, `cargo test`, `svelte-check`, all views open, `settings.json` unchanged by the merge test.
+
+### Phase 2: safe
+S1-S7. Order matters: **S3 (settings patches merged by the backend, with a change event) lands first**, because every later screen saves settings.
+S1 includes a sweep of every place that unpacks an archive. S2 becomes an allowlist, so future secrets are excluded by default. Each fix gets a test that fails before it.
+
+### Phase 3: works
+B1-B11 and every row of section 3b, starting with the hidden Java mods tabs, B1 (Java), B4 (Home), B2 (Discord), B3 (LeviLamina) and B7 (Horizon, time-sensitive).
+For B5, builds we cannot install are hidden or labelled until the MSIXVC spike succeeds.
+
+### Phase 4: looks finished
+1. **Claude Design first**, on your existing *Glacier Launcher Revamp* canvas. New boards: System doctor, Crash fix, Repair, Storage manager, Discord settings with live preview, merged Mods browser. Revised boards: Home, Skin Library, Servers.
+2. Then code: shared causes first (header, contrast, scrollbars, rail, empty states), then the table in section 3.
+3. Rules: transform/opacity motion only (Celeron N5100), your colours stay, everything works at 720×480.
+
+### Phase 5: most complete
+Section 4 in value order. Discord 2.0, crash fix, repair, compatibility warning and injection readiness come first; the MSIXVC spike runs last and is dropped if unsafe.
+
+### Phase 6: release 2.1.0
+- Translate hardcoded English (Horizon, console, mod browser, dialogs) into all 10 languages.
+- Keyboard focus in dialogs, confirmation on destructive actions.
+- Long lists virtualised, start-up measured on this laptop.
+- Unused code removed: 37 backend commands are never called by the UI, so each is wired up or deleted.
+- Clean-profile test: first run, install, play, crash, update, uninstall.
+
+## 6. Who does what
+
+| Model | Work |
+|---|---|
+| **Opus (me)** | The merge, settings contract, security fixes, Discord state design, MSIXVC spike, design boards, reviewing every diff, builds and screen passes |
+| **Sonnet** | Most coding: Java runtime, quick play, LeviLamina, Horizon, crash fix, repair, storage, deep links, screen rebuilds |
+| **Haiku** | Exact small jobs: plurals, labels, padding, icon swaps, translation keys, dead-file removal |
+
+- Workers get separate files. `App.svelte`, `app.css`, `revamp.css`, `lib.rs`, `i18n.ts` and `settings.ts` have one owner at a time: me.
+- At most three workers at once, and only I run cargo: this laptop cannot take parallel builds.
+- A worker's "done" counts only after I have read the diff and run the check.
+
+## 7. Needs you (nothing here blocks Phases 1-3)
+
+1. **Glacier Client feed:** what should `cdn.glacierclient.xyz/versions.json` contain, or should the card be hidden?
+2. **Update signing key:** signing needs a private key only you hold. Until then I add hash checks.
+3. **Discord images:** new artwork for Horizon and clients is uploaded in your Discord developer portal.
+4. **Real Bedrock version switching** removes the installed game first, so I will not test it on your install without asking and backing up.
+5. **Licence:** the Credits screen says Glacier is open source, but the repository has no licence file.
+
+## 8. Limits of this audit
+
+- Agents read many screens only in part. Not opened by them: Clients, Client Library, Pack Tools, several Horizon wrappers and small components.
+- No game was launched and nothing was installed, so launch, injection and install findings come from code.
+- Horizon's current launch arguments and newest mod formats were not fully compared.

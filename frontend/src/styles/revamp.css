@@ -1199,12 +1199,15 @@ select {
     border-radius: var(--r-md);
     background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
     border: 1px solid var(--line-strong);
-    overflow: hidden;
+    /* Not hidden: the More menu and the client picker open out of this card. */
+    overflow: visible;
     pointer-events: auto;
 }
 
 .home-hero-left {
     position: relative;
+    overflow: hidden;
+    border-radius: calc(var(--r-md) - 1px) 0 0 calc(var(--r-md) - 1px);
     width: 170px;
     flex: none;
     display: flex;

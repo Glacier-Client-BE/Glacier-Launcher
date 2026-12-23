@@ -29,7 +29,10 @@ pub fn list_running_instances(state: State<'_, AppState>) -> Vec<RunningProcess>
 #[tauri::command]
 pub async fn kill_instance(state: State<'_, AppState>, instance_id: String) -> Result<(), String> {
     crate::commands::console::note_stop_requested();
-    state.java_processes.kill(&instance_id)
+    if let Some(finished) = state.java_processes.kill(&instance_id)? {
+        super::launch::record_instance_playtime(&state, &instance_id, finished);
+    }
+    Ok(())
 }
 
 /// The buffered tail (up to `gl_launch::process_state::LOG_BUFFER_CAP` lines)
@@ -83,6 +86,191 @@ pub async fn analyze_crash(log_path: String) -> Result<CrashAnalysis, String> {
             "Open the full log for details, or share it to mclo.gs and ask for help with the link."
                 .to_string(),
     })
+}
+
+/// A one-click fix offered under a crash analysis. `kind` is one of
+/// `"remove_mod"`, `"raise_ram"` or `"switch_java"`; the frontend shows each
+/// behind a confirm and then calls `apply_crash_fix` with the same fields.
+#[derive(Debug, Clone, Serialize)]
+pub struct CrashFixAction {
+    pub kind: String,
+    pub label: String,
+    pub detail: String,
+    pub file_name: Option<String>,
+}
+
+/// Ceiling for the RAM bump offered by `raise_ram`, in MB.
+const MAX_SUGGESTED_RAM_MB: i32 = 16384;
+/// Step added to the current max heap by `raise_ram`, in MB.
+const RAM_STEP_MB: i32 = 2048;
+
+/// Maps a crash analysis (from `analyze_crash` on `log_path`) to the fix
+/// actions that apply to `instance_id`. Mods are only offered for removal when
+/// a `.jar` in the instance's `mods` folder is named in the log itself, so the
+/// user never gets a destructive action for a file the log did not blame.
+#[tauri::command]
+pub async fn crash_fix_actions(
+    state: State<'_, AppState>,
+    log_path: String,
+    instance_id: String,
+) -> Result<Vec<CrashFixAction>, String> {
+    let analysis = analyze_crash(log_path.clone()).await?;
+    let text =
+        std::fs::read_to_string(&log_path).map_err(|e| format!("Couldn't read {log_path}: {e}"))?;
+    let (instance, mods_dir) = {
+        let svc = state
+            .java_instances
+            .lock()
+            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        (
+            svc.get(&instance_id),
+            svc.path_for_instance(&instance_id, "mods"),
+        )
+    };
+    let Some(instance) = instance else {
+        return Ok(Vec::new());
+    };
+
+    let mut actions = Vec::new();
+    match analysis.category.as_str() {
+        "Out of memory" => {
+            let current = current_max_ram(&instance);
+            if let Some(new_max) = next_ram_mb(current) {
+                actions.push(CrashFixAction {
+                    kind: "raise_ram".to_string(),
+                    label: format!("Raise max RAM to {new_max} MB"),
+                    detail: format!("Currently {current} MB. Takes effect on the next launch."),
+                    file_name: None,
+                });
+            }
+        }
+        "Wrong Java version" => {
+            actions.push(CrashFixAction {
+                kind: "switch_java".to_string(),
+                label: "Use auto-selected Java runtime".to_string(),
+                detail: "Clears this instance's Java path so Glacier picks a matching runtime on the next launch.".to_string(),
+                file_name: None,
+            });
+        }
+        "Mixin failure" | "Corrupt jar" | "Missing dependency" => {
+            for file_name in mod_jars_named_in(&mods_dir, &text).into_iter().take(3) {
+                actions.push(CrashFixAction {
+                    kind: "remove_mod".to_string(),
+                    label: format!("Remove {file_name}"),
+                    detail: "Deletes this mod jar from the instance. Keep a backup if you may want it back.".to_string(),
+                    file_name: Some(file_name),
+                });
+            }
+        }
+        _ => {}
+    }
+    Ok(actions)
+}
+
+/// Applies one fix returned by `crash_fix_actions`. Re-validates everything
+/// server-side (the frontend confirm is not trusted): the mod must be a bare
+/// `.jar` file name that exists in the instance's `mods` folder.
+#[tauri::command]
+pub async fn apply_crash_fix(
+    state: State<'_, AppState>,
+    instance_id: String,
+    kind: String,
+    file_name: Option<String>,
+) -> Result<String, String> {
+    let svc = state
+        .java_instances
+        .lock()
+        .map_err(|_| "java instance service lock poisoned".to_string())?;
+    let instance = svc
+        .get(&instance_id)
+        .ok_or_else(|| "That instance no longer exists.".to_string())?;
+
+    match kind.as_str() {
+        "raise_ram" => {
+            let current = current_max_ram(&instance);
+            let new_max = next_ram_mb(current)
+                .ok_or_else(|| "Max RAM is already at the suggested ceiling.".to_string())?;
+            let min = instance
+                .settings
+                .memory
+                .map(|(min, _)| min)
+                .unwrap_or(instance.min_ram_mb)
+                .min(new_max);
+            svc.set_ram(&instance_id, min, new_max)
+                .map_err(|e| e.to_string())?;
+            Ok(format!("Max RAM set to {new_max} MB."))
+        }
+        "switch_java" => {
+            let mut settings = instance.settings.clone();
+            settings.java_path = None;
+            svc.set_instance_settings(&instance_id, settings)
+                .map_err(|e| e.to_string())?;
+            Ok("This instance will use an auto-selected Java runtime.".to_string())
+        }
+        "remove_mod" => {
+            let name = file_name.ok_or_else(|| "No mod was specified.".to_string())?;
+            let is_bare_jar = !name.contains(['/', '\\'])
+                && name.to_ascii_lowercase().ends_with(".jar")
+                && name != ".jar";
+            if !is_bare_jar {
+                return Err("Refusing to remove a path that isn't a mod jar name.".to_string());
+            }
+            let mods_dir = svc.path_for_instance(&instance_id, "mods");
+            if !mods_dir.join(&name).is_file() {
+                return Err(format!(
+                    "{name} is no longer in this instance's mods folder."
+                ));
+            }
+            gl_java::mod_analyzer::delete_mod(&mods_dir, &name).map_err(|e| e.to_string())?;
+            let _ = gl_java::mod_provenance::remove(&mods_dir, &name);
+            Ok(format!("Removed {name}."))
+        }
+        other => Err(format!("Unknown crash fix: {other}")),
+    }
+}
+
+/// The instance's effective max heap: its explicit override, else the legacy
+/// per-instance field, else a 4 GB default for instances that never set one.
+fn current_max_ram(instance: &gl_java::JavaInstance) -> i32 {
+    instance
+        .settings
+        .memory
+        .map(|(_, max)| max)
+        .filter(|m| *m > 0)
+        .unwrap_or(if instance.max_ram_mb > 0 {
+            instance.max_ram_mb
+        } else {
+            4096
+        })
+}
+
+/// The next suggested max heap above `current`, or `None` when already at
+/// the ceiling.
+fn next_ram_mb(current: i32) -> Option<i32> {
+    if current >= MAX_SUGGESTED_RAM_MB {
+        return None;
+    }
+    Some((current + RAM_STEP_MB).min(MAX_SUGGESTED_RAM_MB))
+}
+
+/// `.jar` file names directly inside `mods_dir` that the crash log text
+/// mentions verbatim (case-insensitive), sorted for stable ordering.
+fn mod_jars_named_in(mods_dir: &std::path::Path, text: &str) -> Vec<String> {
+    let haystack = text.to_ascii_lowercase();
+    let Ok(entries) = std::fs::read_dir(mods_dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| {
+            let lower = name.to_ascii_lowercase();
+            lower.ends_with(".jar") && haystack.contains(&lower)
+        })
+        .collect();
+    names.sort();
+    names
 }
 
 fn match_oom(text: &str) -> Option<CrashAnalysis> {

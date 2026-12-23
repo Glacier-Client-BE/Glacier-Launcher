@@ -185,6 +185,28 @@ pub fn lighten(color: &str, amount: f64) -> String {
 }
 
 impl ThemeDefinition {
+    /// For a `system` theme, returns a copy whose surface colours (background,
+    /// panels, text) come from the Light or Dark seed, and whose base preset
+    /// names that seed so `data-theme` and the CSS vars agree. Any other theme
+    /// is returned unchanged. Accent and the other colours stay as stored.
+    pub fn resolved_for_scheme(&self, light: bool) -> Self {
+        if self.base_preset != SYSTEM_PRESET {
+            return self.clone();
+        }
+        let name = if light { "light" } else { "dark" };
+        let Some(seed) = PRESET_SEEDS.iter().find(|p| p.preset == name) else {
+            return self.clone();
+        };
+        Self {
+            base_preset: name.to_string(),
+            bg: seed.bg.to_string(),
+            bg_panel: seed.bg_panel.to_string(),
+            text: seed.text.to_string(),
+            text_dim: seed.text_dim.to_string(),
+            ..self.clone()
+        }
+    }
+
     /// Port of `BuildCssVars`. The map feeds `interop.js`'s `setThemeVars`.
     ///
     /// A `BTreeMap` is used so the output order is stable - the C# dictionary
@@ -335,16 +357,33 @@ pub const PRESET_SEEDS: &[PresetSeed] = &[
     },
 ];
 
+/// Pseudo-preset that follows the Windows light/dark setting. It has no seed
+/// of its own: `ThemeDefinition::resolved_for_scheme` swaps in the Light or
+/// Dark surface colours at apply time.
+pub const SYSTEM_PRESET: &str = "system";
+
 /// Port of `ThemeService.SeedFrom`: a new theme seeded from a base preset.
 /// An unknown preset falls back to the first seed (Dark), as in the original.
+/// `SYSTEM_PRESET` seeds from Dark and keeps the `system` base so the theme
+/// keeps tracking the OS setting.
 pub fn seed_from(preset: &str, accent: &str) -> ThemeDefinition {
+    let is_system = preset == SYSTEM_PRESET;
+    let lookup = if is_system { "dark" } else { preset };
     let seed = PRESET_SEEDS
         .iter()
-        .find(|p| p.preset == preset)
+        .find(|p| p.preset == lookup)
         .unwrap_or(&PRESET_SEEDS[0]);
     ThemeDefinition {
-        name: format!("{} Custom", seed.label),
-        base_preset: seed.preset.to_string(),
+        name: if is_system {
+            "System Custom".to_string()
+        } else {
+            format!("{} Custom", seed.label)
+        },
+        base_preset: if is_system {
+            SYSTEM_PRESET.to_string()
+        } else {
+            seed.preset.to_string()
+        },
         accent: if accent.is_empty() {
             "#7289da".into()
         } else {

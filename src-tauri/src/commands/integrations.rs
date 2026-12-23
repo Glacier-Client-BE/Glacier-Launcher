@@ -213,7 +213,9 @@ fn discord_token_fields(token_json: &serde_json::Value) -> (String, String) {
 /// Ports `DiscordAuth` refresh, which the C# version never had. Called on
 /// launcher start, so the footer avatar doesn't go stale after ~7 days.
 #[tauri::command]
-pub async fn refresh_discord_profile(state: State<'_, AppState>) -> Result<Option<DiscordProfile>, String> {
+pub async fn refresh_discord_profile(
+    state: State<'_, AppState>,
+) -> Result<Option<DiscordProfile>, String> {
     let mut settings = gl_settings::load().map_err(|e| e.to_string())?;
     if !settings.discord_logged_in {
         return Ok(None);
@@ -231,7 +233,9 @@ pub async fn refresh_discord_profile(state: State<'_, AppState>) -> Result<Optio
     if expired {
         if settings.discord_refresh_token.is_empty() {
             // Tokens saved before refresh support can't be renewed silently.
-            return Err("Discord session expired. Log in again to refresh your avatar.".to_string());
+            return Err(
+                "Discord session expired. Log in again to refresh your avatar.".to_string(),
+            );
         }
         let resp = state
             .http
@@ -254,7 +258,9 @@ pub async fn refresh_discord_profile(state: State<'_, AppState>) -> Result<Optio
             .unwrap_or("")
             .to_string();
         if access.is_empty() {
-            return Err("Discord session expired. Log in again to refresh your avatar.".to_string());
+            return Err(
+                "Discord session expired. Log in again to refresh your avatar.".to_string(),
+            );
         }
         let (refresh, expiry) = discord_token_fields(&token_json);
         settings.discord_token = access;
@@ -275,9 +281,21 @@ pub async fn refresh_discord_profile(state: State<'_, AppState>) -> Result<Optio
         .await
         .map_err(|e| format!("Discord profile response was not valid JSON: {e}"))?;
 
-    let user_id = user_json.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let username = user_json.get("username").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let avatar_hash = user_json.get("avatar").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let user_id = user_json
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let username = user_json
+        .get("username")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let avatar_hash = user_json
+        .get("avatar")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     let avatar_url = if avatar_hash.is_empty() {
         String::new()
     } else {

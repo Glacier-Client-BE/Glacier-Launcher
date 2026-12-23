@@ -19,7 +19,9 @@ use tauri::{AppHandle, Emitter, State};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt as _;
 
-use super::launchers::{begin_horizon_op, fetch_releases_cached, horizon_game_dir, horizon_layout, official_choice_file};
+use super::launchers::{
+    begin_horizon_op, fetch_releases_cached, horizon_game_dir, horizon_layout, official_choice_file,
+};
 use crate::state::AppState;
 
 #[cfg(windows)]
@@ -85,11 +87,19 @@ fn find_exe(dir: &Path, depth: usize) -> Option<PathBuf> {
 /// that only happens to be named Horizon.exe is never driven.
 fn is_horizon_launcher(exe: &Path) -> bool {
     let mut cmd = Command::new(exe);
-    cmd.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd.output()
-        .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim_start().starts_with("horizon-launcher"))
+        .map(|o| {
+            o.status.success()
+                && String::from_utf8_lossy(&o.stdout)
+                    .trim_start()
+                    .starts_with("horizon-launcher")
+        })
         .unwrap_or(false)
 }
 
@@ -128,9 +138,14 @@ async fn download_tool(app: &AppHandle, state: &AppState) -> Result<PathBuf, Str
     let releases = fetch_releases_cached(&state.http).await?;
     let release = releases
         .iter()
-        .find(|r| r.tag_name.starts_with("launcher@") && r.assets.iter().any(|a| a.name == LAUNCHER_ZIP))
+        .find(|r| {
+            r.tag_name.starts_with("launcher@") && r.assets.iter().any(|a| a.name == LAUNCHER_ZIP)
+        })
         .ok_or("Horizon has no published launcher for Windows.")?;
-    let sums_url = hz::pick_sums_asset(release).map_err(|e| e.to_string())?.browser_download_url.clone();
+    let sums_url = hz::pick_sums_asset(release)
+        .map_err(|e| e.to_string())?
+        .browser_download_url
+        .clone();
     let sums_text = state
         .http
         .get(&sums_url)
@@ -141,7 +156,8 @@ async fn download_tool(app: &AppHandle, state: &AppState) -> Result<PathBuf, Str
         .text()
         .await
         .map_err(|e| e.to_string())?;
-    let sha256 = hz::expected_sha256(&hz::parse_sha256sums(&sums_text), LAUNCHER_ZIP).map_err(|e| e.to_string())?;
+    let sha256 = hz::expected_sha256(&hz::parse_sha256sums(&sums_text), LAUNCHER_ZIP)
+        .map_err(|e| e.to_string())?;
     let zip_url = release
         .assets
         .iter()
@@ -186,16 +202,24 @@ fn emit(app: &AppHandle, line: impl Into<String>) {
 }
 
 fn status_of(state: &AppState) -> NativeStatus {
-    let installed_mods: Vec<String> = hc::list_entries(&horizon_game_dir(state), ContentKind::NativeMod)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|e| if e.id.is_empty() { e.file_name } else { e.id })
-        .collect();
-    let plays = appdata().ok().and_then(|a| hz::official_instance_version(&a));
-    let build_dir = plays
-        .as_ref()
-        .and_then(|v| appdata().ok().map(|a| a.join("horizon-launcher").join("versions").join(v)));
-    let built_mods = build_dir.as_deref().and_then(hz::native_build_mods).unwrap_or_default();
+    let installed_mods: Vec<String> =
+        hc::list_entries(&horizon_game_dir(state), ContentKind::NativeMod)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| if e.id.is_empty() { e.file_name } else { e.id })
+            .collect();
+    let plays = appdata()
+        .ok()
+        .and_then(|a| hz::official_instance_version(&a));
+    let build_dir = plays.as_ref().and_then(|v| {
+        appdata()
+            .ok()
+            .map(|a| a.join("horizon-launcher").join("versions").join(v))
+    });
+    let built_mods = build_dir
+        .as_deref()
+        .and_then(hz::native_build_mods)
+        .unwrap_or_default();
     let base = build_dir.as_deref().and_then(hz::native_build_base);
     let is_native = plays.as_deref().is_some_and(|v| v.starts_with("native-"));
     let state_label = if installed_mods.is_empty() && !is_native {
@@ -207,7 +231,11 @@ fn status_of(state: &AppState) -> NativeStatus {
         let mut b = installed_mods.clone();
         a.sort();
         b.sort();
-        if a == b { "up-to-date" } else { "needs-rebuild" }
+        if a == b {
+            "up-to-date"
+        } else {
+            "needs-rebuild"
+        }
     };
     NativeStatus {
         plays,
@@ -242,12 +270,18 @@ pub async fn horizon_native_build(
         Some(exe) => exe,
         None => download_tool(&app, &state).await?,
     };
-    emit(&app, "Building native mods (the first build can take 20 to 30 minutes)");
+    emit(
+        &app,
+        "Building native mods (the first build can take 20 to 30 minutes)",
+    );
 
     let app2 = app.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let mut cmd = Command::new(&exe);
-        cmd.arg("native-build").arg("--instance").arg("horizon").arg("--trust-native-code");
+        cmd.arg("native-build")
+            .arg("--instance")
+            .arg("horizon")
+            .arg("--trust-native-code");
         if update {
             cmd.arg("--update");
         }
@@ -257,10 +291,14 @@ pub async fn horizon_native_build(
         if let Some(dir) = exe.parent() {
             cmd.current_dir(dir);
         }
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
-        let mut child = cmd.spawn().map_err(|e| format!("Could not start Horizon's build tool: {e}"))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Could not start Horizon's build tool: {e}"))?;
 
         let err_app = app2.clone();
         let stderr = child.stderr.take().map(|s| {

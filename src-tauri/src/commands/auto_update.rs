@@ -45,14 +45,20 @@ pub async fn run_client_auto_updates(
             let current = clients::check_flarial_dll_up_to_date(state.clone(), path)
                 .await
                 .unwrap_or(true);
-            if !current && clients::download_flarial_client(state.clone()).await.is_ok() {
+            if !current
+                && clients::download_flarial_client(state.clone())
+                    .await
+                    .is_ok()
+            {
                 updated.push(FLARIAL.to_string());
             }
         }
     }
 
     if wants(ODERSO) && clients::oderso_client_installed(state.clone()) {
-        let current = clients::check_oderso_up_to_date(state.clone()).await.unwrap_or(true);
+        let current = clients::check_oderso_up_to_date(state.clone())
+            .await
+            .unwrap_or(true);
         if !current && clients::download_oderso_client(state.clone()).await.is_ok() {
             updated.push(ODERSO.to_string());
         }
@@ -61,10 +67,16 @@ pub async fn run_client_auto_updates(
     if wants(LEVILAMINA) && clients::levilamina_client_installed(state.clone()) {
         // This check fails closed (a network error reads as "not up to date"),
         // so confirm the release can be fetched before re-downloading.
-        let current = clients::check_levilamina_up_to_date(state.clone()).await.unwrap_or(true);
+        let current = clients::check_levilamina_up_to_date(state.clone())
+            .await
+            .unwrap_or(true);
         if !current
-            && clients::fetch_levilamina_release(state.clone()).await.is_ok()
-            && clients::download_levilamina_client(state.clone()).await.is_ok()
+            && clients::fetch_levilamina_release(state.clone())
+                .await
+                .is_ok()
+            && clients::download_levilamina_client(state.clone())
+                .await
+                .is_ok()
         {
             updated.push(LEVILAMINA.to_string());
         }
@@ -87,9 +99,18 @@ pub async fn update_instance_mods(app: &AppHandle, instance_id: &str) -> Option<
     let state = app.state::<AppState>();
     let (loaders, game_versions) = {
         let svc = state.java_instances.lock().ok()?;
-        let inst = svc.instances().iter().find(|i| i.id == instance_id).cloned()?;
-        let loader = inst.loader.filter(|l| *l != gl_java::models::ModLoaderKind::Vanilla)?;
-        (vec![loader.as_str().to_string()], vec![inst.version_id.clone()])
+        let inst = svc
+            .instances()
+            .iter()
+            .find(|i| i.id == instance_id)
+            .cloned()?;
+        let loader = inst
+            .loader
+            .filter(|l| *l != gl_java::models::ModLoaderKind::Vanilla)?;
+        (
+            vec![loader.as_str().to_string()],
+            vec![inst.version_id.clone()],
+        )
     };
 
     // A slow Modrinth must never hold up the game for long.
@@ -105,7 +126,11 @@ pub async fn update_instance_mods(app: &AppHandle, instance_id: &str) -> Option<
         if updates.is_empty() {
             return None;
         }
-        crate::commands::console::push(app, "info", format!("Updating {} mod(s)...", updates.len()));
+        crate::commands::console::push(
+            app,
+            "info",
+            format!("Updating {} mod(s)...", updates.len()),
+        );
         let pending = updates
             .into_iter()
             .map(|u| java_mods::PendingModUpdate {
@@ -118,5 +143,8 @@ pub async fn update_instance_mods(app: &AppHandle, instance_id: &str) -> Option<
             .ok()?;
         Some(done.len())
     };
-    tokio::time::timeout(Duration::from_secs(45), work).await.ok().flatten()
+    tokio::time::timeout(Duration::from_secs(45), work)
+        .await
+        .ok()
+        .flatten()
 }

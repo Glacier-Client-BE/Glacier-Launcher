@@ -37,11 +37,14 @@ pub mod paths;
 pub mod screenshot;
 pub mod shader;
 pub mod skin_pack;
+pub mod thumbnail;
 mod util;
 pub mod world;
 pub mod wu;
 
-pub use backup::{BackupDiff, BedrockBackupService, BedrockRoot, MANAGED_FOLDERS};
+pub use backup::{
+    BackupDiff, BedrockBackupService, BedrockRoot, IncrementalReport, MANAGED_FOLDERS,
+};
 pub use error::{BedrockError, Result};
 pub use import::{import_content, ImportOutcome};
 pub use instance::BedrockInstanceService;
@@ -152,7 +155,7 @@ mod tests {
         assert!(captured.is_file());
 
         let second = svc.create("Second", "").unwrap();
-        assert!(svc.switch_to(&second.id, &live).unwrap());
+        assert!(svc.switch_to(&second.id, &live, false).unwrap());
         assert_eq!(svc.active_instance().unwrap().id, second.id);
 
         // Live root's world folder should now reflect the (empty) second
@@ -161,7 +164,7 @@ mod tests {
         assert!(!live_world_dir.exists());
 
         // Switching back restores it.
-        assert!(svc.switch_to(&default_instance.id, &live).unwrap());
+        assert!(svc.switch_to(&default_instance.id, &live, false).unwrap());
         assert!(live_world_dir.join("level.dat").is_file());
     }
 

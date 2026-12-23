@@ -292,7 +292,12 @@ fn sha1_of(item: &Value) -> String {
 fn game_versions_of(item: &Value) -> Vec<String> {
     item.get("gameVersions")
         .and_then(Value::as_array)
-        .map(|versions| versions.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|versions| {
+            versions
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default()
 }
 

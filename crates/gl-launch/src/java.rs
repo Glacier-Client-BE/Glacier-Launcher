@@ -146,8 +146,13 @@ pub async fn launch(req: JavaLaunchRequest) -> Result<LaunchedJava> {
         &req.options,
     )?;
     let auth = req.auth.clone_for_log();
-    let mut game_args =
-        jl::build_game_args(&profile, &req.game_dir, &req.version_id, &auth, &req.options);
+    let mut game_args = jl::build_game_args(
+        &profile,
+        &req.game_dir,
+        &req.version_id,
+        &auth,
+        &req.options,
+    );
     game_args.extend(req.extra_game_args.iter().cloned());
 
     let command_line = sanitise(

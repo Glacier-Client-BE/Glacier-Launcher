@@ -177,9 +177,9 @@ impl DiscordRpcService {
     fn connect(&mut self) -> Result<(), String> {
         let mut client = DiscordIpcClient::new(APPLICATION_ID)
             .map_err(|e| format!("failed to construct Discord client: {e}"))?;
-        client.connect().map_err(|e| {
-            format!("Discord isn't running or refused the connection ({e})")
-        })?;
+        client
+            .connect()
+            .map_err(|e| format!("Discord isn't running or refused the connection ({e})"))?;
         self.client = Some(client);
         Ok(())
     }

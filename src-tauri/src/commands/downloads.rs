@@ -34,12 +34,9 @@ pub fn spawn_downloads_bridge(app: tauri::AppHandle, queue: DownloadQueue) {
             // and swallow whatever else arrived, so the UI gets one snapshot
             // per burst instead of re-rendering for every tick of every file.
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-            loop {
-                match rx.try_recv() {
-                    Ok(()) | Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => {}
-                    Err(_) => break,
-                }
-            }
+            while let Ok(()) | Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) =
+                rx.try_recv()
+            {}
             let entries: Vec<DownloadEntryDto> =
                 queue.active_entries().into_iter().map(Into::into).collect();
             let _ = app.emit(DOWNLOADS_CHANGED_EVENT, &entries);
@@ -56,6 +53,9 @@ pub struct DownloadEntryDto {
     pub downloaded_bytes: u64,
     pub total_bytes: u64,
     pub error: Option<String>,
+    /// Unix-ms time the download settled, `None` while still in flight. Lets
+    /// the panel show when a history entry finished.
+    pub finished_at_unix_ms: Option<i64>,
 }
 
 fn status_str(status: DownloadStatus) -> &'static str {
@@ -79,6 +79,7 @@ impl From<DownloadEntry> for DownloadEntryDto {
             downloaded_bytes: e.downloaded_bytes,
             total_bytes: e.total_bytes,
             error: e.error,
+            finished_at_unix_ms: e.finished_at_unix_ms,
         }
     }
 }

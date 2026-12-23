@@ -121,7 +121,9 @@ use std::os::windows::process::CommandExt;
 pub fn cancel_launch(state: State<'_, AppState>) {
     console::note_stop_requested();
     if let Some(key) = CONSOLE_JAVA_KEY.lock().ok().and_then(|mut g| g.take()) {
-        let _ = state.java_processes.kill(&key);
+        if let Ok(Some(finished)) = state.java_processes.kill(&key) {
+            record_instance_playtime(&state, &key, finished);
+        }
     }
     if let Some(pid) = bedrock_launch::find_game_process() {
         kill_process_tree(pid);
@@ -188,21 +190,18 @@ fn stream_child_output(
         });
     }
 
-    let started = std::time::Instant::now();
     tokio::spawn(async move {
         let status = child.wait().await;
         let code = status.ok().and_then(|s| s.code());
         set_discord_idle(&app);
         console::mark_exited(&app, session, code);
         if let Some((reg, key)) = registry {
-            reg.mark_exited(&key);
-            // Persist the session on the instance (playtime + last played)
-            // before announcing the exit, so a UI refresh triggered by the
-            // event below already reads the new totals. Bare-version
-            // launches (`version:<id>` keys) match no instance and no-op.
-            if let Some(state) = app.try_state::<AppState>() {
-                if let Ok(svc) = state.java_instances.lock() {
-                    let _ = svc.record_session(&key, started.elapsed().as_secs());
+            // Persist the session before announcing the exit, so a UI refresh
+            // triggered by the event below already reads the new totals.
+            if let Some(finished) = reg.mark_exited(&key) {
+                if let Some(state) = app.try_state::<AppState>() {
+                    record_instance_playtime(&state, &key, finished);
+                    crate::refresh_tray_menu(&app);
                 }
             }
             if let Ok(mut guard) = CONSOLE_JAVA_KEY.lock() {
@@ -220,6 +219,31 @@ fn stream_child_output(
             );
         }
     });
+}
+
+/// Adds a finished Java session to its instance's running playtime total and
+/// writes the matching entry to stats.json. Keys that aren't a real instance
+/// (bare-version launches) simply don't match an instance, so only the stats
+/// entry is written for them. Zero-length sessions are skipped.
+pub(crate) fn record_instance_playtime(
+    state: &AppState,
+    key: &str,
+    finished: gl_launch::FinishedProcess,
+) {
+    if finished.played_secs == 0 {
+        return;
+    }
+    let secs = finished.played_secs as i64;
+    let label = match state.java_instances.lock() {
+        Ok(svc) => {
+            let _ = svc.record_session(key, finished.played_secs);
+            svc.get(key)
+                .map(|inst| inst.name)
+                .unwrap_or_else(|| key.to_string())
+        }
+        Err(_) => key.to_string(),
+    };
+    let _ = super::logs::record_completed_session(finished.started_at, secs, label);
 }
 
 fn emit_java_log_line(app: &AppHandle, instance_id: &str, line: String, level: &str) {
@@ -399,26 +423,40 @@ pub async fn launch_java_instance(
     instance_id: Option<String>,
     extra_jvm_args: Option<Vec<String>>,
 ) -> Result<u32, String> {
-    let settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let settings = gl_settings::load().map_err(|e| {
+        gl_settings::user_error::friendly("Could not launch Java instance", &e.to_string())
+    })?;
 
     let (inst, shared_root, effective_config) = {
-        let svc = state
-            .java_instances
-            .lock()
-            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        let svc = state.java_instances.lock().map_err(|_| {
+            gl_settings::user_error::friendly(
+                "Could not launch Java instance",
+                "java instance service lock poisoned",
+            )
+        })?;
         let instances = svc.instances();
         let inst = match &instance_id {
             Some(id) => instances
                 .iter()
                 .find(|i| i.id.eq_ignore_ascii_case(id))
                 .cloned()
-                .ok_or_else(|| format!("Java instance not found: {id}"))?,
+                .ok_or_else(|| {
+                    gl_settings::user_error::friendly(
+                        "Could not launch Java instance",
+                        &format!("Java instance not found: {id}"),
+                    )
+                })?,
             None => instances
                 .iter()
                 .find(|i| i.id == settings.java_active_instance_id)
                 .or_else(|| instances.first())
                 .cloned()
-                .ok_or_else(|| "No Java instance configured.".to_string())?,
+                .ok_or_else(|| {
+                    gl_settings::user_error::friendly(
+                        "Could not launch Java instance",
+                        "No Java instance configured.",
+                    )
+                })?,
         };
         let defaults = gl_java::GlobalJavaDefaults {
             max_ram_mb: settings.java_max_ram_mb,
@@ -489,7 +527,7 @@ pub async fn launch_java_instance(
     let mut combined_extra_jvm_args = instance_extra_jvm_args;
     combined_extra_jvm_args.extend(extra_jvm_args.unwrap_or_default());
 
-    launch_java_with(
+    let result = launch_java_with(
         app,
         state.java_processes.clone(),
         registry_key,
@@ -502,7 +540,8 @@ pub async fn launch_java_instance(
         glacier_runtime_root,
         combined_extra_jvm_args,
     )
-    .await
+    .await;
+    result.map_err(|e| gl_settings::user_error::friendly("Could not launch Java instance", &e))
 }
 
 /// Makes sure `version_id` (and every vanilla version it inherits from) is
@@ -822,7 +861,9 @@ async fn launch_java_with(
     // Mods first, so the game starts with the versions that were just
     // installed. Instances only: a bare version launch has no mods folder.
     if !registry_key.starts_with("version:") {
-        if let Some(n) = crate::commands::auto_update::update_instance_mods(&app, &registry_key).await {
+        if let Some(n) =
+            crate::commands::auto_update::update_instance_mods(&app, &registry_key).await
+        {
             emit_log(&app, "info", format!("Updated {n} mod(s)."));
         }
     }
@@ -920,7 +961,9 @@ pub async fn launch_bedrock_instance(
     app: AppHandle,
     dll_path: Option<String>,
 ) -> Result<u32, String> {
-    let settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let settings = gl_settings::load().map_err(|e| {
+        gl_settings::user_error::friendly("Could not launch Bedrock", &e.to_string())
+    })?;
 
     let client_label = dll_path
         .as_deref()
@@ -970,14 +1013,20 @@ pub async fn launch_bedrock_instance(
 
     let result = match bedrock_launch::launch(
         dll_path.as_ref().map(PathBuf::from),
-        settings.injection_delay_ms.max(0) as u64,
+        // Clamp the user's minimum wait to 0.5..=30 seconds (the sliders
+        // start at 0.5); 0 keeps its
+        // existing meaning (no extra minimum, window-readiness fallback).
+        match settings.injection_delay_ms.max(0) as u64 {
+            0 => 0,
+            ms => ms.clamp(500, 30_000),
+        },
         settings.verify_injection,
     )
     .await
     {
         Ok(r) => r,
         Err(e) => {
-            let msg = e.to_string();
+            let msg = gl_settings::user_error::friendly("Could not launch Bedrock", &e.to_string());
             emit_status(&app, "failed", None, Some(msg.clone()));
             return Err(msg);
         }
@@ -1025,7 +1074,11 @@ pub async fn launch_bedrock_instance(
             "info",
             format!(
                 "Client injected{}: {dll}",
-                if settings.verify_injection { " and verified" } else { "" }
+                if settings.verify_injection {
+                    " and verified"
+                } else {
+                    ""
+                }
             ),
         );
     }

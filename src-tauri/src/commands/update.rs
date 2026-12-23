@@ -68,7 +68,8 @@ fn compare_base(body: &str) -> Option<String> {
 /// Commit subjects between two tags as a markdown bullet list, newest first,
 /// skipping merges and CI/revert housekeeping.
 async fn commit_notes(http: &reqwest::Client, base: &str, head: &str) -> Option<String> {
-    let url = format!("https://api.github.com/repos/{REPO_ORG}/{REPO_NAME}/compare/{base}...{head}");
+    let url =
+        format!("https://api.github.com/repos/{REPO_ORG}/{REPO_NAME}/compare/{base}...{head}");
     let resp = http
         .get(&url)
         .header("User-Agent", "GlacierLauncher")
@@ -90,7 +91,10 @@ async fn commit_notes(http: &reqwest::Client, base: &str, head: &str) -> Option<
         .map(str::trim)
         .filter(|s| {
             let l = s.to_ascii_lowercase();
-            !s.is_empty() && !l.starts_with("merge ") && !l.starts_with("ci") && !l.starts_with("revert")
+            !s.is_empty()
+                && !l.starts_with("merge ")
+                && !l.starts_with("ci")
+                && !l.starts_with("revert")
         })
         .map(|s| {
             // "update: foo" / "hotfix: foo" -> "Foo"
@@ -108,7 +112,13 @@ async fn commit_notes(http: &reqwest::Client, base: &str, head: &str) -> Option<
     if lines.is_empty() {
         return None;
     }
-    Some(lines.iter().map(|l| format!("- {l}")).collect::<Vec<_>>().join("\n"))
+    Some(
+        lines
+            .iter()
+            .map(|l| format!("- {l}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
 }
 
 // Latite is the only injected Bedrock client with a real versioned-release
@@ -477,7 +487,8 @@ const HISTORY_TTL: std::time::Duration = std::time::Duration::from_secs(1800);
 static HISTORY_CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<LauncherChangelog>)>> =
     std::sync::Mutex::new(None);
 /// The last history that was fetched, kept for when GitHub refuses requests.
-static HISTORY_STALE: std::sync::Mutex<Option<Vec<LauncherChangelog>>> = std::sync::Mutex::new(None);
+static HISTORY_STALE: std::sync::Mutex<Option<Vec<LauncherChangelog>>> =
+    std::sync::Mutex::new(None);
 
 /// `2.0.1` becomes `v2.0.1`: the launcher's release tags carry the `v`.
 fn tag_with_v(tag: &str) -> String {
@@ -528,14 +539,27 @@ async fn fetch_range(
                 .map(|c| {
                     let message = c["commit"]["message"].as_str().unwrap_or_default();
                     ChangeCommit {
-                        sha: c["sha"].as_str().unwrap_or_default().chars().take(7).collect(),
-                        title: message.lines().next().unwrap_or_default().trim().to_string(),
+                        sha: c["sha"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .chars()
+                            .take(7)
+                            .collect(),
+                        title: message
+                            .lines()
+                            .next()
+                            .unwrap_or_default()
+                            .trim()
+                            .to_string(),
                         author: c["author"]["login"]
                             .as_str()
                             .or_else(|| c["commit"]["author"]["name"].as_str())
                             .unwrap_or("someone")
                             .to_string(),
-                        date: c["commit"]["author"]["date"].as_str().unwrap_or_default().to_string(),
+                        date: c["commit"]["author"]["date"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_string(),
                         url: c["html_url"].as_str().unwrap_or_default().to_string(),
                     }
                 })
@@ -564,7 +588,10 @@ async fn fetch_range(
 /// Launcher releases, newest first, as (tag with `v`, published time).
 async fn release_tags(state: &AppState, max: usize) -> Result<Vec<(String, String)>, String> {
     let checker = gl_update::UpdateChecker::with_client(REPO_ORG, REPO_NAME, state.http.clone());
-    let releases = checker.recent_releases(max).await.map_err(|e| e.to_string())?;
+    let releases = checker
+        .recent_releases(max)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(releases
         .into_iter()
         .map(|r| (tag_with_v(&r.tag), r.published_at))
@@ -583,14 +610,27 @@ async fn recent_commits(http: &reqwest::Client) -> Result<Vec<ChangeCommit>, Str
                 .map(|c| {
                     let message = c["commit"]["message"].as_str().unwrap_or_default();
                     ChangeCommit {
-                        sha: c["sha"].as_str().unwrap_or_default().chars().take(7).collect(),
-                        title: message.lines().next().unwrap_or_default().trim().to_string(),
+                        sha: c["sha"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .chars()
+                            .take(7)
+                            .collect(),
+                        title: message
+                            .lines()
+                            .next()
+                            .unwrap_or_default()
+                            .trim()
+                            .to_string(),
                         author: c["author"]["login"]
                             .as_str()
                             .or_else(|| c["commit"]["author"]["name"].as_str())
                             .unwrap_or("someone")
                             .to_string(),
-                        date: c["commit"]["author"]["date"].as_str().unwrap_or_default().to_string(),
+                        date: c["commit"]["author"]["date"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_string(),
                         url: c["html_url"].as_str().unwrap_or_default().to_string(),
                     }
                 })
@@ -634,7 +674,9 @@ async fn build_history(state: &AppState) -> Result<Vec<LauncherChangelog>, Strin
             let (base, base_at) = &tags[i + 1];
             let window: Vec<ChangeCommit> = commits
                 .iter()
-                .filter(|c| c.date.as_str() > base_at.as_str() && c.date.as_str() <= head_at.as_str())
+                .filter(|c| {
+                    c.date.as_str() > base_at.as_str() && c.date.as_str() <= head_at.as_str()
+                })
                 .cloned()
                 .collect();
             out.push(LauncherChangelog {

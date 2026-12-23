@@ -29,7 +29,10 @@ pub async fn horizon_worlds(state: State<'_, AppState>) -> Result<Vec<JavaWorld>
 /// Zips one of Horizon's worlds into the game folder's `backups`. Refused
 /// while Horizon runs, since the world is still being written.
 #[tauri::command]
-pub async fn horizon_backup_world(state: State<'_, AppState>, path: String) -> Result<String, String> {
+pub async fn horizon_backup_world(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<String, String> {
     if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
         return Err("Close Horizon before backing up its worlds.".into());
     }
@@ -47,7 +50,9 @@ pub async fn horizon_backup_world(state: State<'_, AppState>, path: String) -> R
 }
 
 fn launch_options_file(state: &AppState) -> PathBuf {
-    super::launchers::horizon_layout(state).root.join("launch-options.json")
+    super::launchers::horizon_layout(state)
+        .root
+        .join("launch-options.json")
 }
 
 /// The saved launch options; defaults when none were saved or the file is damaged.
@@ -59,7 +64,9 @@ pub(super) fn load_launch_options(state: &AppState) -> LaunchOptions {
 }
 
 #[tauri::command]
-pub async fn horizon_get_launch_options(state: State<'_, AppState>) -> Result<LaunchOptions, String> {
+pub async fn horizon_get_launch_options(
+    state: State<'_, AppState>,
+) -> Result<LaunchOptions, String> {
     Ok(load_launch_options(&state))
 }
 
@@ -90,7 +97,9 @@ pub async fn horizon_content_list(
     let kind = kind_of(&kind)?;
     let game = game_dir(&state);
     let mut entries = hc::list_entries(&game, kind).map_err(|e| e.to_string())?;
-    let cache = super::launchers::horizon_layout(&state).root.join("icon-cache");
+    let cache = super::launchers::horizon_layout(&state)
+        .root
+        .join("icon-cache");
     fill_icons(&game, &cache, kind, &mut entries);
     Ok(entries)
 }
@@ -101,20 +110,38 @@ const MAX_PACK_PNG: u64 = 1024 * 1024;
 /// Gives each entry an icon: a resource pack's own `pack.png` (copied once
 /// into Glacier's icon cache), else the store icon its project has (Modrinth
 /// icons the Horizon launcher cached, Horizon registry icons by id).
-fn fill_icons(game: &std::path::Path, cache: &std::path::Path, kind: ContentKind, entries: &mut [ContentEntry]) {
+fn fill_icons(
+    game: &std::path::Path,
+    cache: &std::path::Path,
+    kind: ContentKind,
+    entries: &mut [ContentEntry],
+) {
     let read_json = |p: PathBuf| {
         std::fs::read_to_string(p)
             .ok()
             .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
     };
     let modrinth_icons = std::env::var_os("APPDATA")
-        .map(|a| PathBuf::from(a).join("horizon-launcher").join("mod-browser").join("project-icons.json"))
+        .map(|a| {
+            PathBuf::from(a)
+                .join("horizon-launcher")
+                .join("mod-browser")
+                .join("project-icons.json")
+        })
         .and_then(read_json)
         .unwrap_or_default();
     let mut registry_icons = std::collections::HashMap::new();
     if let Some(index) = read_json(game.join("mod-browser").join("horizon-index.json")) {
-        for p in index.get("projects").and_then(|v| v.as_array()).into_iter().flatten() {
-            if let (Some(id), Some(icon)) = (p.get("id").and_then(|v| v.as_str()), p.get("icon").and_then(|v| v.as_str())) {
+        for p in index
+            .get("projects")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
+            if let (Some(id), Some(icon)) = (
+                p.get("id").and_then(|v| v.as_str()),
+                p.get("icon").and_then(|v| v.as_str()),
+            ) {
                 if icon.starts_with("https://") {
                     registry_icons.insert(id.to_string(), icon.to_string());
                 }
@@ -131,7 +158,10 @@ fn fill_icons(game: &std::path::Path, cache: &std::path::Path, kind: ContentKind
         }
         let project = projects.get(&format!("{}/{}", kind.folder(), entry.file_name));
         let from_store = project.and_then(|(source, id)| match source.as_str() {
-            "modrinth" => modrinth_icons.get(id).and_then(|v| v.as_str()).map(str::to_owned),
+            "modrinth" => modrinth_icons
+                .get(id)
+                .and_then(|v| v.as_str())
+                .map(str::to_owned),
             "horizon" => registry_icons.get(id).cloned(),
             _ => None,
         });
@@ -171,7 +201,8 @@ pub async fn horizon_content_import(
     source: String,
 ) -> Result<String, String> {
     let kind = kind_of(&kind)?;
-    hc::import_entry(&game_dir(&state), kind, std::path::Path::new(&source)).map_err(|e| e.to_string())
+    hc::import_entry(&game_dir(&state), kind, std::path::Path::new(&source))
+        .map_err(|e| e.to_string())
 }
 
 /// The folder for one kind, created if missing, so the UI can open it.
@@ -220,7 +251,8 @@ pub async fn horizon_content_remove(
     if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
         return Err("Close Horizon before removing its packs.".into());
     }
-    hc::remove_entry(&game_dir(&state), kind, std::path::Path::new(&path)).map_err(|e| e.to_string())
+    hc::remove_entry(&game_dir(&state), kind, std::path::Path::new(&path))
+        .map_err(|e| e.to_string())
 }
 
 /// Turns a content mod on or off in `horizon-mods.txt`. Refused while Horizon

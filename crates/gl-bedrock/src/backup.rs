@@ -131,32 +131,66 @@ impl BedrockBackupService {
             Some(l) if !l.trim().is_empty() => format!("_{}", sanitize_file_component(l.trim())),
             _ => String::new(),
         };
-        let dest_path = self
-            .backups_dir
-            .join(format!("backup_{stamp}{safe_label}.zip"));
+        let dest_path = unique_path(
+            &self.backups_dir,
+            &format!("backup_{stamp}{safe_label}"),
+            "zip",
+        );
 
         let file = File::create(&dest_path).ctx(&dest_path)?;
-        if let Err(err) = Self::write_managed_folders(file, source, &dest_path) {
+        let folders: Vec<(&str, PathBuf)> = MANAGED_FOLDERS
+            .iter()
+            .map(|f| (*f, source.dir_for(f)))
+            .collect();
+        if let Err(err) = Self::write_snapshot(file, &folders, &dest_path) {
             let _ = std::fs::remove_file(&dest_path);
             return Err(err);
         }
         Ok(dest_path)
     }
 
-    fn write_managed_folders(file: File, source: &BedrockRoot, dest_path: &Path) -> Result<()> {
+    /// Zips the given `(archive folder name, source directory)` pairs into a
+    /// new backup archive in the backups directory. Used by the Java
+    /// pre-update snapshot (`mods/`, `config/`) and by Bedrock backups
+    /// (managed folders). Errors with [`BedrockError::NothingToBackUp`] when
+    /// none of the source directories exist.
+    pub fn create_snapshot(
+        &self,
+        folders: &[(&str, PathBuf)],
+        label: Option<&str>,
+    ) -> Result<PathBuf> {
+        std::fs::create_dir_all(&self.backups_dir).ctx(&self.backups_dir)?;
+        let stamp = timestamp_for_filename();
+        let safe_label = match label {
+            Some(l) if !l.trim().is_empty() => format!("_{}", sanitize_file_component(l.trim())),
+            _ => String::new(),
+        };
+        let dest_path = unique_path(
+            &self.backups_dir,
+            &format!("backup_{stamp}{safe_label}"),
+            "zip",
+        );
+        let file = File::create(&dest_path).ctx(&dest_path)?;
+        if let Err(err) = Self::write_snapshot(file, folders, &dest_path) {
+            let _ = std::fs::remove_file(&dest_path);
+            return Err(err);
+        }
+        Ok(dest_path)
+    }
+
+    fn write_snapshot(file: File, folders: &[(&str, PathBuf)], dest_path: &Path) -> Result<()> {
         let mut archive = ZipWriter::new(file);
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
         let mut found_any = false;
-        for folder in MANAGED_FOLDERS {
-            let src_dir = source.dir_for(folder);
+        for (folder, src_dir) in folders {
             if !src_dir.is_dir() {
                 continue;
             }
             found_any = true;
 
-            for file_path in walk_files(&src_dir)? {
-                let relative = file_path.strip_prefix(&src_dir).unwrap_or(&file_path);
+            for file_path in walk_files(src_dir)? {
+                let relative = file_path.strip_prefix(src_dir).unwrap_or(&file_path);
                 let entry_name =
                     format!("{folder}/{}", relative.to_string_lossy().replace('\\', "/"));
                 // Stream each file into the archive instead of buffering it
@@ -175,6 +209,47 @@ impl BedrockBackupService {
 
         archive.finish()?;
         Ok(())
+    }
+
+    /// Keeps only the newest `keep` **automatic** backups (those whose label
+    /// is one of [`AUTO_BACKUP_LABELS`]) and deletes the rest. Manual backups
+    /// are never touched. `keep == 0` means unlimited and deletes nothing.
+    /// Returns the paths that were deleted, newest-kept-first ordering is
+    /// irrelevant to callers.
+    pub fn prune_auto_backups(&self, keep: usize) -> Result<Vec<PathBuf>> {
+        if keep == 0 {
+            return Ok(Vec::new());
+        }
+        let mut auto: Vec<PathBuf> = self
+            .list_backups()?
+            .into_iter()
+            .map(|b| PathBuf::from(b.file_path))
+            .filter(|p| is_auto_backup(p))
+            .collect();
+        // Filenames embed a sortable `YYYY-MM-DD_HH-MM-SS` stamp, so name order
+        // is creation order and stays deterministic even within one second.
+        auto.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+
+        let mut removed = Vec::new();
+        for stale in auto.into_iter().skip(keep) {
+            std::fs::remove_file(&stale).ctx(&stale)?;
+            removed.push(stale);
+        }
+        Ok(removed)
+    }
+
+    /// Incremental mode for a world (or any managed folder): mirrors
+    /// `source_dir` into this service's `mirrors/<folder name>` directory,
+    /// copying only files that are new or whose size or modification time
+    /// changed, and deleting mirror files that no longer exist in the source.
+    pub fn mirror_world(&self, source_dir: &Path) -> Result<IncrementalReport> {
+        let name = source_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(sanitize_file_component)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "world".to_string());
+        incremental_mirror(source_dir, &self.backups_dir.join("mirrors").join(name))
     }
 
     /// Extracts a backup archive into `target_root`, wiping and replacing
@@ -252,8 +327,8 @@ impl BedrockBackupService {
 
     /// QOL "backup diff": compares two backup archives entry-by-entry (name
     /// + uncompressed size, read straight from the zip's central directory -
-    /// no extraction needed) and reports what changed between them, newest
-    /// (`b`) relative to oldest (`a`).
+    ///   no extraction needed) and reports what changed between them, newest
+    ///   (`b`) relative to oldest (`a`).
     pub fn diff_backups(&self, path_a: &Path, path_b: &Path) -> Result<BackupDiff> {
         let entries_a = Self::zip_entry_sizes(path_a)?;
         let entries_b = Self::zip_entry_sizes(path_b)?;
@@ -322,4 +397,221 @@ fn timestamp_for_filename() -> String {
     let (date, time) = date_time.split_once('T').unwrap_or((date_time, "00:00:00"));
     let time = time.split('.').next().unwrap_or(time).replace(':', "-");
     format!("{date}_{time}")
+}
+
+/// Labels stamped on backups the launcher creates on its own. Retention
+/// (`BedrockBackupService::prune_auto_backups`) only ever deletes archives
+/// carrying one of these, so a user's manual backups are never pruned.
+pub const AUTO_BACKUP_LABELS: &[&str] =
+    &["Auto-backup", "Pre-version-switch", "Pre-modpack-update"];
+
+/// Whether `path` is a launcher-created backup (see [`AUTO_BACKUP_LABELS`]).
+pub fn is_auto_backup(path: &Path) -> bool {
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    AUTO_BACKUP_LABELS
+        .iter()
+        .any(|label| stem.ends_with(&format!("_{label}")))
+}
+
+/// `dir/base.ext`, or `dir/base_2.ext`, `base_3.ext`, ... when that name is
+/// taken. Two backups created within the same second would otherwise share a
+/// stamp and the second `File::create` would silently overwrite the first.
+fn unique_path(dir: &Path, base: &str, ext: &str) -> PathBuf {
+    let first = dir.join(format!("{base}.{ext}"));
+    if !first.exists() {
+        return first;
+    }
+    (2u32..)
+        .map(|n| dir.join(format!("{base}_{n}.{ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or(first)
+}
+
+/// Result of [`incremental_mirror`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct IncrementalReport {
+    /// Files written to the mirror (new, or changed since the last run).
+    pub copied: usize,
+    /// Files already identical in the mirror and skipped.
+    pub unchanged: usize,
+    /// Mirror files deleted because they no longer exist in the source.
+    pub removed: usize,
+    /// Total bytes written.
+    pub bytes_copied: u64,
+}
+
+/// Copies only changed files from `src` into `dst`. A file is "changed" when
+/// it is missing from `dst`, its size differs, or it was modified after the
+/// mirror copy was made. Files present in `dst` but gone from `src` are
+/// removed so the mirror matches the source.
+pub fn incremental_mirror(src: &Path, dst: &Path) -> Result<IncrementalReport> {
+    if !src.is_dir() {
+        return Err(BedrockError::NothingToBackUp);
+    }
+    std::fs::create_dir_all(dst).ctx(dst)?;
+
+    let mut report = IncrementalReport::default();
+    let mut seen = std::collections::HashSet::new();
+
+    for file in walk_files(src)? {
+        let relative = file.strip_prefix(src).unwrap_or(&file).to_path_buf();
+        seen.insert(relative.clone());
+        let target = dst.join(&relative);
+
+        let src_meta = std::fs::metadata(&file).ctx(&file)?;
+        let needs_copy = match std::fs::metadata(&target) {
+            Err(_) => true,
+            Ok(dst_meta) => {
+                dst_meta.len() != src_meta.len()
+                    || match (src_meta.modified(), dst_meta.modified()) {
+                        (Ok(s), Ok(d)) => s > d,
+                        _ => true,
+                    }
+            }
+        };
+
+        if needs_copy {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).ctx(parent)?;
+            }
+            let bytes = std::fs::copy(&file, &target).ctx(&target)?;
+            report.copied += 1;
+            report.bytes_copied += bytes;
+        } else {
+            report.unchanged += 1;
+        }
+    }
+
+    for mirrored in walk_files(dst)? {
+        let relative = mirrored
+            .strip_prefix(dst)
+            .unwrap_or(&mirrored)
+            .to_path_buf();
+        if !seen.contains(&relative) {
+            std::fs::remove_file(&mirrored).ctx(&mirrored)?;
+            report.removed += 1;
+        }
+    }
+
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_auto_backup(dir: &Path, stamp: &str, label: &str) -> PathBuf {
+        let path = dir.join(format!("backup_{stamp}_{label}.zip"));
+        std::fs::write(&path, b"zip").unwrap();
+        path
+    }
+
+    #[test]
+    fn retention_keeps_newest_auto_backups_and_never_touches_manual_ones() {
+        let tmp = tempfile::tempdir().unwrap();
+        let svc = BedrockBackupService::new(tmp.path());
+        for i in 0..5 {
+            fake_auto_backup(
+                tmp.path(),
+                &format!("2026-01-0{}_10-00-00", i + 1),
+                "Auto-backup",
+            );
+        }
+        let manual = tmp.path().join("backup_2025-01-01_00-00-00_MyWorld.zip");
+        std::fs::write(&manual, b"zip").unwrap();
+
+        let removed = svc.prune_auto_backups(2).unwrap();
+
+        assert_eq!(removed.len(), 3);
+        let mut left: Vec<String> = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            vec![
+                "backup_2025-01-01_00-00-00_MyWorld.zip".to_string(),
+                "backup_2026-01-04_10-00-00_Auto-backup.zip".to_string(),
+                "backup_2026-01-05_10-00-00_Auto-backup.zip".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn retention_zero_means_unlimited() {
+        let tmp = tempfile::tempdir().unwrap();
+        let svc = BedrockBackupService::new(tmp.path());
+        fake_auto_backup(tmp.path(), "2026-01-01_10-00-00", "Pre-version-switch");
+        fake_auto_backup(tmp.path(), "2026-01-02_10-00-00", "Pre-modpack-update");
+        assert!(svc.prune_auto_backups(0).unwrap().is_empty());
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn same_second_snapshots_do_not_overwrite_each_other() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods = tmp.path().join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("a.jar"), b"a").unwrap();
+        let svc = BedrockBackupService::new(tmp.path().join("out"));
+        let folders = [("mods", mods)];
+        let first = svc
+            .create_snapshot(&folders, Some("Pre-modpack-update"))
+            .unwrap();
+        let second = svc
+            .create_snapshot(&folders, Some("Pre-modpack-update"))
+            .unwrap();
+        assert_ne!(first, second);
+        assert!(first.is_file() && second.is_file());
+    }
+
+    #[test]
+    fn incremental_mirror_copies_only_changed_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("MyWorld");
+        std::fs::create_dir_all(src.join("db")).unwrap();
+        std::fs::write(src.join("level.dat"), b"level-v1").unwrap();
+        std::fs::write(src.join("db").join("000001.ldb"), b"chunk").unwrap();
+        std::fs::write(src.join("gone.txt"), b"bye").unwrap();
+        let mirror = tmp.path().join("mirror");
+
+        let first = incremental_mirror(&src, &mirror).unwrap();
+        assert_eq!(first.copied, 3);
+        assert_eq!(first.unchanged, 0);
+        assert_eq!(first.bytes_copied, 8 + 5 + 3);
+
+        let second = incremental_mirror(&src, &mirror).unwrap();
+        assert_eq!((second.copied, second.unchanged), (0, 3));
+
+        std::fs::write(src.join("level.dat"), b"level-v2-longer").unwrap();
+        std::fs::remove_file(src.join("gone.txt")).unwrap();
+        let third = incremental_mirror(&src, &mirror).unwrap();
+        assert_eq!(third.copied, 1);
+        assert_eq!(third.unchanged, 1);
+        assert_eq!(third.removed, 1);
+        assert_eq!(
+            std::fs::read(mirror.join("level.dat")).unwrap(),
+            b"level-v2-longer"
+        );
+        assert!(!mirror.join("gone.txt").exists());
+    }
+
+    #[test]
+    fn mirror_world_lives_under_backups_mirrors_and_rejects_missing_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let world = tmp.path().join("Survival");
+        std::fs::create_dir_all(&world).unwrap();
+        std::fs::write(world.join("level.dat"), b"x").unwrap();
+        let svc = BedrockBackupService::new(tmp.path().join("Backups"));
+        let report = svc.mirror_world(&world).unwrap();
+        assert_eq!(report.copied, 1);
+        assert!(tmp
+            .path()
+            .join("Backups/mirrors/Survival/level.dat")
+            .is_file());
+        assert!(svc.mirror_world(&tmp.path().join("nope")).is_err());
+    }
 }

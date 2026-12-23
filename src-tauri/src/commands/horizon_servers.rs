@@ -282,7 +282,10 @@ pub fn validate_new(spec: &NewServer) -> Result<(), String> {
         }
         WorldSource::Copy(from) => {
             if !from.join("level.dat").is_file() {
-                return Err(format!("{} is not a world (it has no level.dat).", from.display()));
+                return Err(format!(
+                    "{} is not a world (it has no level.dat).",
+                    from.display()
+                ));
             }
         }
     }
@@ -846,11 +849,10 @@ fn create_blocking(
     taken_with_port.push(port);
     let panel = pick_port(DEFAULT_PANEL_PORT, &taken_with_port);
 
-    run_program(program, &server_args(&dir, &init_args(spec, &world, port)))
-        .map_err(|e| undo(e))?;
+    run_program(program, &server_args(&dir, &init_args(spec, &world, port))).map_err(&undo)?;
     let mut settings = vec!["config".to_string(), "set".to_string()];
     settings.extend(settings_pairs(spec, resources, panel));
-    run_program(program, &server_args(&dir, &settings)).map_err(|e| undo(e))?;
+    run_program(program, &server_args(&dir, &settings)).map_err(undo)?;
     Ok(summary_of(&id_of(&dir), &dir, Some(program)))
 }
 
@@ -951,9 +953,7 @@ pub async fn horizon_server_create(
     let spec = parse_new_server(&args)?;
     validate_new(&spec)?;
     let program = installed_program(&state)?;
-    let resources = program
-        .parent()
-        .and_then(|build| hz::resources_dir(build));
+    let resources = program.parent().and_then(hz::resources_dir);
     let root = servers_root(&state);
     let server = tokio::task::spawn_blocking(move || {
         create_blocking(&root, &program, resources.as_deref(), &spec)
@@ -1103,7 +1103,11 @@ mod tests {
 
     #[test]
     fn settings_pairs_cover_the_create_form() {
-        let pairs = settings_pairs(&spec(), Some(Path::new("C:/b/.local/horizon-client/26.3")), 8131);
+        let pairs = settings_pairs(
+            &spec(),
+            Some(Path::new("C:/b/.local/horizon-client/26.3")),
+            8131,
+        );
         assert!(pairs.contains(&"world.game_mode=survival".to_string()));
         assert!(pairs.contains(&"world.difficulty=hard".to_string()));
         assert!(pairs.contains(&"server.max_players=8".to_string()));
@@ -1113,7 +1117,9 @@ mod tests {
             .iter()
             .any(|p| p.starts_with("engine.resources=C:/b/.local/horizon-client/26.3")));
         let no_resources = settings_pairs(&spec(), None, 8131);
-        assert!(!no_resources.iter().any(|p| p.starts_with("engine.resources")));
+        assert!(!no_resources
+            .iter()
+            .any(|p| p.starts_with("engine.resources")));
     }
 
     #[test]
@@ -1253,7 +1259,10 @@ mod tests {
             explain_failure("", "some noise\nhorizon-server: no world named x\n"),
             "No world named x"
         );
-        assert_eq!(explain_failure("", ""), "horizon-server failed without saying why.");
+        assert_eq!(
+            explain_failure("", ""),
+            "horizon-server failed without saying why."
+        );
     }
 
     #[test]
@@ -1285,7 +1294,10 @@ mod tests {
             25565,
         );
         assert_eq!(login.state, "signedOut");
-        assert_eq!(login.auth_url.as_deref(), Some("https://login.tailscale.com/a/1"));
+        assert_eq!(
+            login.auth_url.as_deref(),
+            Some("https://login.tailscale.com/a/1")
+        );
         let bad = parse_tailscale(
             &json!({ "BackendState": "NeedsLogin", "AuthURL": "javascript:alert(1)" }),
             25565,

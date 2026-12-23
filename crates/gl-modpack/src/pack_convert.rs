@@ -108,7 +108,9 @@ fn read_entry(archive: &mut ZipArchive<std::fs::File>, name: &str) -> Option<Vec
 fn java_description(mcmeta: &[u8]) -> Option<String> {
     let value: serde_json::Value = serde_json::from_slice(mcmeta).ok()?;
     match &value["pack"]["description"] {
-        serde_json::Value::String(s) if !s.trim().is_empty() && !s.trim_start().starts_with('{') => {
+        serde_json::Value::String(s)
+            if !s.trim().is_empty() && !s.trim_start().starts_with('{') =>
+        {
             Some(s.trim().to_string())
         }
         _ => None,
@@ -168,7 +170,11 @@ fn manifest_json(name: &str, seed: &str) -> io::Result<Vec<u8>> {
     serde_json::to_vec_pretty(&value).map_err(|e| invalid(e.to_string()))
 }
 
-fn texture_list(name: &str, texture_name: &str, entries: &BTreeMap<String, String>) -> io::Result<Vec<u8>> {
+fn texture_list(
+    name: &str,
+    texture_name: &str,
+    entries: &BTreeMap<String, String>,
+) -> io::Result<Vec<u8>> {
     let mut data = serde_json::Map::new();
     for (key, path) in entries {
         data.insert(key.clone(), serde_json::json!({ "textures": path }));
@@ -189,7 +195,10 @@ fn options() -> SimpleFileOptions {
 
 /// Writes a new zip at `dst` through `fill`, via a temporary file so `dst` is
 /// never left half written. A failed write leaves no file behind.
-fn write_output(dst: &Path, fill: impl FnOnce(&mut ZipWriter<std::fs::File>) -> io::Result<()>) -> io::Result<()> {
+fn write_output(
+    dst: &Path,
+    fill: impl FnOnce(&mut ZipWriter<std::fs::File>) -> io::Result<()>,
+) -> io::Result<()> {
     let tmp = dst.with_extension("tmp");
     let result = (|| {
         let mut zip = ZipWriter::new(std::fs::File::create(&tmp)?);
@@ -204,20 +213,26 @@ fn write_output(dst: &Path, fill: impl FnOnce(&mut ZipWriter<std::fs::File>) -> 
 }
 
 fn put(zip: &mut ZipWriter<std::fs::File>, name: &str, bytes: &[u8]) -> io::Result<()> {
-    zip.start_file(name, options()).map_err(|e| invalid(e.to_string()))?;
+    zip.start_file(name, options())
+        .map_err(|e| invalid(e.to_string()))?;
     zip.write_all(bytes)
 }
 
 /// Converts a Java pack to a Bedrock `.mcpack` at `dst`.
 pub fn to_bedrock(src: &Path, dst: &Path) -> io::Result<ConvertReport> {
     if src == dst {
-        return Err(invalid("The output must be a different file from the pack."));
+        return Err(invalid(
+            "The output must be a different file from the pack.",
+        ));
     }
     let mut archive = open(src)?;
     let names = file_names(&archive);
-    let prefix = root_prefix(&names).ok_or_else(|| invalid("This isn't a Java pack: no pack.mcmeta in it."))?;
+    let prefix = root_prefix(&names)
+        .ok_or_else(|| invalid("This isn't a Java pack: no pack.mcmeta in it."))?;
     if !names.iter().any(|n| n == &format!("{prefix}pack.mcmeta")) {
-        return Err(invalid("This is a Bedrock pack already: it has a manifest.json, not a pack.mcmeta."));
+        return Err(invalid(
+            "This is a Bedrock pack already: it has a manifest.json, not a pack.mcmeta.",
+        ));
     }
     let name = read_entry(&mut archive, &format!("{prefix}pack.mcmeta"))
         .as_deref()
@@ -232,7 +247,9 @@ pub fn to_bedrock(src: &Path, dst: &Path) -> io::Result<ConvertReport> {
     write_output(dst, |zip| {
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i).map_err(|e| invalid(e.to_string()))?;
-            let Ok(raw) = entry.name().map(|n| n.into_owned()) else { continue };
+            let Ok(raw) = entry.name().map(|n| n.into_owned()) else {
+                continue;
+            };
             if raw.ends_with('/') {
                 continue;
             }
@@ -306,8 +323,16 @@ pub fn to_bedrock(src: &Path, dst: &Path) -> io::Result<ConvertReport> {
             }
         }
         put(zip, "manifest.json", &manifest_json(&name, &seed)?)?;
-        put(zip, "terrain_texture.json", &texture_list(&name, "atlas.terrain", &terrain)?)?;
-        put(zip, "item_texture.json", &texture_list(&name, "atlas.items", &items)?)?;
+        put(
+            zip,
+            "terrain_texture.json",
+            &texture_list(&name, "atlas.terrain", &terrain)?,
+        )?;
+        put(
+            zip,
+            "item_texture.json",
+            &texture_list(&name, "atlas.items", &items)?,
+        )?;
         Ok(())
     })?;
 
@@ -327,26 +352,40 @@ pub fn to_java(src: &Path, dst: &Path, pack_format: u32) -> io::Result<ConvertRe
         return Err(invalid("The Java pack format has to be between 1 and 200."));
     }
     if src == dst {
-        return Err(invalid("The output must be a different file from the pack."));
+        return Err(invalid(
+            "The output must be a different file from the pack.",
+        ));
     }
     let mut archive = open(src)?;
     let names = file_names(&archive);
-    let prefix = root_prefix(&names).ok_or_else(|| invalid("This isn't a Bedrock pack: no manifest.json in it."))?;
+    let prefix = root_prefix(&names)
+        .ok_or_else(|| invalid("This isn't a Bedrock pack: no manifest.json in it."))?;
     let manifest = read_entry(&mut archive, &format!("{prefix}manifest.json"))
         .ok_or_else(|| invalid("This isn't a Bedrock pack: no manifest.json in it."))?;
     let name = bedrock_name(&manifest).unwrap_or_else(|| file_stem(src));
 
     let mut tally = Tally::default();
-    let java_dir_for = |bedrock: &str| TEXTURE_DIRS.iter().find(|(_, b)| *b == bedrock).map(|(j, _)| *j);
+    let java_dir_for = |bedrock: &str| {
+        TEXTURE_DIRS
+            .iter()
+            .find(|(_, b)| *b == bedrock)
+            .map(|(j, _)| *j)
+    };
 
     write_output(dst, |zip| {
         let mcmeta = serde_json::json!({
             "pack": { "pack_format": pack_format, "description": name }
         });
-        put(zip, "pack.mcmeta", &serde_json::to_vec_pretty(&mcmeta).map_err(|e| invalid(e.to_string()))?)?;
+        put(
+            zip,
+            "pack.mcmeta",
+            &serde_json::to_vec_pretty(&mcmeta).map_err(|e| invalid(e.to_string()))?,
+        )?;
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i).map_err(|e| invalid(e.to_string()))?;
-            let Ok(raw) = entry.name().map(|n| n.into_owned()) else { continue };
+            let Ok(raw) = entry.name().map(|n| n.into_owned()) else {
+                continue;
+            };
             if raw.ends_with('/') {
                 continue;
             }
@@ -387,7 +426,11 @@ pub fn to_java(src: &Path, dst: &Path, pack_format: u32) -> io::Result<ConvertRe
                 }
                 let mut bytes = Vec::new();
                 entry.read_to_end(&mut bytes)?;
-                put(zip, &format!("assets/minecraft/textures/{java}/{rest}"), &bytes)?;
+                put(
+                    zip,
+                    &format!("assets/minecraft/textures/{java}/{rest}"),
+                    &bytes,
+                )?;
                 tally.converted += 1;
                 continue;
             }
@@ -435,7 +478,9 @@ mod tests {
     }
 
     fn has(path: &Path, name: &str) -> bool {
-        open(path).map(|a| a.file_names().any(|n| n.ok().as_deref() == Some(name))).unwrap_or(false)
+        open(path)
+            .map(|a| a.file_names().any(|n| n.ok().as_deref() == Some(name)))
+            .unwrap_or(false)
     }
 
     fn png() -> Vec<u8> {
@@ -454,10 +499,16 @@ mod tests {
         write_zip(
             &src,
             &[
-                ("pack.mcmeta", br#"{"pack":{"pack_format":46,"description":"Demo"}}"#.to_vec()),
+                (
+                    "pack.mcmeta",
+                    br#"{"pack":{"pack_format":46,"description":"Demo"}}"#.to_vec(),
+                ),
                 ("pack.png", png()),
                 ("assets/minecraft/textures/block/stone.png", png()),
-                ("assets/minecraft/textures/block/water_still.png.mcmeta", b"{}".to_vec()),
+                (
+                    "assets/minecraft/textures/block/water_still.png.mcmeta",
+                    b"{}".to_vec(),
+                ),
                 ("assets/minecraft/textures/item/apple.png", png()),
                 ("assets/minecraft/textures/gui/title.png", png()),
                 ("assets/minecraft/textures/entity/cow/cow.png", png()),
@@ -475,7 +526,10 @@ mod tests {
         assert_eq!(a, stable_uuid("x"));
         assert_ne!(a, stable_uuid("y"));
         let parts: Vec<&str> = a.split('-').collect();
-        assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [8, 4, 4, 4, 12]
+        );
         assert!(parts[2].starts_with('5'));
     }
 
@@ -493,7 +547,8 @@ mod tests {
         assert!(has(&dst, "pack_icon.png"));
         assert!(!has(&dst, "textures/blocks/water_still.png.mcmeta"));
 
-        let manifest: serde_json::Value = serde_json::from_str(&read_text(&dst, "manifest.json").unwrap()).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_str(&read_text(&dst, "manifest.json").unwrap()).unwrap();
         assert_eq!(manifest["format_version"], 2);
         assert_eq!(manifest["header"]["name"], "Demo");
         assert_eq!(manifest["modules"][0]["type"], "resources");
@@ -504,7 +559,13 @@ mod tests {
         assert!(items.contains("textures/items/apple"));
 
         assert_eq!(report.converted, 5, "four textures and the pack picture");
-        let count = |what: &str| report.skipped.iter().find(|s| s.what.starts_with(what)).map(|s| s.count);
+        let count = |what: &str| {
+            report
+                .skipped
+                .iter()
+                .find(|s| s.what.starts_with(what))
+                .map(|s| s.count)
+        };
         assert_eq!(count("animated"), Some(1));
         assert_eq!(count("models"), Some(1));
         assert_eq!(count("sounds"), Some(1));
@@ -527,10 +588,14 @@ mod tests {
         assert!(!has(&java, "manifest.json"));
         assert!(!has(&java, "terrain_texture.json"));
 
-        let mcmeta: serde_json::Value = serde_json::from_str(&read_text(&java, "pack.mcmeta").unwrap()).unwrap();
+        let mcmeta: serde_json::Value =
+            serde_json::from_str(&read_text(&java, "pack.mcmeta").unwrap()).unwrap();
         assert_eq!(mcmeta["pack"]["pack_format"], 97);
         assert_eq!(mcmeta["pack"]["description"], "Demo");
-        assert!(report.skipped.iter().any(|s| s.what.starts_with("texture lists")));
+        assert!(report
+            .skipped
+            .iter()
+            .any(|s| s.what.starts_with("texture lists")));
     }
 
     #[test]
@@ -541,11 +606,21 @@ mod tests {
         to_bedrock(&java, &bedrock).unwrap();
 
         // A Bedrock pack is not a Java pack, and the other way round.
-        let err = to_bedrock(&bedrock, &dir.path().join("x.mcpack")).unwrap_err().to_string();
-        assert!(err.contains("Bedrock pack already") || err.contains("no pack.mcmeta"), "{err}");
-        let err = to_java(&java, &dir.path().join("x.zip"), 97).unwrap_err().to_string();
+        let err = to_bedrock(&bedrock, &dir.path().join("x.mcpack"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("Bedrock pack already") || err.contains("no pack.mcmeta"),
+            "{err}"
+        );
+        let err = to_java(&java, &dir.path().join("x.zip"), 97)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("isn't a Bedrock pack"), "{err}");
         assert!(to_java(&bedrock, &dir.path().join("x.zip"), 0).is_err());
-        assert!(!dir.path().join("x.zip").exists(), "a refused conversion leaves no file");
+        assert!(
+            !dir.path().join("x.zip").exists(),
+            "a refused conversion leaves no file"
+        );
     }
 }

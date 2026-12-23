@@ -416,6 +416,7 @@ pub async fn install_neoforge(
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn install_from_installer_jar(
     downloads: &DownloadQueue,
     mc_dir: &Path,

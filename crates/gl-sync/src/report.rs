@@ -48,6 +48,19 @@ pub struct SyncReport {
     pub entries: Vec<ReportEntry>,
 }
 
+/// Per-outcome counts from [`SyncReport::summary`].
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SyncReportSummary {
+    /// Entries that would create a link, copy, merge, install or detach.
+    pub would_change: usize,
+    /// Entries already in the desired state.
+    pub unchanged: usize,
+    /// Entries blocked until the user picks an adopt strategy.
+    pub conflicts: usize,
+    /// Entries that failed.
+    pub failed: usize,
+}
+
 impl SyncReport {
     pub fn new(pack_id: impl Into<String>, dry_run: bool) -> Self {
         Self {
@@ -70,6 +83,27 @@ impl SyncReport {
             action,
             detail: detail.into(),
         });
+    }
+
+    /// Counts per outcome, so the UI can state the blast radius of an apply
+    /// ("3 will change, 1 needs a decision") before the user confirms.
+    pub fn summary(&self) -> SyncReportSummary {
+        let mut s = SyncReportSummary::default();
+        for e in &self.entries {
+            match e.action {
+                ReportAction::NoOp => s.unchanged += 1,
+                ReportAction::ConflictNeedsResolution => s.conflicts += 1,
+                ReportAction::Failed => s.failed += 1,
+                _ => s.would_change += 1,
+            }
+        }
+        s
+    }
+
+    pub fn conflict_entries(&self) -> impl Iterator<Item = &ReportEntry> {
+        self.entries
+            .iter()
+            .filter(|e| e.action == ReportAction::ConflictNeedsResolution)
     }
 
     pub fn has_unresolved_conflicts(&self) -> bool {

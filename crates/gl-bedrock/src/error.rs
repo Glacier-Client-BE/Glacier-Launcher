@@ -28,6 +28,9 @@ pub enum BedrockError {
     #[error("cannot delete the active instance")]
     ActiveInstance,
 
+    #[error("Minecraft Bedrock is running. Close the game before switching instances.")]
+    GameRunning,
+
     #[error("backup file not found: {0}")]
     BackupNotFound(PathBuf),
 

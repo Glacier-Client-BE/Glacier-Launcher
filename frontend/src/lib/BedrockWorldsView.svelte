@@ -1,5 +1,6 @@
 <script lang="ts">
   import PanelHeader from './components/PanelHeader.svelte'
+  import Thumb from './components/Thumb.svelte'
   import { t } from './i18nStore.svelte'
 /**
  * Literal port of the `bedrockworlds` panel — Home.razor:3829-3928, with
@@ -28,7 +29,7 @@ let {
   instance: BedrockInstance | null
   onBack: () => void
   /** Both tab strips route through the parent — this view never routes itself. */
-  onNavigate: (view: string) => void
+  onNavigate: (view: string, strip?: string) => void
   onEditLevelDat: (worldDir: string) => void
   onToast?: (message: string, kind: 'info' | 'success' | 'error') => void
 } = $props()
@@ -371,7 +372,9 @@ loadMarketplaceReminderDismissed()
     border-radius: 10px;
     background: var(--bg-raised);
   }
-  .bw-icon img {
+  /* The image lives in Thumb, so this must reach past the component border. */
+  .bw-icon :global(img),
+  .bw-icon :global(.thumb-placeholder) {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -576,7 +579,7 @@ loadMarketplaceReminderDismissed()
       {@const sub = `${formatSize(world.size_bytes)} · ${formatRelativeTime(world.modified_at)}${seed ? ` · Seed: ${seed}` : ''}`}
       <article class="bw-row" style="--row-tint:{tint}">
         {#if iconUrl}
-          <div class="bw-icon" aria-hidden="true"><img src={iconUrl} alt="" loading="lazy" decoding="async" /></div>
+          <div class="bw-icon" aria-hidden="true"><Thumb path={world.icon_path ?? ''} alt="" edge={128} /></div>
         {:else}
           <div class="bw-icon bw-initial" aria-hidden="true">
             {worldInitial(world.name)}

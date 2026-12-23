@@ -33,7 +33,7 @@
     /** The release the changes end at. Empty for the running version. */
     to?: string
     limit?: number
-    onToast?: (message: string, kind?: string) => void
+    onToast?: (message: string, kind?: 'info' | 'success' | 'error') => void
   } = $props()
 
   let log = $state<Changelog | null>(null)

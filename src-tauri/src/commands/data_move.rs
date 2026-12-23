@@ -65,7 +65,9 @@ struct DestFacts {
 /// Pure destination rules. `source` and `dest` should be canonical paths.
 fn check_destination(source: &Path, dest: &Path, facts: &DestFacts) -> Result<(), String> {
     if !facts.exists {
-        return Err("The destination folder does not exist. Create it first, then choose it.".into());
+        return Err(
+            "The destination folder does not exist. Create it first, then choose it.".into(),
+        );
     }
     if facts.is_link {
         return Err("The destination is a link or junction. Choose a real folder.".into());
@@ -107,7 +109,7 @@ fn is_link(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        return meta.file_attributes() & REPARSE_POINT != 0;
+        meta.file_attributes() & REPARSE_POINT != 0
     }
     #[cfg(not(windows))]
     false
@@ -115,12 +117,19 @@ fn is_link(meta: &fs::Metadata) -> bool {
 
 fn destination_facts(dest: &Path) -> DestFacts {
     match fs::symlink_metadata(dest) {
-        Err(_) => DestFacts { exists: false, is_dir: false, is_link: false, is_empty: false },
+        Err(_) => DestFacts {
+            exists: false,
+            is_dir: false,
+            is_link: false,
+            is_empty: false,
+        },
         Ok(meta) => DestFacts {
             exists: true,
             is_dir: meta.is_dir(),
             is_link: is_link(&meta),
-            is_empty: fs::read_dir(dest).map(|mut d| d.next().is_none()).unwrap_or(false),
+            is_empty: fs::read_dir(dest)
+                .map(|mut d| d.next().is_none())
+                .unwrap_or(false),
         },
     }
 }
@@ -153,13 +162,18 @@ fn validate_destination(source: &Path, raw: &str) -> Result<PathBuf, String> {
 }
 
 fn pointer_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let config = app.path().config_dir().map_err(|e| format!("No config directory: {e}"))?;
+    let config = app
+        .path()
+        .config_dir()
+        .map_err(|e| format!("No config directory: {e}"))?;
     Ok(config.join(POINTER_DIR).join(POINTER_FILE))
 }
 
 fn read_pointer(path: &Path) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
-    serde_json::from_str::<LocationPointer>(&text).ok().map(|p| p.root)
+    serde_json::from_str::<LocationPointer>(&text)
+        .ok()
+        .map(|p| p.root)
 }
 
 /// Writes the pointer through a temp file so a crash never leaves it half-written.
@@ -167,8 +181,10 @@ fn write_pointer(path: &Path, root: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("Cannot create pointer folder: {e}"))?;
     }
-    let body = serde_json::to_string_pretty(&LocationPointer { root: root.to_string() })
-        .map_err(|e| e.to_string())?;
+    let body = serde_json::to_string_pretty(&LocationPointer {
+        root: root.to_string(),
+    })
+    .map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, body).map_err(|e| format!("Cannot write pointer: {e}"))?;
     fs::rename(&tmp, path).map_err(|e| format!("Cannot switch pointer: {e}"))
@@ -179,8 +195,14 @@ fn game_running(state: &AppState) -> bool {
 }
 
 /// Collects directories and files under `base/rel`. Links and special files are refused.
-fn walk(base: &Path, rel: &Path, dirs: &mut Vec<PathBuf>, files: &mut Vec<PathBuf>) -> Result<(), String> {
-    let entries = fs::read_dir(base.join(rel)).map_err(|e| format!("Cannot read {}: {e}", rel.display()))?;
+fn walk(
+    base: &Path,
+    rel: &Path,
+    dirs: &mut Vec<PathBuf>,
+    files: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let entries =
+        fs::read_dir(base.join(rel)).map_err(|e| format!("Cannot read {}: {e}", rel.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let child = rel.join(entry.file_name());
@@ -191,18 +213,24 @@ fn walk(base: &Path, rel: &Path, dirs: &mut Vec<PathBuf>, files: &mut Vec<PathBu
         } else if ft.is_file() {
             files.push(child);
         } else {
-            return Err(format!("Refusing to move link or special item {}", child.display()));
+            return Err(format!(
+                "Refusing to move link or special item {}",
+                child.display()
+            ));
         }
     }
     Ok(())
 }
 
 fn sha256(path: &Path) -> Result<Vec<u8>, String> {
-    let mut file = fs::File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+    let mut file =
+        fs::File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {
-        let n = file.read(&mut buf).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
         if n == 0 {
             break;
         }
@@ -220,7 +248,8 @@ fn copy_and_verify(src: &Path, dst: &Path) -> Result<(usize, u64), String> {
 
     let result = (|| -> Result<u64, String> {
         for rel in &dirs {
-            fs::create_dir_all(dst.join(rel)).map_err(|e| format!("Cannot create {}: {e}", rel.display()))?;
+            fs::create_dir_all(dst.join(rel))
+                .map_err(|e| format!("Cannot create {}: {e}", rel.display()))?;
         }
         let mut bytes = 0u64;
         for rel in &files {
@@ -244,7 +273,11 @@ fn copy_and_verify(src: &Path, dst: &Path) -> Result<(usize, u64), String> {
             if let Ok(entries) = fs::read_dir(dst) {
                 for entry in entries.flatten() {
                     let p = entry.path();
-                    let _ = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+                    let _ = if p.is_dir() {
+                        fs::remove_dir_all(&p)
+                    } else {
+                        fs::remove_file(&p)
+                    };
                 }
             }
             Err(e)
@@ -266,17 +299,25 @@ pub async fn data_move_status(
     let mut status = DataMoveStatus {
         current_root: display(&root),
         pointer_root,
-        pointer_file: pointer_file.as_deref().map(|p| display(p)),
+        pointer_file: pointer_file.as_deref().map(display),
         destination: None,
         destination_error: None,
         game_running: running,
         can_move: false,
     };
 
-    let Ok(source) = fs::canonicalize(&root).and_then(|p| if p.is_dir() { Ok(p) } else {
-        Err(std::io::Error::new(std::io::ErrorKind::NotFound, "not a folder"))
+    let Ok(source) = fs::canonicalize(&root).and_then(|p| {
+        if p.is_dir() {
+            Ok(p)
+        } else {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "not a folder",
+            ))
+        }
     }) else {
-        status.destination_error = Some("The current data folder does not exist; nothing to move.".into());
+        status.destination_error =
+            Some("The current data folder does not exist; nothing to move.".into());
         return Ok(status);
     };
 
@@ -300,7 +341,8 @@ pub async fn data_move_start(
         return Err("Close all games and servers before moving data.".into());
     }
     let root = gl_settings::launcher_root();
-    let source = fs::canonicalize(&root).map_err(|_| "The current data folder does not exist.".to_string())?;
+    let source = fs::canonicalize(&root)
+        .map_err(|_| "The current data folder does not exist.".to_string())?;
     let dest = validate_destination(&source, &destination)?;
     let pointer = pointer_path(&app)?;
 
@@ -312,7 +354,12 @@ pub async fn data_move_start(
     // Only switch the pointer after every file verified.
     let new_root = display(&dest);
     write_pointer(&pointer, &new_root)?;
-    Ok(DataMoveResult { new_root, files, bytes, restart_required: true })
+    Ok(DataMoveResult {
+        new_root,
+        files,
+        bytes,
+        restart_required: true,
+    })
 }
 
 #[cfg(test)]
@@ -320,7 +367,12 @@ mod tests {
     use super::*;
 
     fn empty_dir() -> DestFacts {
-        DestFacts { exists: true, is_dir: true, is_link: false, is_empty: true }
+        DestFacts {
+            exists: true,
+            is_dir: true,
+            is_link: false,
+            is_empty: true,
+        }
     }
 
     #[test]
@@ -333,18 +385,32 @@ mod tests {
     #[test]
     fn data_move_rejects_bad_destinations() {
         let src = Path::new("/data/Glacier Launcher");
-        let missing = DestFacts { exists: false, is_dir: false, is_link: false, is_empty: false };
+        let missing = DestFacts {
+            exists: false,
+            is_dir: false,
+            is_link: false,
+            is_empty: false,
+        };
         assert!(check_destination(src, Path::new("/mnt/x"), &missing).is_err());
 
-        let full = DestFacts { is_empty: false, ..empty_dir() };
+        let full = DestFacts {
+            is_empty: false,
+            ..empty_dir()
+        };
         assert!(check_destination(src, Path::new("/mnt/x"), &full).is_err());
 
-        let link = DestFacts { is_link: true, ..empty_dir() };
+        let link = DestFacts {
+            is_link: true,
+            ..empty_dir()
+        };
         assert!(check_destination(src, Path::new("/mnt/x"), &link).is_err());
 
         // Same folder, a folder inside the source, and a parent of the source all overlap.
         assert!(check_destination(src, src, &empty_dir()).is_err());
-        assert!(check_destination(src, Path::new("/data/Glacier Launcher/inner"), &empty_dir()).is_err());
+        assert!(
+            check_destination(src, Path::new("/data/Glacier Launcher/inner"), &empty_dir())
+                .is_err()
+        );
         assert!(check_destination(src, Path::new("/data"), &empty_dir()).is_err());
     }
 

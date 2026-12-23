@@ -71,5 +71,7 @@ jobs:
       - if: steps.nm.outputs.cache-hit != 'true'
         working-directory: frontend
         run: npm ci --prefer-offline --no-audit --no-fund
-      - run: npx tsc --noEmit -p tsconfig.app.json
+      # svelte-check reads the .svelte files; plain tsc skips them.
+      - run: npx svelte-check --tsconfig ./tsconfig.app.json --threshold error
+      - run: node ../scripts/reachability.mjs --static
       - run: npm run build

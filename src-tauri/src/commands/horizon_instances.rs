@@ -152,7 +152,11 @@ pub fn folder_name_for(name: &str) -> String {
     if is_reserved_windows_name(&out) {
         out = format!("_{out}");
     }
-    out.chars().take(MAX_NAME_CHARS).collect::<String>().trim_end().to_string()
+    out.chars()
+        .take(MAX_NAME_CHARS)
+        .collect::<String>()
+        .trim_end()
+        .to_string()
 }
 
 fn unique_id(store: &InstanceStore, base: &str, taken: &impl Fn(&str) -> bool) -> String {
@@ -188,7 +192,9 @@ pub fn add_instance(
         return Err("Give the instance a name.".into());
     }
     if name.chars().count() > MAX_NAME_CHARS {
-        return Err(format!("An instance name can have at most {MAX_NAME_CHARS} characters."));
+        return Err(format!(
+            "An instance name can have at most {MAX_NAME_CHARS} characters."
+        ));
     }
     let id = unique_id(store, &folder_name_for(name), &taken);
     let record = InstanceRecord {
@@ -222,11 +228,17 @@ pub fn remove_instance(store: &mut InstanceStore, id: &str) -> Result<InstanceRe
 // ---------------------------------------------------------------------------
 
 fn is_settings_file(name: &str) -> bool {
-    name == "options.txt" || name == "servers.dat" || (name.starts_with("horizon-") && name.ends_with(".txt"))
+    name == "options.txt"
+        || name == "servers.dat"
+        || (name.starts_with("horizon-") && name.ends_with(".txt"))
 }
 
 fn is_safe_name(s: &str) -> bool {
-    !s.is_empty() && s != "." && s != ".." && !s.contains(['/', '\\', ':']) && !s.chars().any(|c| c.is_control())
+    !s.is_empty()
+        && s != "."
+        && s != ".."
+        && !s.contains(['/', '\\', ':'])
+        && !s.chars().any(|c| c.is_control())
 }
 
 /// Whether a path (relative, `/`-separated) may be copied into a new instance.
@@ -234,14 +246,21 @@ fn is_safe_name(s: &str) -> bool {
 /// that hold sign-in sessions, tokens or data-collection state.
 pub fn is_copyable(rel: &str, is_dir: bool) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
-    if parts.iter().any(|p| EXCLUDED_DIRS.iter().any(|x| p.eq_ignore_ascii_case(x))) {
+    if parts
+        .iter()
+        .any(|p| EXCLUDED_DIRS.iter().any(|x| p.eq_ignore_ascii_case(x)))
+    {
         return false;
     }
     if parts.first() == Some(&INSTANCES_DIR) {
         return false;
     }
     if !is_dir {
-        let name = parts.last().copied().unwrap_or_default().to_ascii_lowercase();
+        let name = parts
+            .last()
+            .copied()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         if EXCLUDED_NAME_PARTS.iter().any(|p| name.contains(p)) {
             return false;
         }
@@ -296,7 +315,11 @@ fn collect(
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
-        let rel = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
+        let rel = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
         if file_type.is_dir() {
             if keep(&rel, true) {
                 collect(&entry.path(), &rel, keep, out)?;
@@ -318,8 +341,10 @@ fn export_entries(game_base: &Path, worlds: &[String]) -> Result<Vec<(PathBuf, S
             return Err(format!("There is no world named {world}."));
         }
     }
-    walk_tree(game_base, &|rel, is_dir| is_portable(rel, is_dir, Some(worlds)))
-        .map_err(|e| e.to_string())
+    walk_tree(game_base, &|rel, is_dir| {
+        is_portable(rel, is_dir, Some(worlds))
+    })
+    .map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -347,7 +372,10 @@ fn folder_of(store: &InstanceStore, game_base: &Path, id: &str) -> Result<PathBu
         .ok_or_else(|| format!("There is no instance named {id}."))?;
     let dir = instance_dir(game_base, &record.id);
     if !dir.is_dir() {
-        return Err(format!("The folder of instance {} is missing.", record.name));
+        return Err(format!(
+            "The folder of instance {} is missing.",
+            record.name
+        ));
     }
     Ok(dir)
 }
@@ -355,7 +383,10 @@ fn folder_of(store: &InstanceStore, game_base: &Path, id: &str) -> Result<PathBu
 /// The game folder Horizon should run for `instance` (`None` or the default
 /// id: the Horizon folder). The launch path uses this in place of
 /// `horizon_game_dir` when an instance is chosen.
-pub fn horizon_instance_game_dir(state: &AppState, instance: Option<&str>) -> Result<PathBuf, String> {
+pub fn horizon_instance_game_dir(
+    state: &AppState,
+    instance: Option<&str>,
+) -> Result<PathBuf, String> {
     horizon_instance_game_dir_at(state, &horizon_game_dir(state), instance)
 }
 
@@ -403,7 +434,11 @@ fn now_ms() -> u64 {
 /// `horizon` instance, from its `instances.json`.
 fn official_play_time() -> (u64, Option<u64>) {
     let Some(value) = std::env::var_os("APPDATA")
-        .map(|a| std::path::PathBuf::from(a).join("horizon-launcher").join("instances.json"))
+        .map(|a| {
+            std::path::PathBuf::from(a)
+                .join("horizon-launcher")
+                .join("instances.json")
+        })
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
     else {
@@ -412,7 +447,10 @@ fn official_play_time() -> (u64, Option<u64>) {
     let inst = &value["instances"]["horizon"];
     (
         inst["played_secs"].as_u64().unwrap_or(0),
-        inst["last_played"].as_u64().filter(|s| *s > 0).map(|s| s * 1000),
+        inst["last_played"]
+            .as_u64()
+            .filter(|s| *s > 0)
+            .map(|s| s * 1000),
     )
 }
 
@@ -424,7 +462,11 @@ fn record_json(record: &InstanceRecord, game_base: &Path) -> Value {
     };
     // The default instance is the Horizon launcher's own `horizon` instance
     // too: count the play time and last session that launcher recorded.
-    let (theirs_secs, theirs_last_ms) = if is_default(&record.id) { official_play_time() } else { (0, None) };
+    let (theirs_secs, theirs_last_ms) = if is_default(&record.id) {
+        official_play_time()
+    } else {
+        (0, None)
+    };
     let last_played = match (record.last_played_ms, theirs_last_ms) {
         (Some(a), Some(b)) => Some(a.max(b)),
         (a, b) => a.or(b),
@@ -471,7 +513,11 @@ fn prune_unportable(dir: &Path, prefix: &str) -> io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        let rel = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
+        let rel = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
         let file_type = entry.file_type()?;
         if file_type.is_dir() {
             if is_portable(&rel, true, None) {
@@ -512,12 +558,14 @@ fn write_archive(
     let mut zip = zip::ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     if let Some(index) = index {
-        zip.start_file("modrinth.index.json", options).map_err(|e| e.to_string())?;
+        zip.start_file("modrinth.index.json", options)
+            .map_err(|e| e.to_string())?;
         let text = serde_json::to_string_pretty(index).map_err(|e| e.to_string())?;
         zip.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     }
     for (path, rel) in entries {
-        zip.start_file(format!("{prefix}{rel}"), options).map_err(|e| e.to_string())?;
+        zip.start_file(format!("{prefix}{rel}"), options)
+            .map_err(|e| e.to_string())?;
         let mut src = File::open(path).map_err(|e| e.to_string())?;
         io::copy(&mut src, &mut zip).map_err(|e| e.to_string())?;
     }
@@ -548,7 +596,9 @@ fn extract_portable(path: &Path, dir: &Path) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        let Some(p) = entry.enclosed_name() else { continue };
+        let Some(p) = entry.enclosed_name() else {
+            continue;
+        };
         let rel = rel_of(&p);
         let is_dir = entry.is_dir();
         if rel.is_empty() || !is_portable(&rel, is_dir, None) {
@@ -608,7 +658,12 @@ pub async fn horizon_instance_create(
     let game_base = horizon_game_dir(&state);
     let store_file = store_path(&state);
     let mut store = load_store(&store_file)?;
-    let copy_from = match args.copy_from.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let copy_from = match args
+        .copy_from
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         Some(id) => Some(folder_of(&store, &game_base, id)?),
         None => None,
     };
@@ -775,12 +830,23 @@ pub async fn horizon_import_path(
         .unwrap_or_default();
     match ext.as_str() {
         "mrpack" => import_mrpack(&state, &game_base, &store_file, &path).await,
-        "zip" => import_zip(&state, &game_base, &store_file, &path, args.instance.as_deref()),
+        "zip" => import_zip(
+            &state,
+            &game_base,
+            &store_file,
+            &path,
+            args.instance.as_deref(),
+        ),
         "hshader" => {
             let target = horizon_instance_game_dir(&state, args.instance.as_deref())?;
-            let name = gl_clients::horizon_content::import_entry(&target, ContentKind::ShaderPack, &path)
-                .map_err(|e| e.to_string())?;
-            Ok(outcome("shaderPack", &name, format!("Added the shader pack {name}.")))
+            let name =
+                gl_clients::horizon_content::import_entry(&target, ContentKind::ShaderPack, &path)
+                    .map_err(|e| e.to_string())?;
+            Ok(outcome(
+                "shaderPack",
+                &name,
+                format!("Added the shader pack {name}."),
+            ))
         }
         _ => Ok(outcome(
             "unsupported",
@@ -868,7 +934,11 @@ async fn fill_mrpack(
     Ok(skipped)
 }
 
-async fn download_verified(http: &reqwest::Client, url: &str, sha512: &str) -> Result<Vec<u8>, String> {
+async fn download_verified(
+    http: &reqwest::Client,
+    url: &str,
+    sha512: &str,
+) -> Result<Vec<u8>, String> {
     let response = http
         .get(url)
         .send()
@@ -909,7 +979,9 @@ fn import_zip(
         std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
         let dest = target.join(&file_name);
         if dest.exists() {
-            return Err(format!("A resource pack named {file_name} is already there."));
+            return Err(format!(
+                "A resource pack named {file_name} is already there."
+            ));
         }
         std::fs::copy(path, &dest).map_err(|e| e.to_string())?;
         return Ok(outcome(
@@ -975,7 +1047,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("glacier-inst-rt-{}", now_ms()));
         let path = dir.join(STORE_FILE);
         let mut store = load_store(&path).unwrap();
-        let rec = add_instance(&mut store, "Survival  ", " Packs ", " block:grass ", |_| false).unwrap();
+        let rec = add_instance(&mut store, "Survival  ", " Packs ", " block:grass ", |_| {
+            false
+        })
+        .unwrap();
         assert_eq!(rec.name, "Survival");
         assert_eq!(rec.group, "Packs");
         assert_eq!(rec.icon, "block:grass");
@@ -1005,7 +1080,10 @@ mod tests {
         assert_eq!(folder_name_for("CON"), "_CON");
         assert_eq!(folder_name_for("..."), "instance");
         assert_eq!(folder_name_for("Pack. "), "Pack");
-        assert_eq!(folder_name_for(&"x".repeat(100)).chars().count(), MAX_NAME_CHARS);
+        assert_eq!(
+            folder_name_for(&"x".repeat(100)).chars().count(),
+            MAX_NAME_CHARS
+        );
 
         let mut store = InstanceStore::default();
         let a = add_instance(&mut store, "Pack", "", "", |_| false).unwrap();
@@ -1026,7 +1104,12 @@ mod tests {
     fn add_rejects_empty_and_long_names() {
         let mut store = InstanceStore::default();
         assert!(add_instance(&mut store, "   ", "", "", |_| false).is_err());
-        assert!(add_instance(&mut store, &"y".repeat(MAX_NAME_CHARS + 1), "", "", |_| false).is_err());
+        assert!(
+            add_instance(&mut store, &"y".repeat(MAX_NAME_CHARS + 1), "", "", |_| {
+                false
+            })
+            .is_err()
+        );
         assert!(store.instances.is_empty());
     }
 

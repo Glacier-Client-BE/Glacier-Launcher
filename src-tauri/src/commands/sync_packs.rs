@@ -118,6 +118,21 @@ pub fn apply_sync_pack(
     instance_ids: Vec<String>,
 ) -> Result<SyncReport, String> {
     let dirs = instance_dirs(&state, &instance_ids)?;
+
+    // Conflict preview gate: a dry-run first. If any target would overwrite
+    // content the user has not decided on, refuse the whole apply so nothing
+    // is changed behind an unresolved conflict.
+    let preview = state
+        .sync_engine
+        .preview(&pack_id, &dirs)
+        .map_err(|e| e.to_string())?;
+    if preview.has_unresolved_conflicts() {
+        let count = preview.summary().conflicts;
+        return Err(format!(
+            "{count} conflict(s) need a decision before this pack can be applied. Resolve them in the preview first."
+        ));
+    }
+
     let report = state
         .sync_engine
         .apply(&pack_id, &dirs)

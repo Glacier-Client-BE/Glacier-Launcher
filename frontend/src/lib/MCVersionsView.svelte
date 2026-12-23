@@ -245,10 +245,52 @@
   })
   const othersShown = $derived(others.slice(0, othersLimit))
 
+  /** Release notes keyed `java:<id>`, from the cached changelog file. */
+  let releaseNotes = $state<Record<string, string>>({})
+  let expandedNotes = $state<Set<string>>(new Set())
+
+  function toggleNotes(id: string) {
+    const next = new Set(expandedNotes)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    expandedNotes = next
+  }
+
+  /** Notes are optional, so a failed lookup just leaves the map empty. */
+  async function loadReleaseNotes() {
+    try {
+      releaseNotes = await invoke<Record<string, string>>('list_version_release_notes')
+    } catch {
+      releaseNotes = {}
+    }
+  }
+
   loadJavaVersions()
+  loadReleaseNotes()
 </script>
 
 <style>
+  .version-notes-toggle {
+    align-self: flex-start;
+    margin-top: 6px;
+  }
+  .notes-chevron {
+    display: inline-block;
+    transition: transform 150ms ease;
+  }
+  .notes-chevron.open {
+    transform: rotate(180deg);
+  }
+  .version-notes {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    max-height: 180px;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: 12px;
+    border-radius: 6px;
+    background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  }
   .java-logo {
     width: 18px;
     height: 18px;
@@ -667,6 +709,24 @@
   />
 </div>
 
+{#snippet releaseNotesBlock(id: string)}
+  {#if releaseNotes[`java:${id}`]}
+    <button
+      type="button"
+      class="vcs-btn vcs-btn-ghost version-notes-toggle"
+      aria-expanded={expandedNotes.has(id)}
+      onclick={() => toggleNotes(id)}
+      onmousedown={(e) => e.stopPropagation()}
+    >
+      <i class="fa-solid fa-chevron-down notes-chevron {expandedNotes.has(id) ? 'open' : ''}"></i>
+      <span>&nbsp;Release notes</span>
+    </button>
+    {#if expandedNotes.has(id)}
+      <pre class="version-notes">{releaseNotes[`java:${id}`]}</pre>
+    {/if}
+  {/if}
+{/snippet}
+
 <div class="panel-body">
   {#if isLoading && versionsList.length === 0}
     <ListSkeleton rows={6} />
@@ -726,6 +786,7 @@
               </button>
             </div>
           </div>
+          {@render releaseNotesBlock(v.id)}
         </article>
       {/each}
       </div>
@@ -763,6 +824,7 @@
               {/if}
             </div>
           </div>
+          {@render releaseNotesBlock(v.id)}
         </div>
       {/each}
       </div>

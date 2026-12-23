@@ -98,7 +98,9 @@ pub fn java_instance_covers(
     };
     let mut out = std::collections::HashMap::new();
     for (id, dir) in dirs {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let newest = entries
             .flatten()
             .filter_map(|e| {

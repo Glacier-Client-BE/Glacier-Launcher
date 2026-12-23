@@ -18,7 +18,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::broadcast;
 
@@ -36,9 +36,21 @@ pub struct RunningProcess {
     pub started_at: u64,
 }
 
+/// A tracked process that has just exited, handed back by `mark_exited` so the
+/// caller can record how long it ran (playtime) and when it started.
+#[derive(Debug, Clone, Copy)]
+pub struct FinishedProcess {
+    /// Unix seconds when the process was registered.
+    pub started_at: u64,
+    /// Wall-clock seconds between registration and removal (monotonic clock).
+    pub played_secs: u64,
+}
+
 struct ProcessEntry {
     pid: u32,
     started_at: u64,
+    /// Monotonic start time, used for accurate play-duration accounting.
+    started: Instant,
     log_buffer: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -102,6 +114,7 @@ impl ProcessRegistry {
                 ProcessEntry {
                     pid,
                     started_at,
+                    started: Instant::now(),
                     log_buffer: log_buffer.clone(),
                 },
             );
@@ -169,7 +182,10 @@ impl ProcessRegistry {
     /// actually running, the real process could have already exited and the
     /// OS handed that PID to an unrelated process — without this check,
     /// `taskkill /PID <pid> /T /F` would happily kill whatever now holds it.
-    pub fn kill(&self, instance_id: &str) -> Result<(), String> {
+    ///
+    /// Returns the finished-session details (for playtime accounting) when the
+    /// kill removed a tracked entry, or `None` if the entry was already gone.
+    pub fn kill(&self, instance_id: &str) -> Result<Option<FinishedProcess>, String> {
         let (pid, started_at) = self
             .inner
             .lock()
@@ -206,8 +222,7 @@ impl ProcessRegistry {
             kill_process_tree(pid);
         }
 
-        self.mark_exited(instance_id);
-        Ok(())
+        Ok(self.mark_exited(instance_id))
     }
 
     /// Removes `instance_id` from the running set. Call this once the
@@ -215,11 +230,22 @@ impl ProcessRegistry {
     /// The log buffer goes with it — read it (`get_log_buffer`) before
     /// calling this if a caller (e.g. the crash-analysis flow) still needs
     /// the tail after exit.
-    pub fn mark_exited(&self, instance_id: &str) {
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.remove(instance_id);
-        }
+    ///
+    /// Returns the finished-session details the first time it removes an
+    /// entry, so playtime is counted exactly once even when both `kill` and
+    /// the stream's exit path call this.
+    pub fn mark_exited(&self, instance_id: &str) -> Option<FinishedProcess> {
+        let finished = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.remove(instance_id))
+            .map(|entry| FinishedProcess {
+                started_at: entry.started_at,
+                played_secs: entry.started.elapsed().as_secs(),
+            });
         self.notify();
+        finished
     }
 
     pub fn pid_of(&self, instance_id: &str) -> Option<u32> {

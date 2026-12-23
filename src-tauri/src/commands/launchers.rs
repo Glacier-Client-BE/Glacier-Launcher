@@ -386,7 +386,9 @@ async fn fetch_latest_build_cached(http: &reqwest::Client) -> Result<LatestBuild
 static RELEASES_CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<hz::HorizonRelease>)>> =
     std::sync::Mutex::new(None);
 
-pub(super) async fn fetch_releases_cached(http: &reqwest::Client) -> Result<Vec<hz::HorizonRelease>, String> {
+pub(super) async fn fetch_releases_cached(
+    http: &reqwest::Client,
+) -> Result<Vec<hz::HorizonRelease>, String> {
     if let Ok(guard) = RELEASES_CACHE.lock() {
         if let Some((at, releases)) = guard.as_ref() {
             if at.elapsed() < LATEST_BUILD_TTL {
@@ -432,7 +434,10 @@ async fn fetch_latest_build(http: &reqwest::Client) -> Result<LatestBuild, Strin
 }
 
 /// Downloads a release's checksums and picks its zip with the digest they give.
-async fn fetch_release_build(http: &reqwest::Client, release: hz::HorizonRelease) -> Result<LatestBuild, String> {
+async fn fetch_release_build(
+    http: &reqwest::Client,
+    release: hz::HorizonRelease,
+) -> Result<LatestBuild, String> {
     let sums_url = hz::pick_sums_asset(&release)
         .map_err(|e| e.to_string())?
         .browser_download_url
@@ -550,7 +555,8 @@ fn read_official_choice(state: &AppState) -> Option<String> {
 /// play, else that launcher's selection, else its newest playable build.
 fn official_horizon_install(state: &AppState) -> Option<hz::OfficialInstall> {
     let choice = read_official_choice(state);
-    std::env::var_os("APPDATA").and_then(|a| hz::find_official_install_with(Path::new(&a), choice.as_deref()))
+    std::env::var_os("APPDATA")
+        .and_then(|a| hz::find_official_install_with(Path::new(&a), choice.as_deref()))
 }
 
 fn official_builds_info() -> Vec<OfficialBuildInfo> {
@@ -617,7 +623,10 @@ pub async fn horizon_prepare_official_build(
     let id = id.trim().to_string();
     let appdata = std::env::var_os("APPDATA").ok_or("APPDATA isn't set.")?;
     let appdata = PathBuf::from(appdata);
-    if !hz::list_official_builds(&appdata).iter().any(|b| b.id == id) {
+    if !hz::list_official_builds(&appdata)
+        .iter()
+        .any(|b| b.id == id)
+    {
         return Err(format!("The Horizon launcher has no build named {id}."));
     }
     {
@@ -645,7 +654,14 @@ pub async fn horizon_prepare_official_build(
                 "Preparing Horizon's resources (a few minutes the first time)",
                 40.0,
             );
-            run_horizon_prepare(app.clone(), build_dir.clone(), mc_dir, server_jar, java_home).await?;
+            run_horizon_prepare(
+                app.clone(),
+                build_dir.clone(),
+                mc_dir,
+                server_jar,
+                java_home,
+            )
+            .await?;
             if !hz::is_playable(&build_dir) {
                 return Err("Horizon's resources were not created".into());
             }
@@ -938,7 +954,11 @@ async fn install_latest_horizon(
 
 /// Downloads, extracts, prepares and records one published build, which
 /// becomes the current one. The caller holds the Horizon busy guard.
-async fn install_build(app: &AppHandle, state: &AppState, latest: LatestBuild) -> Result<(), String> {
+async fn install_build(
+    app: &AppHandle,
+    state: &AppState,
+    latest: LatestBuild,
+) -> Result<(), String> {
     let layout = horizon_layout(state);
     let id = hz::build_id(latest.release.name.as_deref(), &latest.zip_sha256);
     let mc_dir = ensure_minecraft_26_3(app, state).await?;
@@ -1214,7 +1234,8 @@ pub async fn horizon_auto_update(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() || HORIZON_BUSY.load(Ordering::SeqCst) {
+    if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() || HORIZON_BUSY.load(Ordering::SeqCst)
+    {
         return Ok(None);
     }
     let latest = fetch_latest_build_cached(&state.http).await?;
@@ -1257,7 +1278,9 @@ pub async fn horizon_select_build(
 
 /// The Horizon launcher's `versions` folder, when that launcher is on this PC.
 fn official_versions_root() -> Option<PathBuf> {
-    let dir = PathBuf::from(std::env::var_os("APPDATA")?).join("horizon-launcher").join("versions");
+    let dir = PathBuf::from(std::env::var_os("APPDATA")?)
+        .join("horizon-launcher")
+        .join("versions");
     dir.is_dir().then_some(dir)
 }
 
@@ -1297,8 +1320,20 @@ async fn install_official_build(
             .map_err(|e| e.to_string())??;
     }
     let _ = std::fs::remove_file(&zip_path);
-    emit_horizon_progress(app, "Preparing Horizon's resources (a few minutes the first time)", 40.0);
-    if let Err(e) = run_horizon_prepare(app.clone(), dest.to_path_buf(), mc_dir, server_jar, java_home).await {
+    emit_horizon_progress(
+        app,
+        "Preparing Horizon's resources (a few minutes the first time)",
+        40.0,
+    );
+    if let Err(e) = run_horizon_prepare(
+        app.clone(),
+        dest.to_path_buf(),
+        mc_dir,
+        server_jar,
+        java_home,
+    )
+    .await
+    {
         let _ = std::fs::remove_dir_all(dest);
         return Err(e);
     }
@@ -1323,8 +1358,15 @@ pub async fn horizon_remove_official_build(
             return Err("Close Horizon before removing a build.".into());
         }
         let versions = official_versions_root().ok_or("The Horizon launcher isn't installed.")?;
-        let appdata = versions.parent().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default();
-        if !hz::list_official_builds(&appdata).iter().any(|b| b.id == id) {
+        let appdata = versions
+            .parent()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        if !hz::list_official_builds(&appdata)
+            .iter()
+            .any(|b| b.id == id)
+        {
             return Err(format!("The Horizon launcher has no build named {id}."));
         }
         if official_horizon_install(&state).is_some_and(|o| o.id == id) {
@@ -1333,7 +1375,8 @@ pub async fn horizon_remove_official_build(
         if hz::official_instance_version(&appdata).as_deref() == Some(id.as_str()) {
             return Err("The Horizon launcher's instance plays that build, so it stays.".into());
         }
-        std::fs::remove_dir_all(versions.join(&id)).map_err(|e| format!("Could not remove {id}: {e}"))?;
+        std::fs::remove_dir_all(versions.join(&id))
+            .map_err(|e| format!("Could not remove {id}: {e}"))?;
         if read_official_choice(&state).as_deref() == Some(id.as_str()) {
             let _ = std::fs::remove_file(official_choice_file(&state));
         }
@@ -1383,7 +1426,9 @@ async fn run_pre_launch(script: String, dir: PathBuf) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("The pre-launch command failed ({status}), so Horizon did not start."))
+        Err(format!(
+            "The pre-launch command failed ({status}), so Horizon did not start."
+        ))
     }
 }
 

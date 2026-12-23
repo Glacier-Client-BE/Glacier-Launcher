@@ -3692,6 +3692,39 @@ input[type=range]:active::-webkit-slider-thumb {
     flex-shrink: 0;
 }
 
+.crash-fix-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 20px;
+}
+
+.crash-fix-btn {
+    align-self: flex-start;
+}
+
+.crash-fix-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+.crash-fix-confirm p {
+    margin: 0;
+    line-height: 1.5;
+}
+
+.crash-fix-confirm-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
 .crash-modal-actions {
     display: flex;
     gap: 8px;

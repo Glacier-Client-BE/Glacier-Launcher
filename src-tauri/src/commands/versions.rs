@@ -4,7 +4,9 @@
 //! `gl_bedrock::wu`, ported from `Services/VanillaVersionService.cs`'s
 //! WU-facing methods).
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use gl_bedrock::wu::WuVersion;
 use gl_clients::latite::LatiteVersion;
@@ -201,7 +203,9 @@ pub async fn list_vanilla_bedrock_versions(
     let community = gl_bedrock::community_db::list_versions_cached(&state.http, &cache).await;
     let wu = match gl_bedrock::wu::client() {
         Ok(client) => gl_bedrock::wu::list_versions(&client).await,
-        Err(e) => Err(gl_bedrock::BedrockError::Wu(format!("TLS setup failed: {e}"))),
+        Err(e) => Err(gl_bedrock::BedrockError::Wu(format!(
+            "TLS setup failed: {e}"
+        ))),
     };
     let gdk = gl_bedrock::gdk::list_versions(&state.http).await;
 
@@ -272,20 +276,17 @@ pub async fn download_vanilla_bedrock_version(
     // Port of the `IsGdk` branch in `DownloadVersionAsync` (:204-218): archive
     // entries carry a direct URL and a published hash; Windows Update entries
     // resolve theirs from the update id and have nothing to verify against.
+    // GDK entries fail closed: no usable published digest means no install.
     let is_gdk = version.source.eq_ignore_ascii_case(gl_bedrock::gdk::SOURCE);
-    let (url, expected_sha) = if is_gdk {
+    let (url, gdk_sha) = if is_gdk {
         if version.download_url.is_empty() {
             return Err(
                 "This archive entry has no download URL. Refresh the list and try again."
                     .to_string(),
             );
         }
-        let sha = if version.sha256.is_empty() {
-            None
-        } else {
-            Some(version.sha256.clone())
-        };
-        (version.download_url.clone(), sha)
+        let sha = gl_bedrock::gdk::require_sha256(&version).map_err(|e| e.to_string())?;
+        (version.download_url.clone(), Some(sha))
     } else {
         let wu_client = gl_bedrock::wu::client().map_err(|e| e.to_string())?;
         let resolved = gl_bedrock::wu::get_download_url(&wu_client, &version.update_id)
@@ -308,10 +309,10 @@ pub async fn download_vanilla_bedrock_version(
     if version.size_bytes > 0 {
         req = req.with_known_total_bytes(version.size_bytes);
     }
-    if let Some(sha) = expected_sha {
+    if let Some(sha) = &gdk_sha {
         // The archive is a third-party mirror, so its published hash is the
         // only integrity check available; the C# passes it the same way.
-        req = req.with_sha256(sha);
+        req = req.with_sha256(sha.clone());
     }
     let handle = state.downloads.submit(req);
     handle.join().await.map_err(|e| e.to_string())?;
@@ -321,7 +322,12 @@ pub async fn download_vanilla_bedrock_version(
         let _ = std::fs::remove_dir_all(&staging_dir);
     }
 
-    let extract_result = gl_bedrock::wu::extract_appx(&temp_file, &staging_dir);
+    // A GDK archive is hashed again here, independently of the download queue
+    // (which skips some digests), and is unpacked only on an exact match.
+    let extract_result = match &gdk_sha {
+        Some(sha) => gl_bedrock::gdk::verify_and_extract(&temp_file, sha, &staging_dir),
+        None => gl_bedrock::wu::extract_appx(&temp_file, &staging_dir),
+    };
     let _ = std::fs::remove_file(&temp_file);
     extract_result.map_err(|e| e.to_string())?;
 
@@ -367,4 +373,97 @@ pub fn switch_vanilla_bedrock_version(version: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn installed_bedrock_version() -> gl_launch::bedrock::InstalledBedrockVersion {
     gl_launch::bedrock::installed_version().await
+}
+
+/// Remote changelog text file. Sections are `[bedrock]`, `[java]` or
+/// `[latite]`; each `## <version>` line starts an entry whose following lines
+/// are its notes.
+const RELEASE_NOTES_URL: &str =
+    "https://raw.githubusercontent.com/PepeOnGithub/MinecraftLauncher/main/release-notes.txt";
+const RELEASE_NOTES_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Release notes keyed `<section>:<version>` (for example `java:1.21.4`).
+/// Notes are optional, so a failed fetch with no cached copy yields an empty
+/// map rather than an error that would block the version lists.
+#[tauri::command]
+pub async fn list_version_release_notes(
+    state: State<'_, AppState>,
+) -> Result<HashMap<String, String>, String> {
+    Ok(load_release_notes(state.http.clone()).await)
+}
+
+async fn load_release_notes(http: reqwest::Client) -> HashMap<String, String> {
+    let cache = gl_download::TextCache::new(gl_settings::launcher_root().join("cache"));
+    if let Some(body) = cache.get_fresh(RELEASE_NOTES_URL, RELEASE_NOTES_TTL) {
+        return parse_release_notes(&body);
+    }
+    let fetched = match http.get(RELEASE_NOTES_URL).send().await {
+        Ok(resp) => resp.error_for_status().ok(),
+        Err(_) => None,
+    };
+    let body = match fetched {
+        Some(resp) => resp.text().await.ok(),
+        None => None,
+    };
+    match body {
+        Some(text) => {
+            let _ = cache.store(RELEASE_NOTES_URL, &text);
+            parse_release_notes(&text)
+        }
+        None => cache
+            .get_stale(RELEASE_NOTES_URL)
+            .map(|b| parse_release_notes(&b))
+            .unwrap_or_default(),
+    }
+}
+
+/// Parses the release-notes text format described on [`RELEASE_NOTES_URL`].
+/// Entries with empty bodies are dropped.
+pub fn parse_release_notes(text: &str) -> HashMap<String, String> {
+    fn finish(current: Option<(String, Vec<&str>)>, out: &mut HashMap<String, String>) {
+        if let Some((key, lines)) = current {
+            let body = lines.join("\n").trim().to_string();
+            if !body.is_empty() {
+                out.insert(key, body);
+            }
+        }
+    }
+
+    let mut out = HashMap::new();
+    let mut section = String::new();
+    let mut current: Option<(String, Vec<&str>)> = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(name) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            finish(current.take(), &mut out);
+            section = name.trim().to_ascii_lowercase();
+        } else if let Some(id) = trimmed.strip_prefix("## ") {
+            finish(current.take(), &mut out);
+            current = Some((format!("{section}:{}", id.trim()), Vec::new()));
+        } else if let Some((_, lines)) = current.as_mut() {
+            lines.push(line.trim_end());
+        }
+    }
+    finish(current.take(), &mut out);
+    out
+}
+
+#[cfg(test)]
+mod release_notes_tests {
+    use super::parse_release_notes;
+
+    #[test]
+    fn parses_sections_and_entries() {
+        let text = "[java]\n## 1.21.4\nFixed crash\n\nMore detail\n## 1.21.5\n\n[bedrock]\n## 1.26.0\nNew stuff\n";
+        let map = parse_release_notes(text);
+        assert_eq!(
+            map.get("java:1.21.4").map(String::as_str),
+            Some("Fixed crash\n\nMore detail")
+        );
+        assert!(!map.contains_key("java:1.21.5"));
+        assert_eq!(
+            map.get("bedrock:1.26.0").map(String::as_str),
+            Some("New stuff")
+        );
+    }
 }

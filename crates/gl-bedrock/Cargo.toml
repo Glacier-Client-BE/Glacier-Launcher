@@ -16,7 +16,10 @@ reqwest = { workspace = true, features = ["native-tls"] }
 zip = "9"
 tempfile = "3"
 roxmltree = "0.20"
+sha2 = "0.10"
+hex = "0.4"
 gl-download = { path = "../gl-download" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

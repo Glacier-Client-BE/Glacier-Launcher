@@ -10,7 +10,9 @@ use serde::Serialize;
 
 /// The file extension (`zip` or `mcpack`) of a pack, lower-case.
 fn pack_ext(p: &Path) -> String {
-    p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
+    p.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 fn pack_path(path: &str) -> Result<PathBuf, String> {
@@ -83,9 +85,11 @@ pub async fn pack_tools_recolor(path: String, degrees: f32) -> Result<ToolOutput
 #[tauri::command]
 pub async fn pack_tools_textures(path: String) -> Result<Vec<String>, String> {
     let p = pack_path(&path)?;
-    tauri::async_runtime::spawn_blocking(move || pt::list_textures(&p, 4000).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        pt::list_textures(&p, 4000).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// One texture of the pack as a picture file, for showing it and comparing it
@@ -138,12 +142,18 @@ pub async fn pack_tools_convert(
         "bedrock" => {
             let dst = pt::sibling_output_ext(&src, "bedrock", "mcpack");
             let report = conv::to_bedrock(&src, &dst).map_err(|e| e.to_string())?;
-            Ok(ConvertOutput { path: dst.to_string_lossy().into_owned(), report })
+            Ok(ConvertOutput {
+                path: dst.to_string_lossy().into_owned(),
+                report,
+            })
         }
         "java" => {
             let dst = pt::sibling_output_ext(&src, "java", "zip");
             let report = conv::to_java(&src, &dst, format).map_err(|e| e.to_string())?;
-            Ok(ConvertOutput { path: dst.to_string_lossy().into_owned(), report })
+            Ok(ConvertOutput {
+                path: dst.to_string_lossy().into_owned(),
+                report,
+            })
         }
         other => Err(format!("Unknown conversion: {other}")),
     })

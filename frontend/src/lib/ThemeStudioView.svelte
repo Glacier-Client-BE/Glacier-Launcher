@@ -76,6 +76,29 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null
 
 const isActive = (t: ThemeDefinition) => settings.ActiveThemeId === t.Id
 
+/** Matches the Rust `SYSTEM_PRESET`: a theme that follows Windows light/dark. */
+const SYSTEM_PRESET = 'system'
+const lightQuery: MediaQueryList | null =
+  typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-color-scheme: light)')
+    : null
+const prefersLight = (): boolean => lightQuery?.matches ?? false
+
+/** The concrete preset a theme shows: `system` resolves to light or dark. */
+function effectivePreset(preset: string): string {
+  if (preset !== SYSTEM_PRESET) return preset
+  return prefersLight() ? 'light' : 'dark'
+}
+
+// Re-apply a `system` theme as soon as the OS light/dark setting changes.
+$effect(() => {
+  const onSchemeChange = () => {
+    if (sel?.BasePreset === SYSTEM_PRESET) preview()
+  }
+  lightQuery?.addEventListener('change', onSchemeChange)
+  return () => lightQuery?.removeEventListener('change', onSchemeChange)
+})
+
 async function load() {
   try {
     presets = await invoke<[string, string][]>('theme_presets')
@@ -93,8 +116,11 @@ async function preview() {
   if (!sel) return
   appliedPreview = true
   try {
-    const vars = await invoke<Record<string, string>>('theme_css_vars', { theme: sel })
-    window.setTheme?.(sel.BasePreset)
+    const vars = await invoke<Record<string, string>>('theme_css_vars', {
+      theme: sel,
+      light: prefersLight(),
+    })
+    window.setTheme?.(effectivePreset(sel.BasePreset))
     window.setThemeVars?.(vars)
     window.setFont?.(sel.FontFamily)
     window.setBlurIntensity?.(sel.Blur)
@@ -356,7 +382,7 @@ async function reseedFromPreset() {
   if (!sel) return
   try {
     const seed = await invoke<ThemeDefinition>('create_theme', {
-      preset: sel.BasePreset,
+      preset: effectivePreset(sel.BasePreset),
       accent: sel.Accent,
     })
     sel.Bg = seed.Bg
@@ -463,7 +489,7 @@ function fileName(p: string): string {
 }
 </script>
 
-{#snippet tabIcon(k)}
+{#snippet tabIcon(k: string)}
   {#if k === 'identity'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c1-2 7-2 8 0"/></svg>
   {:else if k === 'colors'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-2s-.8-2 0-3h2a4 4 0 0 0 4-4c0-4.4-4-9-8-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg>
   {:else if k === 'shape'}<svg class="ts-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="4"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>

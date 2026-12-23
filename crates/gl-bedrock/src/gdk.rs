@@ -10,10 +10,15 @@
 //! sourced this way are marked `GDK` in the UI so the distinction is visible
 //! to the user rather than hidden.
 
-use serde_json::Value;
+use std::fs::File;
+use std::io::Read as _;
+use std::path::Path;
 
-use crate::error::{BedrockError, Result};
-use crate::wu::WuVersion;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use crate::error::{BedrockError, IoContext, Result};
+use crate::wu::{self, WuVersion};
 
 const REPO: &str = "bubbles-wow/mcbe-gdk-unpack-archive";
 const API_URL: &str =
@@ -83,10 +88,7 @@ pub const HISTORICAL_URLS: [&str; 5] = [
 /// errors when both do. The merge in the caller keeps the later entry for a
 /// build that appears in both, so the archive's published SHA-256 wins.
 pub async fn list_versions(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
-    let mut out = match fetch_historical(client).await {
-        Ok(v) => v,
-        Err(_) => Vec::new(),
-    };
+    let mut out = fetch_historical(client).await.unwrap_or_default();
     match fetch_archive_api(client).await {
         Ok(v) => out.extend(v),
         Err(e) if out.is_empty() => return Err(e),
@@ -123,7 +125,10 @@ async fn fetch_historical(client: &reqwest::Client) -> Result<Vec<WuVersion>> {
 pub fn parse_historical(body: &str) -> Result<Vec<WuVersion>> {
     let root: Value = serde_json::from_str(body)?;
     let mut out = Vec::new();
-    for (key, channel) in [("releaseVersions", "Release"), ("previewVersions", "Preview")] {
+    for (key, channel) in [
+        ("releaseVersions", "Release"),
+        ("previewVersions", "Preview"),
+    ] {
         let Some(entries) = root.get(key).and_then(Value::as_array) else {
             continue;
         };
@@ -254,6 +259,45 @@ pub fn parse_releases(body: &str) -> Result<Vec<WuVersion>> {
         }
     }
     Ok(out)
+}
+
+/// Returns the published SHA-256 for a GDK entry, lowercased, or refuses. An
+/// entry without a well-formed digest cannot be verified, so it must not be
+/// installed. Stricter than `gl_download`, which skips any digest that starts
+/// with `0000`.
+pub fn require_sha256(version: &WuVersion) -> Result<String> {
+    let digest = version.sha256.trim().to_ascii_lowercase();
+    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(BedrockError::Wu(format!(
+            "The GDK archive published no usable SHA-256 for {}, so the download cannot be verified. Nothing was installed.",
+            version.version
+        )));
+    }
+    Ok(digest)
+}
+
+/// Hashes a downloaded GDK archive and unpacks it into `dest_dir` only when the
+/// digest matches `expected_sha256`. On mismatch nothing is extracted. The
+/// unpack reuses `wu::extract_appx`, since the archive holds the same
+/// `AppxManifest.xml` package layout as a Windows Update `.appx`.
+pub fn verify_and_extract(archive: &Path, expected_sha256: &str, dest_dir: &Path) -> Result<()> {
+    let mut file = File::open(archive).ctx(archive)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = file.read(&mut buf).ctx(archive)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let actual = hex::encode(hasher.finalize());
+    if !actual.eq_ignore_ascii_case(expected_sha256) {
+        return Err(BedrockError::Wu(format!(
+            "SHA-256 mismatch for the GDK archive (expected {expected_sha256}, got {actual}). Refusing to install it."
+        )));
+    }
+    wu::extract_appx(archive, dest_dir)
 }
 
 /// The repo these builds are mirrored from, for anything that wants to name

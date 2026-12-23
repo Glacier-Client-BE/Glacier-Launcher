@@ -52,7 +52,8 @@
    * would both show progress. Kept as-is rather than "fixed".
    */
   let levModsInstallingRepo = $state('')
-  let installed = $state<Record<string, boolean>>({})
+  type LevModStatus = 'enabled' | 'disabled' | 'missing'
+  let levStatus = $state<Record<string, LevModStatus>>({})
   /** Key of the mod whose removal is waiting for a second click. */
   let confirmRemoveKey = $state('')
   /** Rows rendered so far; grows by 100 per "Show more" click. */
@@ -97,10 +98,10 @@
       })
       levModsResults = filterLev(all)
       for (const m of levModsResults) {
-        installed[key(m)] = await invoke<boolean>('levilamina_mod_installed', {
+        levStatus[key(m)] = await invoke<LevModStatus>('levilamina_mod_status', {
           repoOwner: m.repo_owner,
           repoName: m.repo_name,
-        }).catch(() => false)
+        }).catch((): LevModStatus => 'missing')
       }
     } catch (e) {
       levModsError = String(e)
@@ -129,7 +130,7 @@
           latestVersion: m.latest_version,
           modName: m.name,
         })
-        installed[key(m)] = true
+        levStatus[key(m)] = 'enabled'
         onToast?.(t('toast.nameInstalledExcl', { name: m.name }), 'success')
       } catch (e) {
         onToast?.(t('toast.installFailed', { error: String(e) }), 'error')
@@ -142,18 +143,34 @@
   /** Port of `HandleLevModDelete` — row flips to "not installed" at once; the files go after the Undo window. */
   function handleLevModDelete(m: LeviLaminaMod) {
     confirmRemoveKey = ''
+    const before = levStatus[key(m)] ?? 'enabled'
     deferDelete({
       label: t('toast.nameRemoved', { name: m.name }),
       hide: () => {
-        installed[key(m)] = false
+        levStatus[key(m)] = 'missing'
       },
       restore: () => {
-        installed[key(m)] = true
+        levStatus[key(m)] = before
       },
       commit: async () => {
         await invoke('delete_levilamina_mod', { repoOwner: m.repo_owner, repoName: m.repo_name })
       },
     })
+  }
+
+  /** Enables or disables an installed mod without deleting its files. */
+  async function handleLevModToggle(m: LeviLaminaMod) {
+    const enable = levStatus[key(m)] !== 'enabled'
+    try {
+      await invoke('set_levilamina_mod_enabled', {
+        repoOwner: m.repo_owner,
+        repoName: m.repo_name,
+        enabled: enable,
+      })
+      levStatus[key(m)] = enable ? 'enabled' : 'disabled'
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
   }
 
   /**
@@ -306,7 +323,17 @@
 {#snippet modActions(m: LeviLaminaMod)}
   {#if levModsInstallingRepo === m.repo_name}
     <InlineProgress progress={progressFor(m)} />
-  {:else if installed[key(m)]}
+  {:else if (levStatus[key(m)] ?? 'missing') !== 'missing'}
+    <button
+      type="button"
+      class="toggle {levStatus[key(m)] === 'enabled' ? 'on' : ''}"
+      role="switch"
+      aria-checked={levStatus[key(m)] === 'enabled'}
+      data-tooltip={levStatus[key(m)] === 'enabled' ? t('tt.disable') : t('tt.enable')}
+      aria-label={`${levStatus[key(m)] === 'enabled' ? t('tt.disable') : t('tt.enable')} ${m.name}`}
+      onclick={() => handleLevModToggle(m)}
+      onmousedown={(e) => e.stopPropagation()}
+    ></button>
     {#if confirmRemoveKey === key(m)}
       <button
         type="button"

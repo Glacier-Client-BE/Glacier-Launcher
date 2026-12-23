@@ -2,13 +2,13 @@
   import { untrack } from 'svelte'
   import { t } from './i18nStore.svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import { convertFileSrc } from '@tauri-apps/api/core'
   import PanelHeader from './components/PanelHeader.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
   import { formatRelativeTime } from './format'
   import { swr, peek, invalidate } from './ui/swr'
   import { deferDelete } from './ui/undo'
   import IconBtn from './components/IconBtn.svelte'
+  import Thumb from './components/Thumb.svelte'
   import type { JavaInstance } from './settings'
 
   // Ported from Home.razor lines 5357-5407 ("Java Screenshots" panel).
@@ -314,7 +314,7 @@
     {#each visibleShots as shot (shot.path)}
       <div class="shot-tile" class:is-picked={selected.includes(shot.path)}>
         <div class="shot-thumb-wrap">
-          <img class="shot-thumb" src={convertFileSrc(shot.path)} alt={shot.name} loading="lazy" decoding="async" />
+          <Thumb path={shot.path} alt={shot.name} edge={320} class="shot-thumb" />
           <label class="inst-check shot-check" data-tooltip="Select screenshot">
             <input
               type="checkbox"
@@ -393,14 +393,6 @@
     gap: var(--row-pad-x);
     font-variant-numeric: tabular-nums;
   }
-  .shot-thumb {
-    width: 64px;
-    height: 36px;
-    object-fit: cover;
-    border-radius: var(--r-sm);
-    margin-right: 0;
-    flex-shrink: 0;
-  }
   .version-row :global(button:not(.btn-primary):hover:not(:disabled)) {
     background: var(--bg-item-hover);
   }
@@ -431,7 +423,9 @@
     height: 144px;
     background: var(--bg-raised);
   }
-  .shot-tile .shot-thumb {
+  .shot-tile :global(.shot-thumb) {
+    display: block;
+    object-fit: cover;
     width: 100%;
     height: 100%;
     border-radius: 0;

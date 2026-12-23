@@ -5,7 +5,8 @@ use serde_json::Value;
 
 use crate::error::{ModpackError, Result};
 use crate::models::{
-    MrDependency, MrGalleryImage, MrProject, MrProjectDetails, MrSearchResult, MrVersion, MrVersionSummary,
+    MrDependency, MrGalleryImage, MrProject, MrProjectDetails, MrSearchResult, MrVersion,
+    MrVersionSummary,
 };
 
 /// Server-side search filters. Empty strings / vectors mean "no filter".
@@ -54,7 +55,10 @@ fn facets_json(facet_type: &str, f: &SearchFilters) -> String {
         groups.push(vec![format!("versions:{}", f.game_version.trim())]);
     }
     if !f.category.trim().is_empty() {
-        groups.push(vec![format!("categories:{}", f.category.trim().to_lowercase())]);
+        groups.push(vec![format!(
+            "categories:{}",
+            f.category.trim().to_lowercase()
+        )]);
     }
     serde_json::to_string(&groups).unwrap_or_else(|_| "[]".to_string())
 }
@@ -78,10 +82,20 @@ fn parse_version_summary(item: &Value) -> MrVersionSummary {
     let strings = |key: &str| -> Vec<String> {
         item.get(key)
             .and_then(Value::as_array)
-            .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default()
     };
-    let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let text = |key: &str| {
+        item.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
     MrVersionSummary {
         name: html_decode(&text("name")),
         version_number: text("version_number"),
@@ -204,14 +218,18 @@ impl ModrinthClient {
 
     /// Gallery images and the full version list for one project.
     pub async fn project_details(&self, project_id: &str) -> Result<MrProjectDetails> {
-        let project = self.get_json(&format!("{BASE_URL}/project/{project_id}")).await?;
+        let project = self
+            .get_json(&format!("{BASE_URL}/project/{project_id}"))
+            .await?;
         let gallery = project
             .get("gallery")
             .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(parse_gallery_image).collect())
             .unwrap_or_default();
         let versions_json = self
-            .get_json(&format!("{BASE_URL}/project/{project_id}/version?limit=100"))
+            .get_json(&format!(
+                "{BASE_URL}/project/{project_id}/version?limit=100"
+            ))
             .await?;
         let versions = versions_json
             .as_array()
@@ -433,7 +451,12 @@ fn parse_version(ver: &Value) -> Option<MrVersion> {
     let string_list = |key: &str| -> Vec<String> {
         ver.get(key)
             .and_then(Value::as_array)
-            .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default()
     };
 

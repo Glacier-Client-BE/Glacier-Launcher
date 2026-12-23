@@ -364,6 +364,8 @@
     void refreshRunning()
   }
 
+
+
   async function togglePinned(inst: JavaInstance) {
     closeMenus()
     await once('java-pin:' + inst.id, async () => {

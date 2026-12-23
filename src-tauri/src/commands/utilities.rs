@@ -339,6 +339,27 @@ pub fn save_bedrock_options(
     Ok(())
 }
 
+/// Writes the Options tab quick toggles (V-Sync, FPS cap, render distance,
+/// GUI scale) through the same guarded save path as `save_bedrock_options`,
+/// so the game-running check and first-write backup still apply.
+#[tauri::command(async)]
+pub fn set_bedrock_quick_settings(
+    instance_dir: String,
+    vsync: Option<bool>,
+    fps_cap: Option<u32>,
+    render_distance: Option<u32>,
+    gui_scale: Option<u32>,
+) -> Result<(), String> {
+    let quick = gl_bedrock::options::QuickSettings {
+        vsync,
+        fps_cap,
+        render_distance,
+        gui_scale,
+    };
+    let changes = gl_bedrock::options::quick_settings_changes(&quick)?;
+    save_bedrock_options(instance_dir, changes)
+}
+
 #[tauri::command(async)]
 pub fn restore_bedrock_options_backup(instance_dir: String) -> Result<bool, String> {
     let bak = backup_path(&instance_dir);
@@ -992,7 +1013,9 @@ pub fn open_custom_client_library_folder() -> Result<(), String> {
 pub async fn auto_update_custom_clients(state: &AppState) -> Vec<String> {
     use reqwest::header::CONTENT_LENGTH;
     let mut updated = Vec::new();
-    let Ok(mut entries) = load_entries() else { return updated };
+    let Ok(mut entries) = load_entries() else {
+        return updated;
+    };
     let dir = library_dir();
     let mut changed = false;
 
@@ -1005,7 +1028,14 @@ pub async fn auto_update_custom_clients(state: &AppState) -> Vec<String> {
             .await
             .ok()
             .filter(|r| r.status().is_success())
-            .and_then(|r| r.headers().get(CONTENT_LENGTH)?.to_str().ok()?.parse::<i64>().ok());
+            .and_then(|r| {
+                r.headers()
+                    .get(CONTENT_LENGTH)?
+                    .to_str()
+                    .ok()?
+                    .parse::<i64>()
+                    .ok()
+            });
         if remote_len.is_some_and(|len| len > 0 && len == e.size_bytes) {
             continue;
         }

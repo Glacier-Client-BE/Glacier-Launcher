@@ -222,30 +222,64 @@ fn install_packs(zip_path: &Path) -> Result<(Vec<String>, Vec<String>), String> 
         return Err("No manifest.json found in the downloaded pack archive.".to_string());
     }
 
-    let mut installed = Vec::new();
+    // Every pack is installed or none are: if any move fails part way through
+    // a bundle, the packs already placed are removed again so the live folders
+    // never keep a half-installed .mcaddon.
+    let mut installed: Vec<PathBuf> = Vec::new();
     let mut warnings = Vec::new();
     for pack_dir in pack_dirs {
-        let dir_name = pack_module_dir_name(&pack_dir);
-        let dest_root = gl_bedrock::paths::live_dir_for(dir_name);
-        std::fs::create_dir_all(&dest_root).map_err(|e| e.to_string())?;
-
-        let pack_name = pack_dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Imported Pack".to_string());
-
-        for conflict in find_pack_conflicts(&pack_dir, &dest_root) {
-            warnings.push(format!(
-                "'{pack_name}' conflicts with already-enabled pack '{}': {}",
-                conflict.existing_pack_name, conflict.reason
-            ));
+        if let Err(e) = install_one_pack(&pack_dir, &mut installed, &mut warnings) {
+            rollback_installed(&installed);
+            return Err(e);
         }
-
-        let dest = unique_dir(&dest_root, &sanitize_name(&pack_name));
-        move_dir_contents(&pack_dir, &dest)?;
-        installed.push(dest.to_string_lossy().into_owned());
     }
-    Ok((installed, warnings))
+    Ok((
+        installed
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
+        warnings,
+    ))
+}
+
+/// Moves one extracted pack into its live folder. The destination is recorded
+/// in `installed` before the move starts, so a partial copy is also rolled back.
+fn install_one_pack(
+    pack_dir: &Path,
+    installed: &mut Vec<PathBuf>,
+    warnings: &mut Vec<String>,
+) -> Result<(), String> {
+    let dir_name = pack_module_dir_name(pack_dir);
+    let dest_root = gl_bedrock::paths::live_dir_for(dir_name);
+    std::fs::create_dir_all(&dest_root).map_err(|e| e.to_string())?;
+
+    let pack_name = pack_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Imported Pack".to_string());
+
+    for conflict in find_pack_conflicts(pack_dir, &dest_root) {
+        warnings.push(format!(
+            "'{pack_name}' conflicts with already-enabled pack '{}': {}",
+            conflict.existing_pack_name, conflict.reason
+        ));
+    }
+
+    // `unique_dir` only returns a path that did not exist, so removing it on
+    // rollback can never touch a pack that was already in the live folder.
+    let dest = unique_dir(&dest_root, &sanitize_name(&pack_name));
+    installed.push(dest.clone());
+    move_dir_contents(pack_dir, &dest)
+}
+
+/// Removes packs placed by a failed bundle install. Best effort: a removal
+/// error is ignored so the original install error is what the user sees.
+fn rollback_installed(installed: &[PathBuf]) {
+    for dest in installed.iter().rev() {
+        if dest.exists() {
+            let _ = std::fs::remove_dir_all(dest);
+        }
+    }
 }
 
 /// Shared conflict scan used both by [`install_packs`] and the

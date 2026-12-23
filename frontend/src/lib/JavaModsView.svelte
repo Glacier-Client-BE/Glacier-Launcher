@@ -614,6 +614,9 @@ await loadMods()
   let updateCheckError = $state('')
   let updatingFile = $state<string | null>(null)
   let updatingAll = $state(false)
+  type ModSnapshot = { id: string; label: string; created_unix: number; files: string[] }
+  let modSnapshots = $state<ModSnapshot[]>([])
+  let rollingBack = $state(false)
   let changelogFor = $state<ModUpdateInfo | null>(null)
 
   // Both read the instance's real loader / game version. They used to
@@ -693,6 +696,7 @@ await loadMods()
       updateCheckError = String(e)
     } finally {
       checkingUpdates = false
+      void loadModSnapshots()
     }
   }
 
@@ -720,6 +724,41 @@ await loadMods()
     }
   }
 
+  async function loadModSnapshots() {
+    if (!activeInstanceId) return
+    try {
+      modSnapshots = await invoke<ModSnapshot[]>('list_mod_snapshots', {
+        instanceId: activeInstanceId,
+      })
+    } catch {
+      modSnapshots = []
+    }
+  }
+
+  // Newest snapshot taken right before a bulk update (the one "Roll back" restores).
+  const lastUpdateSnapshot = $derived(
+    modSnapshots.find((s) => s.label.startsWith('before updating')) ?? null,
+  )
+
+  async function rollBackLastUpdate() {
+    if (!lastUpdateSnapshot || rollingBack || updatingAll || updatingFile) return
+    rollingBack = true
+    try {
+      const restored = await invoke<number>('rollback_mod_snapshot', {
+        instanceId: activeInstanceId,
+        snapshotId: lastUpdateSnapshot.id,
+      })
+      onToast?.(`Restored ${restored} mod(s) from before the update`, 'success')
+      modUpdates = []
+      await loadMods()
+      await loadModSnapshots()
+    } catch (e) {
+      onToast?.(`Couldn't roll back: ${String(e)}`, 'error')
+    } finally {
+      rollingBack = false
+    }
+  }
+
   async function applyAllModUpdates() {
     if (modUpdates.length === 0 || updatingAll || updatingFile) return
     await once('jm-update-all:' + activeInstanceId, applyAllModUpdatesInner)
@@ -736,8 +775,10 @@ await loadMods()
       modUpdates = []
       changelogFor = null
       await loadMods()
+      await loadModSnapshots()
     } catch (e) {
       onToast?.(t('toast.failedToUpdateAll', { error: String(e) }), 'error')
+      await loadModSnapshots()
     } finally {
       updatingAll = false
     }
@@ -1307,7 +1348,7 @@ await loadMods()
     </button>
     <button
       type="button"
-      class="settings-nav-btn {javaModsTab === 'curseforge' ? 'active' : ''}"
+      class="settings-nav-btn"
       onclick={() => (javaModsTab = 'curseforge')}
       onmousedown={(e) => e.stopPropagation()}
     >
@@ -1315,7 +1356,7 @@ await loadMods()
     </button>
     <button
       type="button"
-      class="settings-nav-btn {javaModsTab === 'modrinth' ? 'active' : ''}"
+      class="settings-nav-btn"
       onclick={() => (javaModsTab = 'modrinth')}
       onmousedown={(e) => e.stopPropagation()}
     >
@@ -1495,6 +1536,25 @@ await loadMods()
         {/if}
 
         {#if updateCheckError}{@render errorRow(updateCheckError, () => void checkForModUpdates())}{/if}
+        {#if lastUpdateSnapshot}
+          <div class="mod-warnings jm-mb8">
+            <div class="mod-warnings-head jm-split">
+              <span
+                ><i class="fa-solid fa-clock-rotate-left"></i>
+                Snapshot from {new Date(lastUpdateSnapshot.created_unix * 1000).toLocaleString()}
+                ({lastUpdateSnapshot.files.length} mod file{lastUpdateSnapshot.files.length === 1 ? '' : 's'})</span
+              >
+              <button
+                class="btn-sm"
+                disabled={rollingBack || updatingAll || updatingFile !== null}
+                onclick={rollBackLastUpdate}
+                onmousedown={(e) => e.stopPropagation()}
+              >
+                {#if rollingBack}<span class="spinner"></span>{:else}Roll back{/if}
+              </button>
+            </div>
+          </div>
+        {/if}
         {#if modUpdates.length > 0}
           <div class="mod-warnings jm-mb8">
             <div class="mod-warnings-head jm-split">

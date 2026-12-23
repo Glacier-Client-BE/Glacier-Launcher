@@ -188,6 +188,7 @@ const TABLE: Table = {
     'tt.detachKeepCurrentContent': "Detach: keep current content",
     'tt.directLaunch': "Direct launch",
     'tt.disable': "Disable",
+    'tt.enable': "Enable",
     'tt.discardThisInstanceSCurrentContent': "Discard this instance's current content and use the pack's version",
     'tt.discord': "Discord",
     'tt.discordRichPresence': "Discord Rich Presence",

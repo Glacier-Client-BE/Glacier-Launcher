@@ -73,8 +73,10 @@
   import UpdateAvailableModal from './lib/components/UpdateAvailableModal.svelte'
   import OnboardingChecklist from './lib/OnboardingChecklist.svelte'
   import { horizonSelection } from './lib/horizon/selection.svelte'
+  import SystemDoctorPanel from './lib/SystemDoctorPanel.svelte'
+  import ClientUpdateBadge from './lib/ClientUpdateBadge.svelte'
   import { t } from './lib/i18n'
-  import type { BedrockInstance, JavaInstance } from './lib/settings'
+  import type { BedrockInstance, JavaInstance, SavedServer } from './lib/settings'
   import { describeInstance, instanceColor, instanceInitials, loaderMeta } from './lib/javaInstances'
 
   type View =
@@ -148,6 +150,8 @@
   let bedrockInstances = $state<BedrockInstance[]>([])
   let activeJavaInstance = $state<JavaInstance | null>(null)
   let isLaunching = $state(false)
+  // Set when a launch fails. Shows the system doctor so the user can repair missing requirements.
+  let launchFailure = $state<string | null>(null)
 
   /**
    * Feature 27 — auto-fallback to vanilla after repeated injection failures.
@@ -713,6 +717,9 @@
     disabled?: boolean
     /// The editions the entry belongs to; every edition when absent.
     editions?: ('bedrock' | 'java' | 'horizon')[]
+    /// Unique key for installed-content rows (mods, worlds, ...) whose
+    /// labels can repeat within a category. Falls back to `label`.
+    key?: string
   }
 
   let searchOpen = $state(false)
@@ -750,13 +757,11 @@
   const ALL_EDITIONS: SearchResult['editions'] = ['bedrock', 'java', 'horizon']
 
   /// What Launch starts, for the Launch Game entry's second line.
-  const launchTargetLabel = $derived(
-    isHorizon
-      ? launchSub || 'Horizon'
-      : isBedrock
-        ? 'with ' + (settings?.SelectedClient ?? '')
-        : activeJavaInstance?.name ?? 'Java Edition',
-  )
+  const launchTargetLabel = $derived.by(() => {
+    if (isHorizon) return launchSub || 'Horizon'
+    if (isBedrock) return 'with ' + (settings?.SelectedClient ?? '')
+    return activeJavaInstance?.name ?? 'Java Edition'
+  })
 
   /// Opens the game folder of the current edition: the selected Java
   /// instance, Horizon's game folder, or Bedrock's com.mojang.
@@ -844,11 +849,138 @@
   /// The category pill row's options, in first-seen order.
   const searchCategories = $derived.by(() => {
     const seen: string[] = []
-    for (const r of searchIndex) if (!seen.includes(r.category)) seen.push(r.category)
+    for (const r of allSearchItems) if (!seen.includes(r.category)) seen.push(r.category)
     return seen
   })
 
   const quickActions = $derived(searchIndex.filter((r) => r.category === 'Quick Actions'))
+
+  // ------------------------------------------------ Ctrl+K installed content
+  // Installed mods, worlds, packs, instances and servers, read through the
+  // same list_* commands the views already call (no new backend commands).
+  // Loaded lazily when the search overlay opens and cached for a short TTL
+  // so typing stays instant on low-end hardware.
+  type ContentWorld = { name: string; folder_path: string }
+  type ContentPack = { name: string; folder_path: string; kind: string }
+  type ContentMod = { file_name: string; mod_id: string; name: string; loader: string; disabled: boolean }
+
+  const CONTENT_INDEX_TTL_MS = 5_000
+  const CONTENT_ITEM_CAP = 200
+  let contentItems = $state<SearchResult[]>([])
+  let contentLoadedAt = 0
+  /** Edition (and Java instance) the cached rows belong to. */
+  let contentScope = ''
+  let contentLoadGen = 0
+  let contentLoading: Promise<void> | null = null
+
+  async function tryInvoke<T>(cmd: string, args: Record<string, unknown> | undefined, fallback: T): Promise<T> {
+    try {
+      return await invoke<T>(cmd, args)
+    } catch {
+      return fallback
+    }
+  }
+
+  /// Fetches the installed-content rows. Concurrent callers share one load;
+  /// a fresh cache (within the TTL) is reused without any invoke at all.
+  function loadContentIndex(): Promise<void> {
+    const javaId = settings?.JavaActiveInstanceId ?? ''
+    const scope = isHorizon ? 'horizon' : isBedrock ? 'bedrock' : `java:${javaId}`
+    if (scope !== contentScope) {
+      // Another edition's worlds and mods must never show, not even briefly.
+      contentScope = scope
+      contentItems = []
+      contentLoadedAt = 0
+      contentLoading = null
+    }
+    if (isHorizon) return Promise.resolve()
+    if (contentLoading) return contentLoading
+    if (Date.now() - contentLoadedAt < CONTENT_INDEX_TTL_MS) return Promise.resolve()
+    const gen = ++contentLoadGen
+    const bedrock = isBedrock
+    contentLoading = (async () => {
+      const [instances, worlds, packs, mods, servers] = await Promise.all([
+        tryInvoke<(BedrockInstance | JavaInstance)[]>(bedrock ? 'list_bedrock_instances' : 'list_java_instances', undefined, []),
+        bedrock
+          ? tryInvoke<ContentWorld[]>('list_bedrock_worlds', { instanceDir: '' }, [])
+          : Promise.resolve<ContentWorld[]>([]),
+        bedrock
+          ? Promise.all([
+              tryInvoke<ContentPack[]>('list_bedrock_packs', { instanceDir: '', kind: 'resource' }, []),
+              tryInvoke<ContentPack[]>('list_bedrock_packs', { instanceDir: '', kind: 'behavior' }, []),
+            ]).then(([a, b]) => [...a, ...b])
+          : Promise.resolve<ContentPack[]>([]),
+        !bedrock && javaId
+          ? tryInvoke<{ mods: ContentMod[] }>('list_java_mods', { instanceId: javaId }, { mods: [] }).then((r) => r.mods ?? [])
+          : Promise.resolve<ContentMod[]>([]),
+        tryInvoke<SavedServer[]>('list_saved_servers', undefined, []),
+      ])
+
+      const items: SearchResult[] = []
+      for (const i of instances.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-cubes',
+          label: i.name,
+          category: 'Instances',
+          sub: bedrock ? (i as BedrockInstance).version_tag : (i as JavaInstance).version_id,
+          key: `instance:${i.id}`,
+          run: () => { closeSearch(); openPanel(bedrock ? 'instances' : 'java-instances') },
+        })
+      }
+      for (const w of worlds.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-globe',
+          label: w.name,
+          category: 'Worlds',
+          sub: 'Bedrock world',
+          key: `world:${w.folder_path}`,
+          run: () => { closeSearch(); openPanel('bedrockworlds') },
+        })
+      }
+      for (const p of packs.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-boxes-stacked',
+          label: p.name,
+          category: 'Packs',
+          sub: `${p.kind} pack`,
+          key: `pack:${p.kind}:${p.folder_path}:${items.length}`,
+          run: () => { closeSearch(); openPanel('bedrock-addons') },
+        })
+      }
+      for (const m of mods.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-puzzle-piece',
+          label: m.name || m.mod_id,
+          category: 'Mods',
+          sub: [m.loader, m.disabled ? 'disabled' : ''].filter(Boolean).join(' · '),
+          key: `mod:${m.file_name}`,
+          run: () => { closeSearch(); openPanel('java-mods') },
+        })
+      }
+      for (const s of servers.slice(0, CONTENT_ITEM_CAP)) {
+        items.push({
+          icon: 'fa-solid fa-server',
+          label: s.Name,
+          category: 'Servers',
+          sub: `${s.Address}:${s.Port}`,
+          key: `server:${s.Address}:${s.Port}`,
+          run: () => { closeSearch(); openPanel('servers') },
+        })
+      }
+
+      if (gen === contentLoadGen && scope === contentScope) {
+        contentItems = items
+        contentLoadedAt = Date.now()
+      }
+    })().finally(() => {
+      if (gen === contentLoadGen) contentLoading = null
+    })
+    return contentLoading
+  }
+
+  /// Quick actions and panels first, then installed content, so category
+  /// pills keep their first-seen order.
+  const allSearchItems = $derived<SearchResult[]>([...searchIndex, ...contentItems])
 
   /// QOL: Home-screen quick-access row — pin/unpin any search-index entry
   /// (keyed by its label, which is a fixed string per entry) so its own
@@ -902,8 +1034,8 @@
   /// to that category first. Either (or both) together.
   const searchMatches = $derived.by(() => {
     let list = searchCategoryFilter
-      ? searchIndex.filter((r) => r.category === searchCategoryFilter)
-      : searchIndex
+      ? allSearchItems.filter((r) => r.category === searchCategoryFilter)
+      : allSearchItems
     const q = searchQuery.trim().toLowerCase()
     if (q) {
       list = list.filter(
@@ -982,6 +1114,9 @@
     searchCategoryFilter = null
     searchSelIdx = 0
     queueMicrotask(() => searchInputEl?.focus())
+    // Lazy: refresh installed content in the background; a cached index
+    // (within TTL) is reused and the overlay never waits on it.
+    void loadContentIndex()
   }
 
   function closeSearch() {
@@ -1484,8 +1619,10 @@
       const themes = await invoke<any[]>('list_themes')
       const theme = themes.find((t) => t.Id === id)
       if (!theme || settings?.ActiveThemeId !== id) return
-      const vars = await invoke<Record<string, string>>('theme_css_vars', { theme })
-      window.setTheme?.(theme.BasePreset)
+      // A `system` theme takes its surfaces from the current Windows light/dark setting.
+      const light = window.matchMedia('(prefers-color-scheme: light)').matches
+      const vars = await invoke<Record<string, string>>('theme_css_vars', { theme, light })
+      window.setTheme?.(theme.BasePreset === 'system' ? (light ? 'light' : 'dark') : theme.BasePreset)
       window.setThemeVars?.(vars)
       window.setFont?.(theme.FontFamily)
       window.setBlurIntensity?.(theme.Blur)
@@ -1498,6 +1635,14 @@
       // A broken theme file must not brick the UI; the preset stays applied.
     }
   }
+
+  // Follow Windows when it switches between light and dark while Glacier is open.
+  $effect(() => {
+    const scheme = window.matchMedia('(prefers-color-scheme: light)')
+    const reapply = () => void applyActiveCustomTheme(settings?.ActiveThemeId)
+    scheme.addEventListener('change', reapply)
+    return () => scheme.removeEventListener('change', reapply)
+  })
 
   function setEdition(ed: string) {
     if (!settings) return
@@ -1817,6 +1962,8 @@
   }
 
   if (import.meta.env.DEV) (window as any).__glOpen = (v: View, tab?: string) => openPanel(v, tab)
+  // Read by scripts/reachability.mjs to see where a click led.
+  if (import.meta.env.DEV) (window as any).__glView = () => currentView
 
   function openPanel(v: View, tab?: string) {
     navigate(() => {
@@ -1988,6 +2135,7 @@
       console.error('Launch failed:', e)
       status = `Launch failed: ${String(e)}`
       showToast(`Launch failed: ${String(e)}`, 'error')
+      launchFailure = String(e)
       if (isBedrock && settings) recordLaunchOutcome(settings.SelectedClient, false)
     } finally {
       isLaunching = false
@@ -2022,6 +2170,7 @@
       isLaunching = false
       status = String(e)
       showToast(String(e), 'error')
+      launchFailure = String(e)
       if (settings) recordLaunchOutcome(settings.SelectedClient, false)
     }
   }
@@ -2295,6 +2444,11 @@
   let crashLogPath = $state('')
   let crashSharing = $state(false)
   let crashShareUrl = $state('')
+  type CrashFixAction = { kind: string; label: string; detail: string; file_name: string | null }
+  let crashFixes = $state<CrashFixAction[]>([])
+  let crashFixInstanceId = $state('')
+  let crashPendingFix = $state<CrashFixAction | null>(null)
+  let crashApplyingFix = $state(false)
 
   let crashJava = $state('')
   let crashExitCode = $state<number | null>(null)
@@ -2314,6 +2468,14 @@
       crashJava = /Java Version:\s*([^\r\n,]+)/.exec(text)?.[1]?.trim() ?? ''
       crashShareUrl = ''
       crashAnalysis = await invoke<CrashAnalysis>('analyze_crash', { logPath: report.path })
+      crashFixInstanceId = instanceId
+      crashFixes = await invoke<CrashFixAction[]>('crash_fix_actions', {
+        logPath: report.path,
+        instanceId,
+      }).catch((e) => {
+        console.error('Crash fix lookup failed:', e)
+        return []
+      })
       crashModalOpen = true
     } catch (e) {
       console.error('Crash analysis failed:', e)
@@ -2352,6 +2514,27 @@
     crashAnalysis = null
     crashLogPath = ''
     crashShareUrl = ''
+    crashFixes = []
+    crashPendingFix = null
+  }
+
+  async function applyCrashFix(fix: CrashFixAction) {
+    if (!crashFixInstanceId || crashApplyingFix) return
+    crashApplyingFix = true
+    try {
+      const message = await invoke<string>('apply_crash_fix', {
+        instanceId: crashFixInstanceId,
+        kind: fix.kind,
+        fileName: fix.file_name,
+      })
+      showToast(message, 'success')
+      crashFixes = crashFixes.filter((f) => f !== fix)
+    } catch (e) {
+      showToast(`Could not apply fix: ${e}`, 'error')
+    } finally {
+      crashApplyingFix = false
+      crashPendingFix = null
+    }
   }
 
   listen<{ instance_id: string; status: string; exit_code?: number }>('java-process-changed', (evt) => {
@@ -2555,7 +2738,7 @@
             {#each searchGroups as grp (grp.category)}
               <span class="panel-section-label">{grp.category}</span>
               <div class="news-card-col">
-                {#each grp.results as r (r.label)}
+                {#each grp.results as r (r.key ?? r.label)}
                   {@const fi = searchFlat.indexOf(r)}
                   {@render directoryCard(r, searchSelIdx === fi, () => (searchSelIdx = fi), searchQuery)}
                 {/each}
@@ -2655,6 +2838,9 @@
                   {/if}
                 </button>
               {/each}
+              <div class="client-update-section" style="padding:8px 10px 4px; border-top:1px solid var(--border, rgba(255,255,255,0.1)); margin-top:4px;">
+                <ClientUpdateBadge onToast={(msg, kind) => showToast(msg, kind)} />
+              </div>
             </div>
           {/if}
         </div>
@@ -3042,6 +3228,11 @@
         {#if status && status !== 'ready'}<p class="status-msg visible home-status">{status}</p>{/if}
               </div>
             </section>
+            {#if launchFailure}
+              <section class="launch-failure-doctor">
+                <SystemDoctorPanel reason={launchFailure} onDismiss={() => (launchFailure = null)} />
+              </section>
+            {/if}
 
             {#if homeRows.length > 0}
               <section class="home-worlds">
@@ -3510,6 +3701,28 @@
           {#if crashJava}<dt>Java</dt><dd class="tabular">{crashJava}</dd>{/if}
           {#if crashExitCode !== null}<dt>Exit code</dt><dd class="tabular">{crashExitCode}</dd>{/if}
         </dl>
+        {#if crashFixes.length > 0}
+          <div class="crash-fix-list">
+            {#each crashFixes as fix (fix.kind + (fix.file_name ?? ''))}
+              {#if crashPendingFix === fix}
+                <div class="crash-fix-confirm">
+                  <p><strong>{fix.label}?</strong> {fix.detail}</p>
+                  <div class="crash-fix-confirm-actions">
+                    <button type="button" class="btn-sm" disabled={crashApplyingFix} onclick={() => (crashPendingFix = null)}>Cancel</button>
+                    <button type="button" class="btn-sm" disabled={crashApplyingFix} onclick={() => applyCrashFix(fix)}>
+                      {#if crashApplyingFix}<i class="fa-solid fa-spinner fa-spin"></i>{:else}<i class="fa-solid fa-check"></i>{/if}
+                      Confirm
+                    </button>
+                  </div>
+                </div>
+              {:else}
+                <button type="button" class="btn-sm crash-fix-btn" onclick={() => (crashPendingFix = fix)}>
+                  <i class="fa-solid fa-wand-magic-sparkles"></i> {fix.label}
+                </button>
+              {/if}
+            {/each}
+          </div>
+        {/if}
         {#if crashShareUrl}
           <div class="logs-share-url">
             <i class="fa-solid fa-link"></i>

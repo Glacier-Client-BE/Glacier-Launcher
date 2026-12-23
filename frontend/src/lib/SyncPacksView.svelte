@@ -334,6 +334,19 @@
       !report.entries.some((e) => e.action === 'ConflictNeedsResolution' || e.action === 'Failed'),
   )
 
+  /** Per-outcome counts for the preview summary, mirroring
+   * `gl_sync::report::SyncReport::summary`. */
+  const reportCounts = $derived.by(() => {
+    const c = { change: 0, unchanged: 0, conflicts: 0, failed: 0 }
+    for (const e of report?.entries ?? []) {
+      if (e.action === 'ConflictNeedsResolution') c.conflicts++
+      else if (e.action === 'Failed') c.failed++
+      else if (e.action === 'NoOp') c.unchanged++
+      else c.change++
+    }
+    return c
+  })
+
   async function runApply() {
     await once('sync-apply', runApplyInner)
   }
@@ -544,6 +557,19 @@
     </div>
 
     {#if report}
+      {#if report.dry_run}
+        <div class="sync-summary" role="status">
+          <span>{reportCounts.change} will change</span>
+          <span>{reportCounts.unchanged} already in place</span>
+          <span class={reportCounts.conflicts ? 'sync-report-bad' : ''}>{reportCounts.conflicts} conflicting</span>
+          {#if reportCounts.failed}<span class="sync-report-bad">{reportCounts.failed} failed</span>{/if}
+        </div>
+        {#if reportCounts.conflicts > 0}
+          <div class="sync-conflict-banner">
+            Apply is blocked until every conflict has a decision. Choose how to resolve each one below.
+          </div>
+        {/if}
+      {/if}
       <span class="panel-section-label">
         {report.dry_run ? 'Preview' : 'Result'} ({report.entries.length} {report.entries.length === 1 ? 'entry' : 'entries'})
       </span>
@@ -666,6 +692,11 @@
 </Modal>
 
 <style>
+  .sync-summary { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 6px; font-size: 12px; }
+  .sync-conflict-banner {
+    margin: 6px 0; padding: 8px 10px; border-radius: 6px; font-size: 12px;
+    color: var(--red); border: 1px solid var(--red); background: transparent;
+  }
   .sync-report-bad { color: var(--red); }
   .sync-report-good { color: var(--green); }
   .sync-report-neutral { opacity: 0.75; }

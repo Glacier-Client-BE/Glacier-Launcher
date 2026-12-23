@@ -35,6 +35,7 @@
     downloaded_bytes: number
     total_bytes: number
     error: string | null
+    finished_at_unix_ms: number | null
   }
 
   let entries = $state<DownloadEntry[]>([])
@@ -69,6 +70,12 @@
       case 'Queued': return t('status.queued')
     }
     return status
+  }
+
+  /// When a finished entry settled, as a local date/time. Empty while in flight.
+  function formatWhen(ms: number | null): string {
+    if (!ms) return ''
+    return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
   }
 
   function statusIcon(status: DownloadEntry['status']) {
@@ -306,9 +313,9 @@
                   {/if}
                 </span>
               </div>
-              <div class="dl-when"></div>
+              <div class="dl-when">{entry.finished_at_unix_ms ? formatWhen(entry.finished_at_unix_ms) : ''}</div>
               <div class="dl-actions">
-                {#if entry.status === 'Failed'}
+                {#if entry.status === 'Failed' || entry.status === 'Cancelled'}
                   <button type="button" class="dl-btn" onclick={() => retryOne(entry)}>{t('common.retry')}</button>
                 {:else if entry.status === 'Paused'}
                   <button type="button" class="dl-btn" onclick={() => resumeOne(entry)}>{t('tt.resume')}</button>
@@ -505,8 +512,13 @@
     color: var(--text-dim);
   }
   .dl-when {
-    width: 112px;
+    min-width: 112px;
     flex: none;
+    font-size: 12px;
+    color: var(--text-dim);
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   .dl-actions {

@@ -15,6 +15,68 @@ use crate::model::{OptionEntry, OptionKind};
 use crate::util::write_atomic;
 
 pub const VSYNC_KEY: &str = "gfx_vsync";
+pub const RENDER_DISTANCE_KEY: &str = "gfx_viewdistance";
+pub const GUI_SCALE_KEY: &str = "gfx_gui_scale";
+/// Unverified key name: Bedrock's options.txt FPS-cap key is not confirmed
+/// against a live file yet. Minecraft ignores unknown keys, so a wrong name
+/// is harmless but has no visible effect until corrected.
+pub const FPS_CAP_KEY: &str = "gfx_maxfps";
+
+pub const RENDER_DISTANCE_RANGE: std::ops::RangeInclusive<u32> = 2..=32;
+pub const GUI_SCALE_RANGE: std::ops::RangeInclusive<u32> = 0..=4;
+pub const FPS_CAP_RANGE: std::ops::RangeInclusive<u32> = 10..=500;
+
+/// Quick toggles from the Options tab. `None` means "leave that key alone".
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QuickSettings {
+    pub vsync: Option<bool>,
+    pub fps_cap: Option<u32>,
+    pub render_distance: Option<u32>,
+    pub gui_scale: Option<u32>,
+}
+
+/// Converts [`QuickSettings`] into the key/value map consumed by
+/// [`BedrockOptionsService::save`]. Out-of-range numbers are rejected rather
+/// than clamped, so the UI shows the mistake instead of silently changing it.
+pub fn quick_settings_changes(
+    q: &QuickSettings,
+) -> std::result::Result<HashMap<String, String>, String> {
+    let mut out = HashMap::new();
+    if let Some(v) = q.vsync {
+        out.insert(VSYNC_KEY.to_string(), if v { "1" } else { "0" }.to_string());
+    }
+    if let Some(n) = q.fps_cap {
+        if !FPS_CAP_RANGE.contains(&n) {
+            return Err(format!(
+                "FPS cap must be between {} and {}.",
+                FPS_CAP_RANGE.start(),
+                FPS_CAP_RANGE.end()
+            ));
+        }
+        out.insert(FPS_CAP_KEY.to_string(), n.to_string());
+    }
+    if let Some(n) = q.render_distance {
+        if !RENDER_DISTANCE_RANGE.contains(&n) {
+            return Err(format!(
+                "Render distance must be between {} and {} chunks.",
+                RENDER_DISTANCE_RANGE.start(),
+                RENDER_DISTANCE_RANGE.end()
+            ));
+        }
+        out.insert(RENDER_DISTANCE_KEY.to_string(), n.to_string());
+    }
+    if let Some(n) = q.gui_scale {
+        if !GUI_SCALE_RANGE.contains(&n) {
+            return Err(format!(
+                "GUI scale must be between {} and {} (0 = auto).",
+                GUI_SCALE_RANGE.start(),
+                GUI_SCALE_RANGE.end()
+            ));
+        }
+        out.insert(GUI_SCALE_KEY.to_string(), n.to_string());
+    }
+    Ok(out)
+}
 
 struct Meta {
     label: &'static str,

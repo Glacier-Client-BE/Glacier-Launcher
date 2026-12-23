@@ -192,7 +192,10 @@ pub async fn import_java_instance_zip(
 /// `InstallMrpackFileAsync`. The pack's loader is read but not installed here,
 /// so the instance needs its loader set up before it can launch.
 #[tauri::command]
-pub async fn import_mrpack_file(state: State<'_, AppState>, zip_path: String) -> Result<JavaInstance, String> {
+pub async fn import_mrpack_file(
+    state: State<'_, AppState>,
+    zip_path: String,
+) -> Result<JavaInstance, String> {
     let path = std::path::PathBuf::from(&zip_path);
     let plan: ModpackPlan = {
         let p = path.clone();
@@ -208,7 +211,8 @@ pub async fn import_mrpack_file(state: State<'_, AppState>, zip_path: String) ->
             .java_instances
             .lock()
             .map_err(|_| "java instance service lock poisoned".to_string())?;
-        svc.create(&plan.name, &plan.minecraft_version).map_err(|e| e.to_string())?
+        svc.create(&plan.name, &plan.minecraft_version)
+            .map_err(|e| e.to_string())?
     };
     if let Err(e) = install_mrpack_contents(&state, &instance, &path, &plan).await {
         if let Ok(svc) = state.java_instances.lock() {
@@ -228,7 +232,9 @@ async fn install_mrpack_contents(
     let target = std::path::PathBuf::from(&instance.directory);
     let (src, dst) = (path.to_path_buf(), target.clone());
     tauri::async_runtime::spawn_blocking(move || {
-        gl_modpack::manifest::extract_mrpack_overrides(&src, &dst).map(|_| ()).map_err(|e| e.to_string())
+        gl_modpack::manifest::extract_mrpack_overrides(&src, &dst)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -241,13 +247,17 @@ async fn install_mrpack_contents(
         }
         let rel = std::path::Path::new(&file.relative_path);
         if !gl_modpack::manifest::is_plain_relative(rel) {
-            return Err(format!("Unsafe path in the modpack: {}", file.relative_path));
+            return Err(format!(
+                "Unsafe path in the modpack: {}",
+                file.relative_path
+            ));
         }
         let dest = target.join(rel);
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let req = DownloadRequest::new(file.url.clone(), dest).with_label(file.relative_path.clone());
+        let req =
+            DownloadRequest::new(file.url.clone(), dest).with_label(file.relative_path.clone());
         handles.push(state.downloads.submit(req));
     }
     for handle in handles {

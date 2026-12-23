@@ -62,11 +62,19 @@ pub struct OpenedPack {
 fn plain_relative(rel: &str) -> bool {
     !rel.is_empty()
         && !rel.contains('\\')
-        && Path::new(rel).components().all(|c| matches!(c, Component::Normal(_)))
+        && Path::new(rel)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
 }
 
-fn read_entry(zip: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let file = zip.by_name(name).map_err(|_| format!("The modpack has no {name}."))?;
+fn read_entry(
+    zip: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    limit: u64,
+) -> Result<Vec<u8>, String> {
+    let file = zip
+        .by_name(name)
+        .map_err(|_| format!("The modpack has no {name}."))?;
     if file.size() > limit {
         return Err(format!("{name} in the modpack is too large."));
     }
@@ -82,7 +90,10 @@ fn read_entry(zip: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str, limit: u64) 
 
 fn validate_manifest(m: &PackManifest, game: &str) -> Result<(), String> {
     if m.format != 1 {
-        return Err(format!("This modpack's format ({}) isn't one this Horizon reads.", m.format));
+        return Err(format!(
+            "This modpack's format ({}) isn't one this Horizon reads.",
+            m.format
+        ));
     }
     if !hc::valid_id(&m.id) {
         return Err("The modpack's id isn't valid.".into());
@@ -91,11 +102,17 @@ fn validate_manifest(m: &PackManifest, game: &str) -> Result<(), String> {
         return Err("The modpack has no name.".into());
     }
     if m.game != game {
-        return Err(format!("This modpack is made for Minecraft {}, not {game}.", m.game));
+        return Err(format!(
+            "This modpack is made for Minecraft {}, not {game}.",
+            m.game
+        ));
     }
     for (i, a) in m.mods.iter().enumerate() {
         if !hc::valid_id(&a.id) {
-            return Err(format!("The modpack lists a mod with an invalid id: {}", a.id));
+            return Err(format!(
+                "The modpack lists a mod with an invalid id: {}",
+                a.id
+            ));
         }
         if m.mods[..i].iter().any(|b| b.id == a.id) {
             return Err(format!("The modpack lists {} twice.", a.id));
@@ -118,7 +135,8 @@ fn override_allowed(rel: &str, mods: &[PackMod]) -> bool {
     if let Some(rest) = rel.strip_prefix("horizon-mods/.horizon-mod-data/") {
         let mut parts = rest.splitn(2, '/');
         let id = parts.next().unwrap_or("");
-        return parts.next().is_some_and(|tail| !tail.is_empty()) && mods.iter().any(|m| m.id == id);
+        return parts.next().is_some_and(|tail| !tail.is_empty())
+            && mods.iter().any(|m| m.id == id);
     }
     false
 }
@@ -128,7 +146,8 @@ pub fn open_pack(bytes: &[u8], game: &str) -> Result<OpenedPack, String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|_| "This modpack isn't a zip file, so nothing was installed.".to_string())?;
     let text = read_entry(&mut zip, MANIFEST, MAX_MANIFEST_BYTES)?;
-    let text = String::from_utf8(text).map_err(|_| "The modpack's manifest isn't UTF-8 text.".to_string())?;
+    let text = String::from_utf8(text)
+        .map_err(|_| "The modpack's manifest isn't UTF-8 text.".to_string())?;
     let manifest: PackManifest =
         toml::from_str(&text).map_err(|e| format!("The modpack's manifest can't be read: {e}"))?;
     validate_manifest(&manifest, game)?;
@@ -136,7 +155,9 @@ pub fn open_pack(bytes: &[u8], game: &str) -> Result<OpenedPack, String> {
     let mut overrides = Vec::new();
     let mut total = 0u64;
     for i in 0..zip.len() {
-        let file = zip.by_index(i).map_err(|e| format!("The modpack can't be read: {e}"))?;
+        let file = zip
+            .by_index(i)
+            .map_err(|e| format!("The modpack can't be read: {e}"))?;
         let name = file
             .name()
             .map_err(|e| format!("The modpack can't be read: {e}"))?
@@ -145,13 +166,19 @@ pub fn open_pack(bytes: &[u8], game: &str) -> Result<OpenedPack, String> {
             continue;
         }
         let Some(rel) = name.strip_prefix("overrides/") else {
-            return Err(format!("The modpack holds {name}, which a pack may not hold. Nothing was installed."));
+            return Err(format!(
+                "The modpack holds {name}, which a pack may not hold. Nothing was installed."
+            ));
         };
         if !override_allowed(rel, &manifest.mods) {
-            return Err(format!("The modpack's overrides may not hold {rel}. Nothing was installed."));
+            return Err(format!(
+                "The modpack's overrides may not hold {rel}. Nothing was installed."
+            ));
         }
         if file.size() > MAX_OVERRIDE_BYTES {
-            return Err(format!("{rel} in the modpack is too large. Nothing was installed."));
+            return Err(format!(
+                "{rel} in the modpack is too large. Nothing was installed."
+            ));
         }
         total += file.size();
         if total > MAX_OVERRIDES_TOTAL {
@@ -162,7 +189,10 @@ pub fn open_pack(bytes: &[u8], game: &str) -> Result<OpenedPack, String> {
         let body = read_entry(&mut zip, &name, MAX_OVERRIDE_BYTES)?;
         overrides.push((rel, body));
     }
-    Ok(OpenedPack { manifest, overrides })
+    Ok(OpenedPack {
+        manifest,
+        overrides,
+    })
 }
 
 /// Checks a downloaded `.hmod` against the pack's entry: its `horizon-mod.toml`
@@ -188,12 +218,21 @@ pub fn check_mod_file(bytes: &[u8], id: &str, version: &str) -> Result<(), Strin
 
 /// Writes a pack's mods, switches and overrides into its instance folder.
 /// Each mod is `(entry, checked file bytes)`.
-pub fn write_pack(instance: &Path, pack: &OpenedPack, mods: &[(PackMod, Vec<u8>)]) -> Result<(), String> {
+pub fn write_pack(
+    instance: &Path,
+    pack: &OpenedPack,
+    mods: &[(PackMod, Vec<u8>)],
+) -> Result<(), String> {
     std::fs::create_dir_all(instance).map_err(|e| e.to_string())?;
     let switches = instance.join(hc::SWITCH_FILE);
     let mut text = std::fs::read_to_string(&switches).unwrap_or_default();
     for (entry, bytes) in mods {
-        write_atomic(&instance.join("horizon-mods").join(format!("{}.hmod", entry.id)), bytes)?;
+        write_atomic(
+            &instance
+                .join("horizon-mods")
+                .join(format!("{}.hmod", entry.id)),
+            bytes,
+        )?;
         text = hc::set_switch(&text, &entry.id, entry.on);
     }
     write_atomic(&switches, text.as_bytes())?;
@@ -240,7 +279,10 @@ sha256 = "e113"
         let bytes = pack_bytes(&[
             ("horizon-modpack.toml", MANIFEST_TEXT.as_bytes()),
             ("overrides/options.txt", b"fov:70"),
-            ("overrides/horizon-mods/.horizon-mod-data/coords_hud/a.json", b"{}"),
+            (
+                "overrides/horizon-mods/.horizon-mod-data/coords_hud/a.json",
+                b"{}",
+            ),
         ]);
         let pack = open_pack(&bytes, "26.3").unwrap();
         assert_eq!(pack.manifest.mods.len(), 1);
@@ -257,18 +299,32 @@ sha256 = "e113"
         assert!(open_pack(&bytes, "26.3").is_err());
         let bytes = pack_bytes(&[
             ("horizon-modpack.toml", MANIFEST_TEXT.as_bytes()),
-            ("overrides/horizon-mods/.horizon-mod-data/other/x.json", b"x"),
+            (
+                "overrides/horizon-mods/.horizon-mod-data/other/x.json",
+                b"x",
+            ),
         ]);
         assert!(open_pack(&bytes, "26.3").is_err());
-        let bytes = pack_bytes(&[("horizon-modpack.toml", MANIFEST_TEXT.as_bytes()), ("readme.txt", b"x")]);
+        let bytes = pack_bytes(&[
+            ("horizon-modpack.toml", MANIFEST_TEXT.as_bytes()),
+            ("readme.txt", b"x"),
+        ]);
         assert!(open_pack(&bytes, "26.3").is_err());
     }
 
     #[test]
     fn unknown_keys_and_wrong_game_are_refused() {
         let extra = format!("{MANIFEST_TEXT}\nsecret = 1\n");
-        assert!(open_pack(&pack_bytes(&[("horizon-modpack.toml", extra.as_bytes())]), "26.3").is_err());
+        assert!(open_pack(
+            &pack_bytes(&[("horizon-modpack.toml", extra.as_bytes())]),
+            "26.3"
+        )
+        .is_err());
         let other = MANIFEST_TEXT.replace("game = \"26.3\"", "game = \"1.21\"");
-        assert!(open_pack(&pack_bytes(&[("horizon-modpack.toml", other.as_bytes())]), "26.3").is_err());
+        assert!(open_pack(
+            &pack_bytes(&[("horizon-modpack.toml", other.as_bytes())]),
+            "26.3"
+        )
+        .is_err());
     }
 }

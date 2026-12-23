@@ -180,6 +180,21 @@ pub async fn delete_bedrock_pack(pack_path: String) -> Result<(), String> {
     svc.delete_pack(&target).map_err(|e| e.to_string())
 }
 
+/// Deletes several installed packs in one call. Each path goes through the
+/// same direct-child check as `delete_bedrock_pack`; one bad or failing path
+/// does not stop the rest. Returns one message per pack that could not be
+/// deleted (empty when everything went).
+#[tauri::command]
+pub async fn delete_bedrock_packs(pack_paths: Vec<String>) -> Result<Vec<String>, String> {
+    let mut failures = Vec::new();
+    for pack_path in pack_paths {
+        if let Err(e) = delete_bedrock_pack(pack_path).await {
+            failures.push(e);
+        }
+    }
+    Ok(failures)
+}
+
 #[tauri::command]
 pub async fn list_bedrock_backups() -> Result<Vec<BedrockBackup>, String> {
     let svc = BedrockBackupService::new(backups_dir());
@@ -257,6 +272,39 @@ pub async fn delete_bedrock_backup(backup_path: String) -> Result<(), String> {
     svc.delete_backup(&target).map_err(|e| e.to_string())
 }
 
+/// Snapshots the live com.mojang state under an automatic-backup `label`
+/// (one of `gl_bedrock::backup::AUTO_BACKUP_LABELS`), then applies the
+/// user's retention limit. `Ok(None)` means there was nothing managed to back
+/// up yet, which is not an error. A retention failure is logged and does not
+/// fail the snapshot, because the backup itself already exists.
+pub fn snapshot_live_before(label: &str) -> Result<Option<PathBuf>, String> {
+    let keep = gl_settings::load()
+        .map_err(|e| e.to_string())?
+        .backup_keep_last
+        .max(0) as usize;
+    let svc = BedrockBackupService::new(backups_dir());
+    let path = match svc.create_backup_from(&BedrockRoot::Live, Some(label)) {
+        Ok(path) => path,
+        Err(gl_bedrock::BedrockError::NothingToBackUp) => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Err(e) = svc.prune_auto_backups(keep) {
+        eprintln!("backup retention skipped: {e}");
+    }
+    Ok(Some(path))
+}
+
+/// Incremental mode for a world: mirrors only the changed files of
+/// `world_path` into the Backups/mirrors folder. Cheap to run repeatedly.
+#[tauri::command]
+pub async fn mirror_bedrock_world(
+    world_path: String,
+) -> Result<gl_bedrock::IncrementalReport, String> {
+    let svc = BedrockBackupService::new(backups_dir());
+    svc.mirror_world(Path::new(&world_path))
+        .map_err(|e| e.to_string())
+}
+
 /// Feature 20 — Bedrock world backup scheduler. Called right before a
 /// Bedrock launch: bumps the launches-since-backup counter and, if it has
 /// reached the configured `bedrock_auto_backup_every_n_launches` threshold,
@@ -282,12 +330,7 @@ pub fn maybe_run_bedrock_auto_backup() -> Result<Option<String>, String> {
 
     let result = if should_backup {
         settings.bedrock_launches_since_backup = 0;
-        let svc = BedrockBackupService::new(backups_dir());
-        Some(
-            svc.create_backup_from(&BedrockRoot::Live, Some("Auto-backup"))
-                .map(|p| p.to_string_lossy().into_owned())
-                .map_err(|e| e.to_string())?,
-        )
+        snapshot_live_before("Auto-backup")?.map(|p| p.to_string_lossy().into_owned())
     } else {
         None
     };
@@ -474,12 +517,35 @@ pub async fn switch_bedrock_instance(
     id: String,
 ) -> Result<String, String> {
     let live_root = gl_bedrock::com_mojang_root();
+    // Live folders must not change under a running game (see switch_to).
+    let game_running = crate::commands::launch::is_bedrock_game_running();
+
+    // Snapshot the live data before it is swapped out, so a bad switch can be
+    // rolled back from the Backups panel. Skipped when the instance is already
+    // active (the swap is then a no-op) and when the user turned it off. A
+    // failed snapshot aborts the switch: the swap is the destructive step.
+    let needs_snapshot = {
+        let svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
+        let already_active = svc
+            .active_instance_id()
+            .is_some_and(|a| a.eq_ignore_ascii_case(&id));
+        !already_active
+            && gl_settings::load()
+                .map_err(|e| e.to_string())?
+                .backup_before_version_switch
+    };
+    if needs_snapshot {
+        snapshot_live_before("Pre-version-switch")?;
+    }
 
     let version_tag = {
         let mut svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
         // A `false` here means the requested instance was already active, so
         // the C# returns early with no warning and no version switch.
-        if !svc.switch_to(&id, live_root).map_err(|e| e.to_string())? {
+        if !svc
+            .switch_to(&id, live_root, game_running)
+            .map_err(|e| e.to_string())?
+        {
             return Ok(String::new());
         }
         svc.instances()
@@ -517,8 +583,10 @@ pub async fn switch_bedrock_instance(
 #[tauri::command]
 pub async fn save_active_bedrock_instance(state: State<'_, AppState>) -> Result<(), String> {
     let live_root = gl_bedrock::com_mojang_root();
+    let game_running = crate::commands::launch::is_bedrock_game_running();
     let svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
-    svc.save_active(live_root).map_err(|e| e.to_string())
+    svc.save_active(live_root, game_running)
+        .map_err(|e| e.to_string())
 }
 
 /// Sets the game version tag recorded against an instance.

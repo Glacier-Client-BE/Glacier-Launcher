@@ -79,6 +79,7 @@ pub async fn resolve_modrinth_plan(
 
 /// Boxed to allow recursion in an `async fn` without an extra crate
 /// dependency (`impl Future` cannot otherwise refer to itself).
+#[allow(clippy::too_many_arguments)]
 fn resolve_modrinth_node<'a>(
     client: &'a ModrinthClient,
     project_id: &'a str,
@@ -94,6 +95,7 @@ fn resolve_modrinth_node<'a>(
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn resolve_modrinth_node_inner(
     client: &ModrinthClient,
     project_id: &str,

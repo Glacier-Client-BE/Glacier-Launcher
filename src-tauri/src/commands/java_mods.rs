@@ -511,8 +511,22 @@ pub async fn check_java_mod_updates(
                 .get_update_for_hash(&hash, &loaders, &game_versions)
                 .await
             {
-                Ok(Some(v)) if v.file_name != m.file_name => Some(v),
-                _ => None,
+                Ok(Some(v))
+                    if v.file_name != m.file_name
+                        && gl_modpack::hash::is_real_update(&hash, &v.sha1) =>
+                {
+                    Some(v)
+                }
+                Ok(_) => None,
+                // Modrinth rate-limited us: stop here and say so, instead of
+                // quietly reporting "no updates" for the rest of the folder.
+                Err(gl_modpack::ModpackError::Status { status: 429, .. }) => {
+                    return Err(
+                        "Modrinth is rate-limiting update checks. Try again in a minute."
+                            .to_string(),
+                    );
+                }
+                Err(_) => None,
             }
         };
 
@@ -586,12 +600,32 @@ pub struct PendingModUpdate {
     pub version: MrVersion,
 }
 
+/// Where mod snapshots for an instance are kept (outside `mods/`, so they
+/// are never loaded as mods).
+fn mod_snapshots_root(state: &State<'_, AppState>, instance_id: &str) -> Result<PathBuf, String> {
+    Ok(instance_dir(state, instance_id)?.join("mod-snapshots"))
+}
+
+/// How many automatic "before update" snapshots to keep per instance.
+const KEEP_MOD_SNAPSHOTS: usize = 5;
+
 #[tauri::command]
 pub async fn update_all_java_mods(
     state: State<'_, AppState>,
     instance_id: String,
     updates: Vec<PendingModUpdate>,
 ) -> Result<Vec<String>, String> {
+    // Snapshot first, so the whole batch can be rolled back in one step.
+    // If the snapshot fails, nothing is changed.
+    if !updates.is_empty() {
+        let mods_dir = instance_mods_dir(&state, &instance_id)?;
+        let root = mod_snapshots_root(&state, &instance_id)?;
+        let label = format!("before updating {} mod(s)", updates.len());
+        gl_modpack::mod_snapshot::create_snapshot(&mods_dir, &root, &label)
+            .map_err(|e| format!("couldn't snapshot mods before updating: {e}"))?;
+        let _ = gl_modpack::mod_snapshot::prune_snapshots(&root, KEEP_MOD_SNAPSHOTS);
+    }
+
     let mut installed = Vec::new();
     for u in updates {
         let name = update_java_mod(
@@ -604,6 +638,30 @@ pub async fn update_all_java_mods(
         installed.push(name);
     }
     Ok(installed)
+}
+
+/// Mod snapshots for an instance, newest first (for the rollback list).
+#[tauri::command]
+pub fn list_mod_snapshots(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<Vec<gl_modpack::mod_snapshot::SnapshotInfo>, String> {
+    let root = mod_snapshots_root(&state, &instance_id)?;
+    Ok(gl_modpack::mod_snapshot::list_snapshots(&root))
+}
+
+/// Restores the mods folder to a snapshot. The current state is saved first
+/// as "before rollback", so this can be undone too.
+#[tauri::command]
+pub fn rollback_mod_snapshot(
+    state: State<'_, AppState>,
+    instance_id: String,
+    snapshot_id: String,
+) -> Result<usize, String> {
+    let mods_dir = instance_mods_dir(&state, &instance_id)?;
+    let root = mod_snapshots_root(&state, &instance_id)?;
+    gl_modpack::mod_snapshot::restore_snapshot(&mods_dir, &root, &snapshot_id)
+        .map_err(|e| e.to_string())
 }
 
 // ── Disable-all / bisect mode (feature 14) ─────────────────────────────────

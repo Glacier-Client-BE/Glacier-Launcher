@@ -163,7 +163,10 @@ pub fn set_status(app: &AppHandle, status: &str, pid: Option<u32>, message: Opti
         push(
             app,
             "error",
-            format!("Launch failed: {}", message.unwrap_or_else(|| "unknown error".into())),
+            format!(
+                "Launch failed: {}",
+                message.unwrap_or_else(|| "unknown error".into())
+            ),
         );
     } else {
         notify(app);
@@ -195,7 +198,11 @@ pub fn mark_exited(app: &AppHandle, session: u64, code: Option<i32>) {
     }
     push(
         app,
-        if matches!(code, Some(c) if c != 0) { "error" } else { "info" },
+        if matches!(code, Some(c) if c != 0) {
+            "error"
+        } else {
+            "info"
+        },
         match code {
             Some(c) => format!("Game exited with code {c}."),
             None => "Game closed.".to_string(),
@@ -258,7 +265,13 @@ pub fn console_snapshot(session: u64, after: u64) -> ConsoleSnapshot {
     // `lines` is ordered by `seq`, so the first wanted line is a binary search away.
     let start = s.lines.partition_point(|l| l.seq <= after);
     let total = s.lines.len() - start;
-    let lines: Vec<ConsoleLine> = s.lines.iter().skip(start).take(MAX_BATCH).cloned().collect();
+    let lines: Vec<ConsoleLine> = s
+        .lines
+        .iter()
+        .skip(start)
+        .take(MAX_BATCH)
+        .cloned()
+        .collect();
     ConsoleSnapshot {
         session: s.id,
         title: s.title.clone(),
@@ -296,12 +309,20 @@ fn bedrock_log_sources() -> Vec<(PathBuf, &'static str, &'static str)> {
             "Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe",
         ] {
             out.push((
-                local.join("Packages").join(pkg).join("LocalState").join("logs"),
+                local
+                    .join("Packages")
+                    .join(pkg)
+                    .join("LocalState")
+                    .join("logs"),
                 "game",
                 "",
             ));
         }
-        out.push((local.join("Flarial").join("Client").join("logs"), "client", "Flarial"));
+        out.push((
+            local.join("Flarial").join("Client").join("logs"),
+            "client",
+            "Flarial",
+        ));
         out.push((local.join("Latite").join("Logs"), "client", "Latite"));
     }
     if let Some(roaming) = std::env::var_os("APPDATA").map(PathBuf::from) {
@@ -323,7 +344,10 @@ pub fn bedrock_log_dirs() -> Vec<String> {
 
 fn is_log_file(path: &Path) -> bool {
     matches!(
-        path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref(),
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
         Some("log" | "txt")
     )
 }
@@ -337,7 +361,8 @@ fn list_log_files(dir: &Path) -> Vec<(PathBuf, u64)> {
         .filter_map(|e| {
             let path = e.path();
             let meta = e.metadata().ok()?;
-            (meta.is_file() && is_log_file(&path)).then(|| (path, meta.len()))
+            let is_log = meta.is_file() && is_log_file(&path);
+            is_log.then_some((path, meta.len()))
         })
         .collect()
 }
@@ -395,7 +420,13 @@ pub fn spawn_bedrock_tail(app: AppHandle, session: u64, pid: u32) {
     let mut tails: HashMap<PathBuf, Tail> = HashMap::new();
     for (dir, _, _) in &sources {
         for (path, len) in list_log_files(dir) {
-            tails.insert(path, Tail { offset: len, partial: Vec::new() });
+            tails.insert(
+                path,
+                Tail {
+                    offset: len,
+                    partial: Vec::new(),
+                },
+            );
         }
     }
 
@@ -419,9 +450,10 @@ pub fn spawn_bedrock_tail(app: AppHandle, session: u64, pid: u32) {
             }
             for (dir, stream, label) in &sources {
                 for (path, len) in list_log_files(dir) {
-                    let tail = tails
-                        .entry(path.clone())
-                        .or_insert(Tail { offset: 0, partial: Vec::new() });
+                    let tail = tails.entry(path.clone()).or_insert(Tail {
+                        offset: 0,
+                        partial: Vec::new(),
+                    });
                     let lines = read_appended(&path, len, tail);
                     if lines.is_empty() {
                         continue;
@@ -430,11 +462,18 @@ pub fn spawn_bedrock_tail(app: AppHandle, session: u64, pid: u32) {
                         saw_game_log = true;
                     }
                     if announced.insert(path.clone(), true).is_none() {
-                        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        let name = path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
                         push_for(&app, session, "info", format!("Following {name}"));
                     }
                     for line in lines {
-                        let text = if label.is_empty() { line } else { format!("[{label}] {line}") };
+                        let text = if label.is_empty() {
+                            line
+                        } else {
+                            format!("[{label}] {line}")
+                        };
                         push_for(&app, session, stream, text);
                     }
                 }
@@ -468,20 +507,32 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ContentLog.txt");
         std::fs::write(&path, "old line\n").unwrap();
-        let mut tail = Tail { offset: 9, partial: Vec::new() };
+        let mut tail = Tail {
+            offset: 9,
+            partial: Vec::new(),
+        };
 
         std::fs::write(&path, "old line\nfirst\r\n\r\nsecond half").unwrap();
         let len = std::fs::metadata(&path).unwrap().len();
-        assert_eq!(read_appended(&path, len, &mut tail), vec!["first".to_string()]);
+        assert_eq!(
+            read_appended(&path, len, &mut tail),
+            vec!["first".to_string()]
+        );
 
         std::fs::write(&path, "old line\nfirst\r\n\r\nsecond half done\n").unwrap();
         let len = std::fs::metadata(&path).unwrap().len();
-        assert_eq!(read_appended(&path, len, &mut tail), vec!["second half done".to_string()]);
+        assert_eq!(
+            read_appended(&path, len, &mut tail),
+            vec!["second half done".to_string()]
+        );
 
         // Truncated file (new session reusing the name) restarts from the top.
         std::fs::write(&path, "fresh\n").unwrap();
         let len = std::fs::metadata(&path).unwrap().len();
-        assert_eq!(read_appended(&path, len, &mut tail), vec!["fresh".to_string()]);
+        assert_eq!(
+            read_appended(&path, len, &mut tail),
+            vec!["fresh".to_string()]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

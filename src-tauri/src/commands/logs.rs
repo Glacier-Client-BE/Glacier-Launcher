@@ -30,7 +30,10 @@ pub struct LogFile {
 /// Lists `.log`/`.txt`/`.gz` files under `<instance_dir>/logs` and
 /// `<instance_dir>/crash-reports`, newest first — mirrors `LogService.ListLogs`.
 #[tauri::command(async)]
-pub fn list_logs(instance_dir: String, extra_dirs: Option<Vec<String>>) -> Result<Vec<LogFile>, String> {
+pub fn list_logs(
+    instance_dir: String,
+    extra_dirs: Option<Vec<String>>,
+) -> Result<Vec<LogFile>, String> {
     let mut result = Vec::new();
     // Bedrock's logs live outside the instance folder (see
     // `console::bedrock_log_dirs`); the caller passes those in.
@@ -603,6 +606,26 @@ pub struct StatsSummary {
     pub recent_sessions: Vec<PlaySession>,
     /// `(label, count)` pairs, most-played first.
     pub top_labels: Vec<(String, usize)>,
+}
+
+/// Records a session that just ended from a unix-seconds start time. Used by
+/// the Java exit path so stats.json gets the same entries as `StatsService`,
+/// without the frontend needing to be open.
+pub fn record_completed_session(
+    started_unix: u64,
+    seconds: i64,
+    label: String,
+) -> Result<(), String> {
+    let days = (started_unix / 86400) as i64;
+    let secs_of_day = started_unix % 86400;
+    let started_at = format!(
+        "{}T{:02}:{:02}:{:02}Z",
+        day_to_iso(days),
+        secs_of_day / 3600,
+        (secs_of_day % 3600) / 60,
+        secs_of_day % 60,
+    );
+    record_play_session(started_at, seconds, "java".to_string(), label)
 }
 
 /// Computes the full stats summary the frontend needs in one call, mirroring

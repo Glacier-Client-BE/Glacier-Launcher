@@ -134,14 +134,30 @@ pub fn official_build_id(release: &HorizonRelease) -> String {
     let name = release.name.as_deref().unwrap_or("");
     let date = name.split_whitespace().find(|w| {
         w.len() == 10
-            && w.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+            && w.bytes().enumerate().all(|(i, b)| {
+                if i == 4 || i == 7 {
+                    b == b'-'
+                } else {
+                    b.is_ascii_digit()
+                }
+            })
     });
-    match (name.to_ascii_lowercase().starts_with("nightly"), date, commit_of_release(release)) {
+    match (
+        name.to_ascii_lowercase().starts_with("nightly"),
+        date,
+        commit_of_release(release),
+    ) {
         (true, Some(date), Some(commit)) => format!("nightly-{date}-{commit}"),
         _ => release
             .tag_name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '-' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                    c
+                } else {
+                    '-'
+                }
+            })
             .collect(),
     }
 }
@@ -514,7 +530,10 @@ impl InstallState {
     /// Fills `installed` from the two slots for a state file written before
     /// version switching existed. Idempotent.
     pub fn normalize(&mut self) {
-        for slot in [self.current.clone(), self.previous.clone()].into_iter().flatten() {
+        for slot in [self.current.clone(), self.previous.clone()]
+            .into_iter()
+            .flatten()
+        {
             if !self.installed.iter().any(|b| b.id == slot.id) {
                 self.installed.push(slot);
             }
@@ -716,7 +735,13 @@ pub fn official_instance_version(appdata: &Path) -> Option<String> {
     std::fs::read_to_string(appdata.join("horizon-launcher").join("instances.json"))
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|v| v.get("instances")?.get("horizon")?.get("version")?.as_str().map(str::to_owned))
+        .and_then(|v| {
+            v.get("instances")?
+                .get("horizon")?
+                .get("version")?
+                .as_str()
+                .map(str::to_owned)
+        })
         .filter(|s| !s.trim().is_empty())
 }
 
@@ -749,7 +774,10 @@ pub fn find_official_install(appdata: &Path) -> Option<OfficialInstall> {
 
 /// Like `find_official_install`, but `preferred` (the build picked in
 /// Glacier) wins when it is playable.
-pub fn find_official_install_with(appdata: &Path, preferred: Option<&str>) -> Option<OfficialInstall> {
+pub fn find_official_install_with(
+    appdata: &Path,
+    preferred: Option<&str>,
+) -> Option<OfficialInstall> {
     let versions = official_versions_dir(appdata);
     let mut ids: Vec<String> = list_official_builds(appdata)
         .into_iter()
@@ -1193,10 +1221,23 @@ not-a-hash  junk.txt
         assert!(find_official_install(&tmp.path().join("none")).is_none());
 
         // A build picked in Glacier wins when it is playable; an unprepared one doesn't.
-        assert_eq!(find_official_install_with(tmp.path(), Some("nightly-b")).unwrap().id, "nightly-b");
-        assert_eq!(find_official_install_with(tmp.path(), Some("nightly-c")).unwrap().id, "nightly-a");
+        assert_eq!(
+            find_official_install_with(tmp.path(), Some("nightly-b"))
+                .unwrap()
+                .id,
+            "nightly-b"
+        );
+        assert_eq!(
+            find_official_install_with(tmp.path(), Some("nightly-c"))
+                .unwrap()
+                .id,
+            "nightly-a"
+        );
         let listed = list_official_builds(tmp.path());
-        assert_eq!(listed.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["nightly-c", "nightly-b", "nightly-a"]);
+        assert_eq!(
+            listed.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(),
+            ["nightly-c", "nightly-b", "nightly-a"]
+        );
         assert!(!listed[0].playable && listed[1].playable);
 
         let nightly = HorizonRelease {
@@ -1205,7 +1246,11 @@ not-a-hash  junk.txt
             ..Default::default()
         };
         assert_eq!(official_build_id(&nightly), "nightly-2026-11-13-9f42064");
-        let tagged = HorizonRelease { tag_name: "v2026.10.13".into(), name: Some("Horizon 2026.10.13".into()), ..Default::default() };
+        let tagged = HorizonRelease {
+            tag_name: "v2026.10.13".into(),
+            name: Some("Horizon 2026.10.13".into()),
+            ..Default::default()
+        };
         assert_eq!(official_build_id(&tagged), "v2026.10.13");
         assert!(!is_game_release(&tagged));
 
@@ -1221,10 +1266,19 @@ not-a-hash  junk.txt
             r#"{"instances":{"horizon":{"version":"native-x"}}}"#,
         )
         .unwrap();
-        assert_eq!(official_instance_version(tmp.path()).as_deref(), Some("native-x"));
+        assert_eq!(
+            official_instance_version(tmp.path()).as_deref(),
+            Some("native-x")
+        );
         assert_eq!(find_official_install(tmp.path()).unwrap().id, "native-x");
-        assert_eq!(native_build_mods(&versions.join("native-x")).unwrap(), ["zoom", "jei"]);
-        assert_eq!(native_build_base(&versions.join("native-x")).as_deref(), Some("nightly-a"));
+        assert_eq!(
+            native_build_mods(&versions.join("native-x")).unwrap(),
+            ["zoom", "jei"]
+        );
+        assert_eq!(
+            native_build_base(&versions.join("native-x")).as_deref(),
+            Some("nightly-a")
+        );
     }
 
     #[test]

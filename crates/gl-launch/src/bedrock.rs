@@ -429,6 +429,29 @@ pub async fn connect_external_server(server_name: &str, host: &str, port: u16) -
     }
 }
 
+/// Confirms the client DLL exists, is non-empty, and can be hashed. Returns
+/// its lower-case hex SHA-256 on success.
+fn verify_dll_before_injection(path: &Path) -> Result<String> {
+    let meta = std::fs::metadata(path).map_err(|_| {
+        LaunchError::InjectionFailed(format!("client DLL is missing: {}", path.display()))
+    })?;
+    if !meta.is_file() {
+        return Err(LaunchError::InjectionFailed(format!(
+            "client DLL path is not a file: {}",
+            path.display()
+        )));
+    }
+    if meta.len() == 0 {
+        return Err(LaunchError::InjectionFailed(format!(
+            "client DLL is empty (0 bytes), refusing to inject: {}",
+            path.display()
+        )));
+    }
+    gl_clients::hash::sha256_hex_file(path).map_err(|e| {
+        LaunchError::InjectionFailed(format!("could not hash client DLL {}: {e}", path.display()))
+    })
+}
+
 pub struct LaunchedBedrock {
     pub pid: u32,
     pub was_already_running: bool,
@@ -443,6 +466,13 @@ pub async fn launch(
     injection_delay_ms: u64,
     verify_injection: bool,
 ) -> Result<LaunchedBedrock> {
+    // Check the DLL before starting the game so a missing or empty file never
+    // leaves an un-injected Minecraft window behind.
+    if let Some(path) = dll_path.as_deref() {
+        let digest = verify_dll_before_injection(path)?;
+        tracing::info!(dll = %path.display(), sha256 = %digest, "client DLL verified");
+    }
+
     let package = resolve().await?.ok_or(LaunchError::BedrockNotInstalled)?;
 
     let family = Some(package.family_name.as_str());

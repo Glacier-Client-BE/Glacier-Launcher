@@ -280,7 +280,7 @@
       downloaded game version per instance in <button
         type="button"
         class="link-button"
-        onclick={() => onNavigate?.('versions')}
+        onclick={() => onNavigate?.('versions', 'versions-instances')}
         onmousedown={(e) => e.stopPropagation()}>{t('nav.mcversions')}</button
       >. Switching to that instance registers it too.
     </p>

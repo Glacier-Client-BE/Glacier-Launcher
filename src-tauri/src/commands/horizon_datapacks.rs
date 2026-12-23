@@ -59,7 +59,8 @@ pub(crate) fn check_pack_name(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > 200 || name == "." || name == ".." {
         return Err(bad());
     }
-    if name.starts_with('.') || name.ends_with('.') || name.starts_with(' ') || name.ends_with(' ') {
+    if name.starts_with('.') || name.ends_with('.') || name.starts_with(' ') || name.ends_with(' ')
+    {
         return Err(bad());
     }
     if name.chars().any(|c| {
@@ -70,7 +71,10 @@ pub(crate) fn check_pack_name(name: &str) -> Result<(), String> {
     let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
     let reserved_port = (stem.starts_with("COM") || stem.starts_with("LPT"))
         && stem.len() == 4
-        && stem.chars().last().is_some_and(|c| ('1'..='9').contains(&c));
+        && stem
+            .chars()
+            .last()
+            .is_some_and(|c| ('1'..='9').contains(&c));
     if reserved_port || matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
         return Err(bad());
     }
@@ -165,7 +169,11 @@ pub(crate) fn list_datapacks(world: &Path) -> Result<Vec<DataPackEntry>, String>
             name,
         });
     }
-    packs.sort_by(|a, b| b.modified_at.cmp(&a.modified_at).then_with(|| a.name.cmp(&b.name)));
+    packs.sort_by(|a, b| {
+        b.modified_at
+            .cmp(&a.modified_at)
+            .then_with(|| a.name.cmp(&b.name))
+    });
     Ok(packs)
 }
 
@@ -203,7 +211,8 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {
 /// half a pack. An existing pack of the same name is not replaced.
 /// Returns the name it was added under.
 pub(crate) fn add_datapack(world: &Path, source: &Path) -> Result<String, String> {
-    let meta = std::fs::metadata(source).map_err(|_| "That data pack was not found.".to_string())?;
+    let meta =
+        std::fs::metadata(source).map_err(|_| "That data pack was not found.".to_string())?;
     let name = source
         .file_name()
         .and_then(|n| n.to_str())
@@ -227,14 +236,18 @@ pub(crate) fn add_datapack(world: &Path, source: &Path) -> Result<String, String
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let dest = dir.join(&name);
     if exists(&dest) {
-        return Err(format!("A data pack named {name} is already in this world."));
+        return Err(format!(
+            "A data pack named {name} is already in this world."
+        ));
     }
     let part = dir.join(format!(".{name}.part"));
     if exists(&part) {
         let _ = std::fs::remove_dir_all(&part).or_else(|_| std::fs::remove_file(&part));
     }
     let copied = if meta.is_file() {
-        std::fs::copy(source, &part).map(|_| ()).map_err(|e| e.to_string())
+        std::fs::copy(source, &part)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     } else {
         copy_dir(source, &part)
     };
@@ -356,8 +369,14 @@ mod tests {
         let saves = Path::new("g").join("saves");
         assert!(is_direct_child(&saves, &saves.join("World")));
         assert!(!is_direct_child(&saves, &saves));
-        assert!(!is_direct_child(&saves, &saves.join("World").join("datapacks")));
-        assert!(!is_direct_child(&saves, Path::new("g").join("other").join("World").as_path()));
+        assert!(!is_direct_child(
+            &saves,
+            &saves.join("World").join("datapacks")
+        ));
+        assert!(!is_direct_child(
+            &saves,
+            Path::new("g").join("other").join("World").as_path()
+        ));
     }
 
     #[test]
@@ -376,7 +395,9 @@ mod tests {
         assert!(validate_world(&game, &game.join("saves").to_string_lossy()).is_err());
         assert!(validate_world(&game, &format!("{game_s}/saves/World/..")).is_err());
         assert!(validate_world(&game, "").is_err());
-        assert!(validate_world(&game, &game.join("saves").join("Missing").to_string_lossy()).is_err());
+        assert!(
+            validate_world(&game, &game.join("saves").join("Missing").to_string_lossy()).is_err()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -386,8 +407,24 @@ mod tests {
             assert!(check_pack_name(good).is_ok(), "{good} should pass");
         }
         for bad in [
-            "", ".", "..", ".hidden", ".trash", "a/b", "a\\b", "..\\x", "a:b", "bad?",
-            "star*", "trail.", " lead", "trail ", "CON.zip", "nul", "COM1.zip", "lpt9",
+            "",
+            ".",
+            "..",
+            ".hidden",
+            ".trash",
+            "a/b",
+            "a\\b",
+            "..\\x",
+            "a:b",
+            "bad?",
+            "star*",
+            "trail.",
+            " lead",
+            "trail ",
+            "CON.zip",
+            "nul",
+            "COM1.zip",
+            "lpt9",
             "tab\tname",
         ] {
             assert!(check_pack_name(bad).is_err(), "{bad:?} should fail");
@@ -406,7 +443,10 @@ mod tests {
             Tag::Compound(vec![(
                 "DataPacks".into(),
                 Tag::Compound(vec![
-                    ("Disabled".into(), strings(&["file/off.zip", "file/OffFolder"])),
+                    (
+                        "Disabled".into(),
+                        strings(&["file/off.zip", "file/OffFolder"]),
+                    ),
                     ("Enabled".into(), strings(&["vanilla"])),
                 ]),
             )]),
@@ -422,8 +462,10 @@ mod tests {
         std::fs::create_dir_all(dp.join(TRASH_DIR)).unwrap();
 
         let packs = list_datapacks(&world).unwrap();
-        let mut names: Vec<(String, bool)> =
-            packs.iter().map(|p| (p.name.clone(), p.is_disabled)).collect();
+        let mut names: Vec<(String, bool)> = packs
+            .iter()
+            .map(|p| (p.name.clone(), p.is_disabled))
+            .collect();
         names.sort();
         assert_eq!(
             names,
@@ -448,7 +490,12 @@ mod tests {
         std::fs::write(folder.join("pack.mcmeta"), b"{}").unwrap();
         std::fs::write(folder.join("data").join("a.txt"), b"a").unwrap();
         assert_eq!(add_datapack(&world, &folder).unwrap(), "MyPack");
-        assert!(world.join("datapacks").join("MyPack").join("data").join("a.txt").is_file());
+        assert!(world
+            .join("datapacks")
+            .join("MyPack")
+            .join("data")
+            .join("a.txt")
+            .is_file());
         assert!(add_datapack(&world, &folder).is_err(), "no overwrite");
 
         let no_mcmeta = root.join("Bare");

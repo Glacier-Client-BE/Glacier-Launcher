@@ -74,7 +74,10 @@ impl ContentKind {
     /// `horizon-mods.txt`: content mods and native mods (the game's Options >
     /// Mods turns a built native mod on and off there too).
     pub fn has_switch(self) -> bool {
-        matches!(self, Self::ContentMod | Self::NativeMod | Self::ResourcePack)
+        matches!(
+            self,
+            Self::ContentMod | Self::NativeMod | Self::ResourcePack
+        )
     }
 
     /// The switch value when `horizon-mods.txt` has no line: content mods
@@ -153,8 +156,12 @@ pub fn manifest_version(toml: &str) -> Option<String> {
         if !in_table {
             continue;
         }
-        let Some(rest) = line.strip_prefix("version") else { continue };
-        let Some(value) = rest.trim_start().strip_prefix('=') else { continue };
+        let Some(rest) = line.strip_prefix("version") else {
+            continue;
+        };
+        let Some(value) = rest.trim_start().strip_prefix('=') else {
+            continue;
+        };
         let value = value.trim().trim_matches('"');
         if !value.is_empty() {
             return Some(value.to_string());
@@ -174,17 +181,33 @@ pub fn browser_records(game_dir: &Path) -> BTreeMap<String, (String, String, Str
     let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
         return out;
     };
-    let field = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    for e in value.get("entries").and_then(|v| v.as_array()).into_iter().flatten() {
+    let field = |v: &serde_json::Value, k: &str| {
+        v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
+    for e in value
+        .get("entries")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
         let file = field(e, "file").replace('\\', "/");
         if !file.is_empty() {
-            out.insert(file, (field(e, "title"), field(e, "number"), field(e, "page")));
+            out.insert(
+                file,
+                (field(e, "title"), field(e, "number"), field(e, "page")),
+            );
         }
     }
-    for e in value.get("installed").and_then(|v| v.as_array()).into_iter().flatten() {
+    for e in value
+        .get("installed")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
         let file = field(e, "target").replace('\\', "/");
         if !file.is_empty() {
-            out.entry(file).or_insert((field(e, "name"), field(e, "version"), String::new()));
+            out.entry(file)
+                .or_insert((field(e, "name"), field(e, "version"), String::new()));
         }
     }
     out
@@ -196,7 +219,9 @@ pub fn pack_png(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
     if path.is_dir() {
         let png = path.join("pack.png");
         let len = std::fs::metadata(&png).ok()?.len();
-        return (len <= max_bytes).then(|| std::fs::read(&png).ok()).flatten();
+        return (len <= max_bytes)
+            .then(|| std::fs::read(&png).ok())
+            .flatten();
     }
     let file = std::fs::File::open(path).ok()?;
     let mut archive = zip::ZipArchive::new(file).ok()?;
@@ -219,12 +244,20 @@ pub fn browser_projects(game_dir: &Path) -> BTreeMap<String, (String, String)> {
     else {
         return out;
     };
-    let field = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let field = |v: &serde_json::Value, k: &str| {
+        v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
     for (list, key) in [("entries", "file"), ("installed", "target")] {
-        for e in value.get(list).and_then(|v| v.as_array()).into_iter().flatten() {
+        for e in value
+            .get(list)
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
             let file = field(e, key).replace('\\', "/");
             if !file.is_empty() {
-                out.entry(file).or_insert((field(e, "source"), field(e, "project")));
+                out.entry(file)
+                    .or_insert((field(e, "source"), field(e, "project")));
             }
         }
     }
@@ -327,7 +360,9 @@ pub fn remove_entry(game_dir: &Path, kind: ContentKind, path: &Path) -> io::Resu
 /// Mod ids are `[a-z0-9_]{1,64}`, as Horizon's manifests require.
 pub fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
-        && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// The `mod.<id>:true|false` lines of the switch file.
@@ -383,8 +418,12 @@ pub fn manifest_id(toml: &str) -> Option<String> {
         if !in_id_table {
             continue;
         }
-        let Some(rest) = line.strip_prefix("id") else { continue };
-        let Some(value) = rest.trim_start().strip_prefix('=') else { continue };
+        let Some(rest) = line.strip_prefix("id") else {
+            continue;
+        };
+        let Some(value) = rest.trim_start().strip_prefix('=') else {
+            continue;
+        };
         let value = value.trim().trim_matches('"');
         if !value.is_empty() {
             return Some(value.to_string());
@@ -447,7 +486,9 @@ fn pack_manifest_text(path: &Path, kind: ContentKind) -> Option<String> {
 pub fn list_entries(game_dir: &Path, kind: ContentKind) -> io::Result<Vec<ContentEntry>> {
     let records = browser_records(game_dir);
     let packs_on = if kind == ContentKind::ResourcePack {
-        resource_pack_list(&std::fs::read_to_string(game_dir.join("options.txt")).unwrap_or_default())
+        resource_pack_list(
+            &std::fs::read_to_string(game_dir.join("options.txt")).unwrap_or_default(),
+        )
     } else {
         Vec::new()
     };
@@ -535,10 +576,15 @@ pub fn import_entry(game_dir: &Path, kind: ContentKind, source: &Path) -> io::Re
             .map(|e| kind.extensions().iter().any(|x| e.eq_ignore_ascii_case(x)))
             .unwrap_or(false);
         if !ext_ok {
-            return Err(invalid(format!("Expected a .{} file.", kind.extensions()[0])));
+            return Err(invalid(format!(
+                "Expected a .{} file.",
+                kind.extensions()[0]
+            )));
         }
         if pack_manifest_text(source, kind).is_none() {
-            return Err(invalid("This file has no readable Horizon manifest.".into()));
+            return Err(invalid(
+                "This file has no readable Horizon manifest.".into(),
+            ));
         }
         std::fs::copy(source, &target)?;
     } else if source.is_dir() {
@@ -706,7 +752,13 @@ mod tests {
         assert_eq!(display_name("coords_hud"), "Coords Hud");
         assert_eq!(display_name("§6§lLumin §b16x.zip"), "Lumin 16x");
         assert_eq!(display_name("PvP Crosshair.zip"), "PvP Crosshair");
-        assert_eq!(manifest_version("[mod]\nid = \"z\"\nversion = \"2.0.0\"\n[[module]]\nversion = \"9\"\n").as_deref(), Some("2.0.0"));
+        assert_eq!(
+            manifest_version(
+                "[mod]\nid = \"z\"\nversion = \"2.0.0\"\n[[module]]\nversion = \"9\"\n"
+            )
+            .as_deref(),
+            Some("2.0.0")
+        );
     }
 
     #[test]
@@ -714,12 +766,18 @@ mod tests {
         let options = "fov:0.5\nresourcePacks:[\"vanilla\",\"file/a.zip\"]\nlang:en_us\n";
         assert_eq!(resource_pack_list(options), ["vanilla", "file/a.zip"]);
         let on = set_resource_pack(options, "b.zip", true);
-        assert_eq!(resource_pack_list(&on), ["vanilla", "file/a.zip", "file/b.zip"]);
+        assert_eq!(
+            resource_pack_list(&on),
+            ["vanilla", "file/a.zip", "file/b.zip"]
+        );
         assert!(on.contains("fov:0.5") && on.contains("lang:en_us"));
         let off = set_resource_pack(&on, "a.zip", false);
         assert_eq!(resource_pack_list(&off), ["vanilla", "file/b.zip"]);
         // No line yet: one is added with vanilla first.
-        assert_eq!(resource_pack_list(&set_resource_pack("fov:1\n", "c.zip", true)), ["vanilla", "file/c.zip"]);
+        assert_eq!(
+            resource_pack_list(&set_resource_pack("fov:1\n", "c.zip", true)),
+            ["vanilla", "file/c.zip"]
+        );
     }
 
     #[test]
@@ -729,7 +787,11 @@ mod tests {
         std::fs::create_dir_all(game.join("resourcepacks")).unwrap();
         std::fs::write(game.join("resourcepacks/low.zip"), b"x").unwrap();
         std::fs::write(game.join("resourcepacks/other.zip"), b"x").unwrap();
-        std::fs::write(game.join("options.txt"), "resourcePacks:[\"vanilla\",\"file/low.zip\"]\n").unwrap();
+        std::fs::write(
+            game.join("options.txt"),
+            "resourcePacks:[\"vanilla\",\"file/low.zip\"]\n",
+        )
+        .unwrap();
         std::fs::write(
             game.join("mod-browser.json"),
             r#"{"entries":[{"title":"Low Fire","number":"1.2","page":"https://x","file":"resourcepacks/low.zip"}]}"#,
@@ -742,10 +804,20 @@ mod tests {
         assert_eq!(list[1].title, "Other");
         assert_eq!(list[1].enabled, Some(false));
 
-        remove_entry(game, ContentKind::ResourcePack, &game.join("resourcepacks/low.zip")).unwrap();
+        remove_entry(
+            game,
+            ContentKind::ResourcePack,
+            &game.join("resourcepacks/low.zip"),
+        )
+        .unwrap();
         assert!(!game.join("resourcepacks/low.zip").exists());
-        assert_eq!(resource_pack_list(&std::fs::read_to_string(game.join("options.txt")).unwrap()), ["vanilla"]);
-        assert!(!std::fs::read_to_string(game.join("mod-browser.json")).unwrap().contains("low.zip"));
+        assert_eq!(
+            resource_pack_list(&std::fs::read_to_string(game.join("options.txt")).unwrap()),
+            ["vanilla"]
+        );
+        assert!(!std::fs::read_to_string(game.join("mod-browser.json"))
+            .unwrap()
+            .contains("low.zip"));
         // Nothing outside the kind's folder can be removed.
         assert!(remove_entry(game, ContentKind::ResourcePack, &game.join("options.txt")).is_err());
     }
@@ -756,7 +828,8 @@ mod tests {
         assert_eq!(manifest_id(toml).as_deref(), Some("my_mod"));
         assert_eq!(manifest_id("identity = \"x\"\n"), None);
         // Native mixin bundles keep it under [mod].
-        let native = "[mod]\nid = \"coords_hud\"\nversion = \"2.0.0\"\n[[module]]\nid = \"runtime\"\n";
+        let native =
+            "[mod]\nid = \"coords_hud\"\nversion = \"2.0.0\"\n[[module]]\nid = \"runtime\"\n";
         assert_eq!(manifest_id(native).as_deref(), Some("coords_hud"));
         assert_eq!(manifest_id("[table]\nid = \"late\"\n"), None);
     }

@@ -17,10 +17,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gl_clients::horizon as hz;
 use gl_clients::horizon_content as hc;
+use gl_modpack::curseforge::JAVA_CLASS_RESOURCE_PACKS;
 use gl_modpack::models::{CfAddon, MrProject};
-use gl_modpack::curseforge::{JAVA_CLASS_RESOURCE_PACKS};
-use gl_modpack::CurseForgeClient;
 use gl_modpack::modrinth::SearchFilters;
+use gl_modpack::CurseForgeClient;
 use gl_modpack::ModrinthClient;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -121,23 +121,85 @@ impl Kind {
 
     fn categories(self) -> &'static [&'static str] {
         const MODS: &[&str] = &[
-            "adventure", "decoration", "economy", "equipment", "food", "game-mechanics", "library", "magic",
-            "management", "minigame", "mobs", "optimization", "social", "storage", "technology",
-            "transportation", "utility", "worldgen",
+            "adventure",
+            "decoration",
+            "economy",
+            "equipment",
+            "food",
+            "game-mechanics",
+            "library",
+            "magic",
+            "management",
+            "minigame",
+            "mobs",
+            "optimization",
+            "social",
+            "storage",
+            "technology",
+            "transportation",
+            "utility",
+            "worldgen",
         ];
         const MODPACKS: &[&str] = &[
-            "adventure", "challenging", "combat", "kitchen-sink", "lightweight", "magic", "multiplayer",
-            "optimization", "quests", "technology",
+            "adventure",
+            "challenging",
+            "combat",
+            "kitchen-sink",
+            "lightweight",
+            "magic",
+            "multiplayer",
+            "optimization",
+            "quests",
+            "technology",
         ];
         const RESOURCE: &[&str] = &[
-            "8x", "16x", "32x", "48x", "64x", "128x", "256x", "512x", "audio", "blocks", "combat", "core-shaders",
-            "decoration", "entities", "environment", "equipment", "fonts", "gui", "items", "locale", "models",
-            "realistic", "simplistic", "themed", "tweaks", "utility", "vanilla-like",
+            "8x",
+            "16x",
+            "32x",
+            "48x",
+            "64x",
+            "128x",
+            "256x",
+            "512x",
+            "audio",
+            "blocks",
+            "combat",
+            "core-shaders",
+            "decoration",
+            "entities",
+            "environment",
+            "equipment",
+            "fonts",
+            "gui",
+            "items",
+            "locale",
+            "models",
+            "realistic",
+            "simplistic",
+            "themed",
+            "tweaks",
+            "utility",
+            "vanilla-like",
         ];
         const SHADERS: &[&str] = &[
-            "cartoon", "fantasy", "realistic", "semi-realistic", "vanilla-like", "atmosphere", "bloom",
-            "colored-lighting", "foliage", "path-tracing", "pbr", "reflections", "shadows", "potato", "low",
-            "medium", "high", "screenshot",
+            "cartoon",
+            "fantasy",
+            "realistic",
+            "semi-realistic",
+            "vanilla-like",
+            "atmosphere",
+            "bloom",
+            "colored-lighting",
+            "foliage",
+            "path-tracing",
+            "pbr",
+            "reflections",
+            "shadows",
+            "potato",
+            "low",
+            "medium",
+            "high",
+            "screenshot",
         ];
         match self {
             Self::Mod | Self::DataPack => MODS,
@@ -208,8 +270,8 @@ struct Revoked {
 
 /// Parses `index.json`. A schema this launcher doesn't know is refused rather than misread.
 pub fn parse_index(text: &str) -> Result<Index, String> {
-    let index: Index =
-        serde_json::from_str(text).map_err(|e| format!("Horizon's registry index can't be read: {e}"))?;
+    let index: Index = serde_json::from_str(text)
+        .map_err(|e| format!("Horizon's registry index can't be read: {e}"))?;
     if index.schema > 1 {
         return Err("Horizon's registry needs a newer version of Horizon: update Horizon.".into());
     }
@@ -303,25 +365,38 @@ fn default_source() -> String {
 }
 
 fn registry_hit(index: &Index, p: &Project, kind: Kind) -> Hit {
-    let runnable = p.versions.iter().find(|v| v.game == GAME_VERSION && v.file.is_some());
+    let runnable = p
+        .versions
+        .iter()
+        .find(|v| v.game == GAME_VERSION && v.file.is_some());
     let shown = runnable.or_else(|| p.versions.iter().find(|v| v.file.is_some()));
     let taken = revocation(index, &p.id, None);
     let (installable, reason) = if let Some(r) = taken {
         (false, Some(format!("Taken down: {r}")))
     } else if !kind.installable() {
-        (false, Some("Importing Horizon modpacks isn't in this build yet.".to_string()))
+        (
+            false,
+            Some("Importing Horizon modpacks isn't in this build yet.".to_string()),
+        )
     } else if let Some(v) = runnable {
         match revocation(index, &p.id, v.file.as_ref().map(|f| f.sha256.as_str())) {
             Some(r) => (false, Some(format!("Taken down: {r}"))),
             None => (true, None),
         }
     } else {
-        (false, Some(format!("No version is made for {GAME_VERSION}.")))
+        (
+            false,
+            Some(format!("No version is made for {GAME_VERSION}.")),
+        )
     };
     Hit {
         source: "horizon".into(),
         project: p.id.clone(),
-        name: if p.name.trim().is_empty() { p.id.clone() } else { p.name.clone() },
+        name: if p.name.trim().is_empty() {
+            p.id.clone()
+        } else {
+            p.name.clone()
+        },
         summary: p.summary.clone(),
         author: p.authors.join(", "),
         icon: p.icon.clone(),
@@ -337,7 +412,8 @@ fn registry_hit(index: &Index, p: &Project, kind: Kind) -> Hit {
         reason,
         official: p.authors.iter().any(|a| a == "Horizon")
             && p.source.starts_with("https://github.com/horizon-rust/"),
-        signed: p.key.is_some() && shown.is_some_and(|v| v.file.as_ref().is_some_and(|f| f.signature.is_some())),
+        signed: p.key.is_some()
+            && shown.is_some_and(|v| v.file.as_ref().is_some_and(|f| f.signature.is_some())),
         runs: runnable.is_some() || kind == Kind::Modpack,
     }
 }
@@ -345,7 +421,13 @@ fn registry_hit(index: &Index, p: &Project, kind: Kind) -> Hit {
 /// Keeps the hits that match the words (all of them, in name, summary, id,
 /// author or tags), that have every picked category and tag, and that run
 /// unless `show_all`. Sorted by downloads, then name.
-fn filter_hits(hits: Vec<Hit>, query: &str, categories: &[String], tags: &[String], show_all: bool) -> Vec<Hit> {
+fn filter_hits(
+    hits: Vec<Hit>,
+    query: &str,
+    categories: &[String],
+    tags: &[String],
+    show_all: bool,
+) -> Vec<Hit> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     let mut out: Vec<Hit> = hits
         .into_iter()
@@ -353,8 +435,15 @@ fn filter_hits(hits: Vec<Hit>, query: &str, categories: &[String], tags: &[Strin
             if !show_all && !h.runs {
                 return false;
             }
-            let haystack =
-                format!("{} {} {} {} {}", h.name, h.summary, h.project, h.author, h.tags.join(" ")).to_lowercase();
+            let haystack = format!(
+                "{} {} {} {} {}",
+                h.name,
+                h.summary,
+                h.project,
+                h.author,
+                h.tags.join(" ")
+            )
+            .to_lowercase();
             words.iter().all(|w| haystack.contains(w.as_str()))
                 && categories.iter().all(|c| h.categories.contains(c))
                 && tags.iter().all(|t| h.tags.contains(t))
@@ -379,7 +468,10 @@ fn top_tags(index: &Index, kind: Kind) -> Vec<String> {
     }
     let mut tags: Vec<(&str, usize)> = counts.into_iter().collect();
     tags.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-    tags.into_iter().take(TOP_TAGS).map(|(t, _)| t.to_string()).collect()
+    tags.into_iter()
+        .take(TOP_TAGS)
+        .map(|(t, _)| t.to_string())
+        .collect()
 }
 
 fn modrinth_hit(p: &MrProject, facet: &str) -> Hit {
@@ -466,15 +558,24 @@ fn save_records(game: &Path, installed: &[Installed]) -> Result<(), String> {
     let other = match std::fs::read_to_string(game.join(RECORDS_FILE)) {
         Ok(text) => serde_json::from_str::<Records>(&text)
             .map(|r| r.other)
-            .map_err(|e| format!("{RECORDS_FILE} is damaged ({e}); move it aside and try again."))?,
+            .map_err(|e| {
+                format!("{RECORDS_FILE} is damaged ({e}); move it aside and try again.")
+            })?,
         Err(_) => serde_json::Map::new(),
     };
-    let text = serde_json::to_string_pretty(&Records { installed: installed.to_vec(), other }).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&Records {
+        installed: installed.to_vec(),
+        other,
+    })
+    .map_err(|e| e.to_string())?;
     write_atomic(&game.join(RECORDS_FILE), text.as_bytes())
 }
 
 fn same_pack(r: &Installed, kind: Kind, source: &str, project: &str, world: Option<&str>) -> bool {
-    r.kind == kind.key() && r.source == source && r.project == project && r.world.as_deref() == world
+    r.kind == kind.key()
+        && r.source == source
+        && r.project == project
+        && r.world.as_deref() == world
 }
 
 /// A record's target as a path under the game folder. Refuses anything that
@@ -527,8 +628,8 @@ pub fn checksum_matches(algo: &str, bytes: &[u8], expected: &str) -> bool {
 }
 
 const RESERVED_NAMES: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1",
-    "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
 /// A pack's file name, checked to be one plain name with the kind's extension.
@@ -537,10 +638,14 @@ pub fn safe_file_name(name: &str, ext: &str) -> Result<String, String> {
     if name.is_empty() || name.len() > 160 {
         return Err(bad());
     }
-    if name.starts_with('.') || name.ends_with('.') || name.ends_with(' ') || name.starts_with(' ') {
+    if name.starts_with('.') || name.ends_with('.') || name.ends_with(' ') || name.starts_with(' ')
+    {
         return Err(bad());
     }
-    if name.chars().any(|c| c.is_control() || "/\\:*?\"<>|".contains(c)) {
+    if name
+        .chars()
+        .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+    {
         return Err(bad());
     }
     let suffix = format!(".{ext}");
@@ -564,14 +669,18 @@ pub fn registry_url_ok(url: &str, file_name: &str) -> bool {
         && parts[2] == "releases"
         && parts[3] == "download"
         && parts[5] == file_name
-        && parts[..5].iter().all(|p| !p.is_empty() && *p != "." && *p != "..")
+        && parts[..5]
+            .iter()
+            .all(|p| !p.is_empty() && *p != "." && *p != "..")
 }
 
 /// A plain name for a world folder: no separators, not hidden.
 fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
-        && !name.chars().any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+        && !name
+            .chars()
+            .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
 }
 
 fn valid_project_id(source: &str, id: &str) -> bool {
@@ -583,7 +692,12 @@ fn valid_project_id(source: &str, id: &str) -> bool {
 }
 
 /// Where a pack of this kind goes, relative to the game folder.
-fn target_rel(kind: Kind, project: &str, file_name: &str, world: Option<&str>) -> Result<String, String> {
+fn target_rel(
+    kind: Kind,
+    project: &str,
+    file_name: &str,
+    world: Option<&str>,
+) -> Result<String, String> {
     match kind {
         Kind::Mod => Ok(format!("horizon-mods/{project}.hmod")),
         Kind::Shader => Ok(format!("shaderpacks/{file_name}")),
@@ -614,7 +728,10 @@ fn ensure_horizon_stopped(state: &AppState) -> Result<(), String> {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Writes `bytes` to `path` through a `.part` file, so a cut-off write never leaves a half file.
@@ -622,7 +739,11 @@ pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let name = path.file_name().ok_or("A file path has no name.")?.to_string_lossy().into_owned();
+    let name = path
+        .file_name()
+        .ok_or("A file path has no name.")?
+        .to_string_lossy()
+        .into_owned();
     let part = path.with_file_name(format!(".{name}.part"));
     std::fs::write(&part, bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&part, path).map_err(|e| {
@@ -672,7 +793,8 @@ async fn load_index(state: &AppState, game: &Path) -> Result<Index, String> {
         let src = src.trim().to_string();
         if !src.is_empty() {
             let text = if src.starts_with("https://") {
-                String::from_utf8(fetch_bytes(state, &src, MAX_INDEX_BYTES).await?).map_err(|e| e.to_string())?
+                String::from_utf8(fetch_bytes(state, &src, MAX_INDEX_BYTES).await?)
+                    .map_err(|e| e.to_string())?
             } else {
                 std::fs::read_to_string(&src).map_err(|e| format!("Could not read {src}: {e}"))?
             };
@@ -686,7 +808,10 @@ async fn load_index(state: &AppState, game: &Path) -> Result<Index, String> {
         .and_then(|t| t.elapsed().ok())
         .is_some_and(|age| age < INDEX_MAX_AGE);
     if fresh {
-        if let Some(index) = std::fs::read_to_string(&cache).ok().and_then(|t| parse_index(&t).ok()) {
+        if let Some(index) = std::fs::read_to_string(&cache)
+            .ok()
+            .and_then(|t| parse_index(&t).ok())
+        {
             return Ok(index);
         }
     }
@@ -697,7 +822,10 @@ async fn load_index(state: &AppState, game: &Path) -> Result<Index, String> {
             let _ = write_atomic(&cache, text.as_bytes());
             Ok(index)
         }
-        Err(e) => match std::fs::read_to_string(&cache).ok().and_then(|t| parse_index(&t).ok()) {
+        Err(e) => match std::fs::read_to_string(&cache)
+            .ok()
+            .and_then(|t| parse_index(&t).ok())
+        {
             Some(index) => Ok(index),
             None => Err(format!("Could not reach Horizon's registry: {e}")),
         },
@@ -723,7 +851,12 @@ struct MrVer {
 fn parse_modrinth_versions(json: &Value) -> Vec<MrVer> {
     let strings = |v: Option<&Value>| -> Vec<String> {
         v.and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default()
     };
     json.as_array()
@@ -759,7 +892,8 @@ fn parse_modrinth_versions(json: &Value) -> Vec<MrVer> {
 }
 
 async fn modrinth_versions(state: &AppState, project: &str) -> Result<Vec<MrVer>, String> {
-    let url = format!("{MODRINTH_BASE}/project/{project}/version?game_versions={MODRINTH_GAME_VERSIONS}");
+    let url =
+        format!("{MODRINTH_BASE}/project/{project}/version?game_versions={MODRINTH_GAME_VERSIONS}");
     let json: Value = serde_json::from_slice(&fetch_bytes(state, &url, 4 * 1024 * 1024).await?)
         .map_err(|e| e.to_string())?;
     Ok(parse_modrinth_versions(&json))
@@ -781,11 +915,17 @@ struct Candidate {
 
 /// Decides how a registry file is trusted from what the registry lists. Both
 /// the key and the signature must be there, or neither: one alone is refused.
-fn signature_plan(key: Option<&String>, signature: Option<&String>) -> Result<Option<(String, String)>, String> {
+fn signature_plan(
+    key: Option<&String>,
+    signature: Option<&String>,
+) -> Result<Option<(String, String)>, String> {
     match (key, signature) {
         (Some(k), Some(s)) => Ok(Some((k.clone(), s.clone()))),
         (None, None) => Ok(None),
-        _ => Err("The registry lists only half of this file's signature, so it was not installed.".into()),
+        _ => Err(
+            "The registry lists only half of this file's signature, so it was not installed."
+                .into(),
+        ),
     }
 }
 
@@ -814,7 +954,12 @@ fn check_size(size: u64) -> Result<(), String> {
     Ok(())
 }
 
-async fn registry_candidate(state: &AppState, game: &Path, kind: Kind, id: &str) -> Result<Candidate, String> {
+async fn registry_candidate(
+    state: &AppState,
+    game: &Path,
+    kind: Kind,
+    id: &str,
+) -> Result<Candidate, String> {
     let index = load_index(state, game).await?;
     let p = index
         .projects
@@ -822,7 +967,10 @@ async fn registry_candidate(state: &AppState, game: &Path, kind: Kind, id: &str)
         .find(|p| p.id == id && p.kind == kind.key())
         .ok_or("That project isn't in Horizon's registry.")?;
     if let Some(reason) = revocation(&index, &p.id, None) {
-        return Err(format!("Horizon's registry took {} down: {reason}. Nothing was installed.", p.name));
+        return Err(format!(
+            "Horizon's registry took {} down: {reason}. Nothing was installed.",
+            p.name
+        ));
     }
     let version = p
         .versions
@@ -830,19 +978,31 @@ async fn registry_candidate(state: &AppState, game: &Path, kind: Kind, id: &str)
         .find(|v| v.game == GAME_VERSION && v.file.is_some())
         .ok_or_else(|| format!("No version of {} is made for {GAME_VERSION}.", p.name))?;
     let Some(file) = version.file.as_ref() else {
-        return Err(format!("No file is listed for {} {}.", p.name, version.version));
+        return Err(format!(
+            "No file is listed for {} {}.",
+            p.name, version.version
+        ));
     };
     if let Some(reason) = revocation(&index, &p.id, Some(&file.sha256)) {
-        return Err(format!("Horizon's registry took this file down: {reason}. Nothing was installed."));
+        return Err(format!(
+            "Horizon's registry took this file down: {reason}. Nothing was installed."
+        ));
     }
     if !registry_url_ok(&file.url, &file.name) {
-        return Err("The registry's address for this file isn't one Horizon serves; nothing was installed.".into());
+        return Err(
+            "The registry's address for this file isn't one Horizon serves; nothing was installed."
+                .into(),
+        );
     }
     let file_name = safe_file_name(&file.name, kind.ext())?;
     check_size(file.size)?;
     let signature = signature_plan(p.key.as_ref(), file.signature.as_ref())?;
     Ok(Candidate {
-        name: if p.name.trim().is_empty() { p.id.clone() } else { p.name.clone() },
+        name: if p.name.trim().is_empty() {
+            p.id.clone()
+        } else {
+            p.name.clone()
+        },
         version: version.version.clone(),
         file_name,
         url: file.url.clone(),
@@ -856,9 +1016,13 @@ async fn registry_candidate(state: &AppState, game: &Path, kind: Kind, id: &str)
 
 /// The CurseForge key: the one saved in Settings, else the one a release build carries.
 fn curseforge_key() -> Result<String, String> {
-    let saved = gl_settings::load().map(|s| s.curse_forge_api_key).unwrap_or_default();
+    let saved = gl_settings::load()
+        .map(|s| s.curse_forge_api_key)
+        .unwrap_or_default();
     let key = if saved.trim().is_empty() {
-        option_env!("GLACIER_CURSEFORGE_API_KEY").unwrap_or("").to_string()
+        option_env!("GLACIER_CURSEFORGE_API_KEY")
+            .unwrap_or("")
+            .to_string()
     } else {
         saved
     };
@@ -878,7 +1042,11 @@ fn curseforge_hit(addon: &CfAddon) -> Hit {
         icon: addon.thumbnail_url.clone(),
         downloads: Some(addon.download_count.max(0) as u64),
         updated: None,
-        categories: if addon.category_name.is_empty() { Vec::new() } else { vec![addon.category_name.clone()] },
+        categories: if addon.category_name.is_empty() {
+            Vec::new()
+        } else {
+            vec![addon.category_name.clone()]
+        },
         tags: Vec::new(),
         license: String::new(),
         page_url: "https://www.curseforge.com/minecraft/texture-packs".into(),
@@ -894,8 +1062,14 @@ fn curseforge_hit(addon: &CfAddon) -> Hit {
 
 /// The newest CurseForge file made for this Minecraft version. CurseForge must
 /// list a SHA-1 for it, or nothing is installed: the download can't be checked otherwise.
-async fn curseforge_candidate(state: &AppState, project: &str, name: &str) -> Result<Candidate, String> {
-    let mod_id: i32 = project.parse().map_err(|_| "That project id isn't valid.".to_string())?;
+async fn curseforge_candidate(
+    state: &AppState,
+    project: &str,
+    name: &str,
+) -> Result<Candidate, String> {
+    let mod_id: i32 = project
+        .parse()
+        .map_err(|_| "That project id isn't valid.".to_string())?;
     let client = CurseForgeClient::new(state.http.clone(), curseforge_key()?);
     let file = client
         .get_files(mod_id)
@@ -903,7 +1077,9 @@ async fn curseforge_candidate(state: &AppState, project: &str, name: &str) -> Re
         .map_err(|e| e.to_string())?
         .into_iter()
         .find(|f| f.game_versions.iter().any(|g| g == GAME_VERSION))
-        .ok_or("CurseForge has no file for Minecraft 26.3 for this pack, so nothing was installed.")?;
+        .ok_or(
+            "CurseForge has no file for Minecraft 26.3 for this pack, so nothing was installed.",
+        )?;
     if file.sha1.trim().is_empty() {
         return Err("CurseForge lists no checksum for this file, so nothing was installed.".into());
     }
@@ -911,7 +1087,11 @@ async fn curseforge_candidate(state: &AppState, project: &str, name: &str) -> Re
     check_size(size)?;
     let file_name = safe_file_name(&file.file_name, Kind::ResourcePack.ext())?;
     Ok(Candidate {
-        name: if name.trim().is_empty() { file.display_name.clone() } else { name.to_string() },
+        name: if name.trim().is_empty() {
+            file.display_name.clone()
+        } else {
+            name.to_string()
+        },
         version: file.display_name.clone(),
         file_name,
         url: file.download_url.clone(),
@@ -923,7 +1103,12 @@ async fn curseforge_candidate(state: &AppState, project: &str, name: &str) -> Re
     })
 }
 
-async fn modrinth_candidate(state: &AppState, kind: Kind, project: &str, name: &str) -> Result<Candidate, String> {
+async fn modrinth_candidate(
+    state: &AppState,
+    kind: Kind,
+    project: &str,
+    name: &str,
+) -> Result<Candidate, String> {
     let v = modrinth_versions(state, project)
         .await?
         .into_iter()
@@ -931,7 +1116,9 @@ async fn modrinth_candidate(state: &AppState, kind: Kind, project: &str, name: &
         .ok_or_else(|| format!("Modrinth has no version made for {GAME_VERSION}."))?;
     let file = v.file;
     if !file.url.starts_with(MODRINTH_CDN) {
-        return Err("Modrinth's address for this file isn't its file server; nothing was installed.".into());
+        return Err(
+            "Modrinth's address for this file isn't its file server; nothing was installed.".into(),
+        );
     }
     if file.sha512.is_empty() {
         return Err("Modrinth lists no SHA-512 for this file, so nothing was installed.".into());
@@ -939,7 +1126,11 @@ async fn modrinth_candidate(state: &AppState, kind: Kind, project: &str, name: &
     let file_name = safe_file_name(&file.name, kind.ext())?;
     check_size(file.size)?;
     Ok(Candidate {
-        name: if name.trim().is_empty() { file_name.clone() } else { name.trim().to_string() },
+        name: if name.trim().is_empty() {
+            file_name.clone()
+        } else {
+            name.trim().to_string()
+        },
         version: v.version,
         file_name,
         url: file.url,
@@ -953,15 +1144,26 @@ async fn modrinth_candidate(state: &AppState, kind: Kind, project: &str, name: &
 
 /// The registry file a modpack's entry pins: the version with that SHA-256,
 /// and not taken down. Anything else refuses the whole pack.
-fn pinned_mod<'a>(index: &'a Index, entry: &PackMod) -> Result<(&'a Project, &'a VersionFile), String> {
+fn pinned_mod<'a>(
+    index: &'a Index,
+    entry: &PackMod,
+) -> Result<(&'a Project, &'a VersionFile), String> {
     if let Some(reason) = revocation(index, &entry.id, Some(&entry.sha256)) {
-        return Err(format!("Horizon's registry took {} down: {reason}. The modpack was not installed.", entry.id));
+        return Err(format!(
+            "Horizon's registry took {} down: {reason}. The modpack was not installed.",
+            entry.id
+        ));
     }
     let project = index
         .projects
         .iter()
         .find(|p| p.id == entry.id && p.kind == Kind::Mod.key())
-        .ok_or_else(|| format!("{} isn't in Horizon's registry, so the modpack was not installed.", entry.id))?;
+        .ok_or_else(|| {
+            format!(
+                "{} isn't in Horizon's registry, so the modpack was not installed.",
+                entry.id
+            )
+        })?;
     let file = project
         .versions
         .iter()
@@ -980,10 +1182,19 @@ fn pinned_mod<'a>(index: &'a Index, entry: &PackMod) -> Result<(&'a Project, &'a
 /// Installs a registry modpack as a Horizon instance. The pack and every mod it
 /// pins are downloaded and checked first; only when all of them pass is the
 /// instance made and the files written.
-async fn install_modpack(state: &AppState, game: &Path, project_id: &str) -> Result<Installed, String> {
+async fn install_modpack(
+    state: &AppState,
+    game: &Path,
+    project_id: &str,
+) -> Result<Installed, String> {
     let mut records = load_records(game)?;
-    if records.iter().any(|r| same_pack(r, Kind::Modpack, "horizon", project_id, None)) {
-        return Err(format!("{project_id} is already installed. Remove it from the Modpacks list first."));
+    if records
+        .iter()
+        .any(|r| same_pack(r, Kind::Modpack, "horizon", project_id, None))
+    {
+        return Err(format!(
+            "{project_id} is already installed. Remove it from the Modpacks list first."
+        ));
     }
     let index = load_index(state, game).await?;
     let candidate = registry_candidate(state, game, Kind::Modpack, project_id).await?;
@@ -1019,7 +1230,9 @@ async fn install_modpack(state: &AppState, game: &Path, project_id: &str) -> Res
     let (instance_id, folder) = horizon_instances::add_pack_instance(state, &pack.manifest.name)?;
     if let Err(e) = horizon_modpacks::write_pack(&folder, &pack, &mods) {
         let _ = horizon_instances::forget_pack_instance(state, &instance_id);
-        return Err(format!("The modpack could not be written, so it was removed again: {e}"));
+        return Err(format!(
+            "The modpack could not be written, so it was removed again: {e}"
+        ));
     }
     let record = Installed {
         kind: Kind::Modpack.key().into(),
@@ -1043,7 +1256,9 @@ async fn install_modpack(state: &AppState, game: &Path, project_id: &str) -> Res
 async fn download(state: &AppState, url: &str, expected_size: u64) -> Result<Vec<u8>, String> {
     let bytes = fetch_bytes(state, url, MAX_FILE_BYTES).await?;
     if expected_size > 0 && bytes.len() as u64 != expected_size {
-        return Err("The download's size isn't the one the source lists; nothing was installed.".into());
+        return Err(
+            "The download's size isn't the one the source lists; nothing was installed.".into(),
+        );
     }
     Ok(bytes)
 }
@@ -1061,7 +1276,10 @@ pub async fn horizon_registry_search(
     let kind = Kind::parse(&args.kind)?;
     let source = args.source.trim().to_string();
     if !kind.allows_source(&source) {
-        return Err(format!("{} packs can't be searched on {source}.", kind.key()));
+        return Err(format!(
+            "{} packs can't be searched on {source}.",
+            kind.key()
+        ));
     }
     if let (Some(facet), "modrinth") = (kind.modrinth_facet(), source.as_str()) {
         let filters = SearchFilters {
@@ -1076,7 +1294,11 @@ pub async fn horizon_registry_search(
         return Ok(SearchResult {
             source,
             kind: kind.key().into(),
-            results: found.projects.iter().map(|p| modrinth_hit(p, facet)).collect(),
+            results: found
+                .projects
+                .iter()
+                .map(|p| modrinth_hit(p, facet))
+                .collect(),
             categories: Vec::new(),
             tags: Vec::new(),
             index_generated: None,
@@ -1085,7 +1307,13 @@ pub async fn horizon_registry_search(
     if source == "curseforge" {
         let client = CurseForgeClient::new(state.http.clone(), curseforge_key()?);
         let found = client
-            .search(JAVA_GAME_ID, Some(JAVA_CLASS_RESOURCE_PACKS), &args.query, 40, 0)
+            .search(
+                JAVA_GAME_ID,
+                Some(JAVA_CLASS_RESOURCE_PACKS),
+                &args.query,
+                40,
+                0,
+            )
             .await
             .map_err(|e| e.to_string())?;
         return Ok(SearchResult {
@@ -1108,7 +1336,13 @@ pub async fn horizon_registry_search(
     Ok(SearchResult {
         source,
         kind: kind.key().into(),
-        results: filter_hits(hits, &args.query, &args.categories, &args.tags, args.show_all),
+        results: filter_hits(
+            hits,
+            &args.query,
+            &args.categories,
+            &args.tags,
+            args.show_all,
+        ),
         categories: kind.categories().iter().map(|c| c.to_string()).collect(),
         tags: top_tags(&index, kind),
         index_generated: index.generated.clone(),
@@ -1168,8 +1402,14 @@ pub async fn horizon_registry_install(
     let previous = records
         .iter()
         .position(|r| same_pack(r, kind, &source, &args.project, world.as_deref()));
-    if records.iter().enumerate().any(|(i, r)| r.target == target && Some(i) != previous) {
-        return Err(format!("{target} belongs to another installed pack. Nothing was changed."));
+    if records
+        .iter()
+        .enumerate()
+        .any(|(i, r)| r.target == target && Some(i) != previous)
+    {
+        return Err(format!(
+            "{target} belongs to another installed pack. Nothing was changed."
+        ));
     }
     let owned = previous.is_some_and(|i| records[i].target == target);
     if path.exists() && !owned {
@@ -1226,13 +1466,19 @@ fn registry_latest(index: &Index, kind: &str, id: &str) -> Option<String> {
         .projects
         .iter()
         .find(|p| p.id == id && p.kind == kind)
-        .and_then(|p| p.versions.iter().find(|v| v.game == GAME_VERSION && v.file.is_some()))
+        .and_then(|p| {
+            p.versions
+                .iter()
+                .find(|v| v.game == GAME_VERSION && v.file.is_some())
+        })
         .map(|v| v.version.clone())
 }
 
 /// The packs installed through the browser (data packs live in a world and are not listed), each with the newest version found.
 #[tauri::command]
-pub async fn horizon_registry_installed(state: State<'_, AppState>) -> Result<Vec<InstalledView>, String> {
+pub async fn horizon_registry_installed(
+    state: State<'_, AppState>,
+) -> Result<Vec<InstalledView>, String> {
     let game = horizon_game_dir(&state);
     let records: Vec<Installed> = load_records(&game)?
         .into_iter()
@@ -1246,7 +1492,9 @@ pub async fn horizon_registry_installed(state: State<'_, AppState>) -> Result<Ve
     let mut out = Vec::with_capacity(records.len());
     for rec in records {
         let latest = if rec.source == "horizon" {
-            index.as_ref().and_then(|i| registry_latest(i, &rec.kind, &rec.project))
+            index
+                .as_ref()
+                .and_then(|i| registry_latest(i, &rec.kind, &rec.project))
         } else if rec.source == "modrinth" {
             modrinth_versions(&state, &rec.project)
                 .await
@@ -1260,7 +1508,11 @@ pub async fn horizon_registry_installed(state: State<'_, AppState>) -> Result<Ve
             None
         };
         let update_available = latest.as_ref().is_some_and(|l| *l != rec.version);
-        out.push(InstalledView { pack: rec, latest, update_available });
+        out.push(InstalledView {
+            pack: rec,
+            latest,
+            update_available,
+        });
     }
     Ok(out)
 }
@@ -1276,7 +1528,10 @@ pub struct RemoveArgs {
 
 /// Deletes an installed pack's file and its record. A content mod is also switched off in `horizon-mods.txt`.
 #[tauri::command]
-pub async fn horizon_registry_remove(state: State<'_, AppState>, args: RemoveArgs) -> Result<(), String> {
+pub async fn horizon_registry_remove(
+    state: State<'_, AppState>,
+    args: RemoveArgs,
+) -> Result<(), String> {
     let kind = Kind::parse(&args.kind)?;
     ensure_horizon_stopped(&state)?;
     let game = horizon_game_dir(&state);
@@ -1289,7 +1544,10 @@ pub async fn horizon_registry_remove(state: State<'_, AppState>, args: RemoveArg
     let rec = records.remove(i);
     if kind == Kind::Modpack {
         // The pack's instance leaves the list; its folder and worlds are kept.
-        horizon_instances::forget_pack_instance(&state, rec.target.strip_prefix("instances/").unwrap_or(""))?;
+        horizon_instances::forget_pack_instance(
+            &state,
+            rec.target.strip_prefix("instances/").unwrap_or(""),
+        )?;
         return save_records(&game, &records);
     }
     let path = record_path(&game, &rec.target)?;
@@ -1354,7 +1612,10 @@ mod tests {
     fn horizon_registry_hit_prefers_game_version_and_respects_revocation() {
         let index = parse_index(SAMPLE).unwrap();
         let hud = registry_hit(&index, &index.projects[0], Kind::Mod);
-        assert!(hud.installable, "a 26.3 version exists and the sample revocation is for another hash");
+        assert!(
+            hud.installable,
+            "a 26.3 version exists and the sample revocation is for another hash"
+        );
         assert_eq!(hud.version.as_deref(), Some("0.2.0"));
         assert!(hud.official);
 
@@ -1393,7 +1654,10 @@ mod tests {
     #[test]
     fn horizon_registry_top_tags_counts_most_used_first() {
         let index = parse_index(SAMPLE).unwrap();
-        assert_eq!(top_tags(&index, Kind::Mod), vec!["coordinates".to_string(), "hud".to_string()]);
+        assert_eq!(
+            top_tags(&index, Kind::Mod),
+            vec!["coordinates".to_string(), "hud".to_string()]
+        );
     }
 
     #[test]
@@ -1415,15 +1679,29 @@ mod tests {
             abc,
             "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
         ));
-        assert!(!checksum_matches("sha256", b"abd", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        assert!(!checksum_matches(
+            "sha256",
+            b"abd",
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        ));
         assert!(!checksum_matches("sha256", abc, ""));
-        assert!(checksum_matches("sha1", abc, "a9993e364706816aba3e25717850c26c9cd0d89d"));
+        assert!(checksum_matches(
+            "sha1",
+            abc,
+            "a9993e364706816aba3e25717850c26c9cd0d89d"
+        ));
     }
 
     #[test]
     fn horizon_registry_safe_file_names() {
-        assert_eq!(safe_file_name("Faithful 32x.zip", "zip").unwrap(), "Faithful 32x.zip");
-        assert_eq!(safe_file_name("coords_hud-0.2.0.HMOD", "hmod").unwrap(), "coords_hud-0.2.0.HMOD");
+        assert_eq!(
+            safe_file_name("Faithful 32x.zip", "zip").unwrap(),
+            "Faithful 32x.zip"
+        );
+        assert_eq!(
+            safe_file_name("coords_hud-0.2.0.HMOD", "hmod").unwrap(),
+            "coords_hud-0.2.0.HMOD"
+        );
         for bad in [
             "../x.zip",
             "a/b.zip",
@@ -1436,7 +1714,10 @@ mod tests {
             "",
             "bad\u{0}.zip",
         ] {
-            assert!(safe_file_name(bad, "zip").is_err(), "{bad} should be refused");
+            assert!(
+                safe_file_name(bad, "zip").is_err(),
+                "{bad} should be refused"
+            );
         }
     }
 
@@ -1446,11 +1727,26 @@ mod tests {
             "https://github.com/horizon-rust/horizon-mods/releases/download/coords_hud-0.2.0/coords_hud-0.2.0.hmod",
             "coords_hud-0.2.0.hmod"
         ));
-        assert!(!registry_url_ok("http://github.com/a/b/releases/download/t/f.zip", "f.zip"));
-        assert!(!registry_url_ok("https://evil.example/a/b/releases/download/t/f.zip", "f.zip"));
-        assert!(!registry_url_ok("https://github.com/a/b/releases/download/t/other.zip", "f.zip"));
-        assert!(!registry_url_ok("https://github.com/a/b/tree/main/f.zip", "f.zip"));
-        assert!(!registry_url_ok("https://github.com/a/../releases/download/t/f.zip", "f.zip"));
+        assert!(!registry_url_ok(
+            "http://github.com/a/b/releases/download/t/f.zip",
+            "f.zip"
+        ));
+        assert!(!registry_url_ok(
+            "https://evil.example/a/b/releases/download/t/f.zip",
+            "f.zip"
+        ));
+        assert!(!registry_url_ok(
+            "https://github.com/a/b/releases/download/t/other.zip",
+            "f.zip"
+        ));
+        assert!(!registry_url_ok(
+            "https://github.com/a/b/tree/main/f.zip",
+            "f.zip"
+        ));
+        assert!(!registry_url_ok(
+            "https://github.com/a/../releases/download/t/f.zip",
+            "f.zip"
+        ));
     }
 
     #[test]
@@ -1476,9 +1772,18 @@ mod tests {
 
     #[test]
     fn horizon_registry_target_paths_and_worlds() {
-        assert_eq!(target_rel(Kind::Mod, "coords_hud", "x.hmod", None).unwrap(), "horizon-mods/coords_hud.hmod");
-        assert_eq!(target_rel(Kind::Shader, "glow", "glow.hshader", None).unwrap(), "shaderpacks/glow.hshader");
-        assert_eq!(target_rel(Kind::ResourcePack, "p", "pack.zip", None).unwrap(), "resourcepacks/pack.zip");
+        assert_eq!(
+            target_rel(Kind::Mod, "coords_hud", "x.hmod", None).unwrap(),
+            "horizon-mods/coords_hud.hmod"
+        );
+        assert_eq!(
+            target_rel(Kind::Shader, "glow", "glow.hshader", None).unwrap(),
+            "shaderpacks/glow.hshader"
+        );
+        assert_eq!(
+            target_rel(Kind::ResourcePack, "p", "pack.zip", None).unwrap(),
+            "resourcepacks/pack.zip"
+        );
         assert_eq!(
             target_rel(Kind::DataPack, "p", "dp.zip", Some("World 1")).unwrap(),
             "saves/World 1/datapacks/dp.zip"
@@ -1516,7 +1821,11 @@ mod tests {
             signed: false,
             installed_at: 5,
         };
-        let text = serde_json::to_string(&Records { installed: vec![rec.clone()], other: Default::default() }).unwrap();
+        let text = serde_json::to_string(&Records {
+            installed: vec![rec.clone()],
+            other: Default::default(),
+        })
+        .unwrap();
         let back = serde_json::from_str::<Records>(&text).unwrap().installed;
         assert_eq!(back, vec![rec.clone()]);
 
@@ -1524,9 +1833,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("glacier-records-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(RECORDS_FILE), r#"{"entries":[{"title":"Zoom"}]}"#).unwrap();
-        save_records(&dir, &[rec.clone()]).unwrap();
+        save_records(&dir, std::slice::from_ref(&rec)).unwrap();
         let saved: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(RECORDS_FILE)).unwrap()).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(dir.join(RECORDS_FILE)).unwrap())
+                .unwrap();
         assert_eq!(saved["entries"][0]["title"], "Zoom");
         assert_eq!(load_records(&dir).unwrap(), vec![rec]);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1542,7 +1852,10 @@ mod signature_tests {
         let k = "RWQabc".to_string();
         let s = "untrusted comment: x".to_string();
         assert_eq!(signature_plan(None, None), Ok(None));
-        assert_eq!(signature_plan(Some(&k), Some(&s)), Ok(Some((k.clone(), s.clone()))));
+        assert_eq!(
+            signature_plan(Some(&k), Some(&s)),
+            Ok(Some((k.clone(), s.clone())))
+        );
         assert!(signature_plan(Some(&k), None).is_err());
         assert!(signature_plan(None, Some(&s)).is_err());
     }

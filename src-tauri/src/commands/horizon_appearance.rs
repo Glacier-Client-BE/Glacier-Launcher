@@ -126,7 +126,8 @@ pub async fn horizon_shortcut_create(args: ShortcutCreate) -> Result<Value, Stri
         let ext = shortcut_ext()?;
         let desktop = desktop_dir()?;
         let path = free_path(&desktop, &stem, ext, &id)?;
-        let exe = std::env::current_exe().map_err(|e| format!("Could not find the launcher: {e}"))?;
+        let exe =
+            std::env::current_exe().map_err(|e| format!("Could not find the launcher: {e}"))?;
         write_shortcut(&exe, &id, &stem, &path)?;
         Ok(json!({ "path": path.to_string_lossy(), "name": stem }))
     })
@@ -291,8 +292,9 @@ fn import_background(root: &Path, source: &Path) -> Result<String, String> {
         return Err("The picture is larger than 25 MB.".into());
     }
     let bytes = std::fs::read(source).map_err(|e| format!("Could not read the picture: {e}"))?;
-    let kind = picture_kind(&bytes)
-        .ok_or_else(|| "Horizon's Home background takes a PNG, JPEG or WebP picture.".to_string())?;
+    let kind = picture_kind(&bytes).ok_or_else(|| {
+        "Horizon's Home background takes a PNG, JPEG or WebP picture.".to_string()
+    })?;
     let ext = match kind {
         PictureKind::Png => "png",
         PictureKind::Jpeg => "jpg",
@@ -332,7 +334,9 @@ const UNSUPPORTED: &str = "Desktop shortcuts are not available on this system ye
 fn check_id(id: &str) -> Result<(), String> {
     let ok = !id.is_empty()
         && id.len() <= 64
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     if ok {
         Ok(())
     } else {
@@ -349,7 +353,10 @@ fn play_argument(id: &str) -> String {
 fn content_plays(bytes: &[u8], ext: &str, id: &str) -> bool {
     let needle = play_argument(id);
     if ext == "lnk" {
-        let wide: Vec<u8> = needle.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let wide: Vec<u8> = needle
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
         bytes.windows(wide.len()).any(|w| w == wide.as_slice())
     } else {
         let text = String::from_utf8_lossy(bytes);
@@ -380,7 +387,11 @@ fn shortcut_stem(name: &str, id: &str) -> String {
         .chars()
         .take(MAX_SHORTCUT_NAME_CHARS)
         .collect();
-    let base = if trimmed.is_empty() { id } else { trimmed.as_str() };
+    let base = if trimmed.is_empty() {
+        id
+    } else {
+        trimmed.as_str()
+    };
     format!("{base}{SHORTCUT_SUFFIX}")
 }
 
@@ -435,7 +446,14 @@ fn run_powershell(script: &str, envs: &[(&str, String)]) -> Result<String, Strin
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = std::process::Command::new("powershell.exe");
     command
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
         .creation_flags(CREATE_NO_WINDOW);
     for (key, value) in envs {
         command.env(key, value);
@@ -472,7 +490,10 @@ fn write_shortcut(exe: &Path, id: &str, stem: &str, path: &Path) -> Result<(), S
         ("GLACIER_LNK_PATH", path.to_string_lossy().into_owned()),
         ("GLACIER_LNK_TARGET", exe.to_string_lossy().into_owned()),
         ("GLACIER_LNK_ARGS", play_argument(id)),
-        ("GLACIER_LNK_WORKDIR", workdir.to_string_lossy().into_owned()),
+        (
+            "GLACIER_LNK_WORKDIR",
+            workdir.to_string_lossy().into_owned(),
+        ),
         ("GLACIER_LNK_DESC", format!("Plays {stem} in Horizon")),
     ];
     run_powershell(
@@ -514,7 +535,10 @@ fn desktop_dir() -> Result<PathBuf, String> {
     if path.is_dir() {
         Ok(path)
     } else {
-        Err(format!("The desktop folder {} does not exist.", path.display()))
+        Err(format!(
+            "The desktop folder {} does not exist.",
+            path.display()
+        ))
     }
 }
 
@@ -579,7 +603,15 @@ mod tests {
 
     #[test]
     fn accent_rejects_bad_input() {
-        for bad in ["", "#12345", "#1234567", "#gggggg", "##123456", "rgb(1,2,3)", "turquoise"] {
+        for bad in [
+            "",
+            "#12345",
+            "#1234567",
+            "#gggggg",
+            "##123456",
+            "rgb(1,2,3)",
+            "turquoise",
+        ] {
             assert!(parse_accent(bad).is_err(), "{bad} should be refused");
         }
     }
@@ -598,16 +630,16 @@ mod tests {
 
     #[test]
     fn settings_drop_values_this_build_does_not_understand() {
-        let file = parse_settings(
-            r#"{"accent":"nope","background":"../../evil.png","language":"xx"}"#,
-        )
-        .unwrap();
+        let file =
+            parse_settings(r#"{"accent":"nope","background":"../../evil.png","language":"xx"}"#)
+                .unwrap();
         assert_eq!(file, AppearanceFile::default());
     }
 
     #[test]
     fn settings_save_and_load_from_disk() {
-        let root = std::env::temp_dir().join(format!("glacier-hz-appearance-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("glacier-hz-appearance-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let file = AppearanceFile {
             accent: "#2563eb".into(),
@@ -621,20 +653,35 @@ mod tests {
 
     #[test]
     fn picture_kinds_come_from_magic_bytes() {
-        assert_eq!(picture_kind(b"\x89PNG\r\n\x1a\nxxxx"), Some(PictureKind::Png));
-        assert_eq!(picture_kind(&[0xff, 0xd8, 0xff, 0xe0]), Some(PictureKind::Jpeg));
-        assert_eq!(picture_kind(b"RIFF\x00\x00\x00\x00WEBPVP8 "), Some(PictureKind::WebP));
+        assert_eq!(
+            picture_kind(b"\x89PNG\r\n\x1a\nxxxx"),
+            Some(PictureKind::Png)
+        );
+        assert_eq!(
+            picture_kind(&[0xff, 0xd8, 0xff, 0xe0]),
+            Some(PictureKind::Jpeg)
+        );
+        assert_eq!(
+            picture_kind(b"RIFF\x00\x00\x00\x00WEBPVP8 "),
+            Some(PictureKind::WebP)
+        );
         assert_eq!(picture_kind(b"GIF89a"), None);
         assert_eq!(picture_kind(b"RIFF\x00\x00\x00\x00WAVE"), None);
     }
 
     #[test]
     fn shortcut_stem_is_a_safe_file_name() {
-        assert_eq!(shortcut_stem("Bed<wars>: 1/2", "x"), "Bed wars 1 2 (Horizon)");
+        assert_eq!(
+            shortcut_stem("Bed<wars>: 1/2", "x"),
+            "Bed wars 1 2 (Horizon)"
+        );
         assert_eq!(shortcut_stem("", "abc-1"), "abc-1 (Horizon)");
         assert_eq!(shortcut_stem(" .. ", "abc-1"), "abc-1 (Horizon)");
         let long = "a".repeat(200);
-        assert_eq!(shortcut_stem(&long, "x").chars().count(), 80 + SHORTCUT_SUFFIX.len());
+        assert_eq!(
+            shortcut_stem(&long, "x").chars().count(),
+            80 + SHORTCUT_SUFFIX.len()
+        );
     }
 
     #[test]
@@ -644,7 +691,10 @@ mod tests {
         assert!(!content_plays(desktop_entry.as_bytes(), "desktop", "ab"));
         assert!(!content_plays(desktop_entry.as_bytes(), "desktop", "abcd"));
 
-        let wide: Vec<u8> = play_argument("abc").encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let wide: Vec<u8> = play_argument("abc")
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
         assert!(content_plays(&wide, "lnk", "abc"));
         assert!(!content_plays(&wide, "lnk", "abd"));
     }

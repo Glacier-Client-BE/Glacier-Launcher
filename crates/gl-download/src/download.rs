@@ -31,8 +31,9 @@ fn has_real_hash(sha256: &Option<String>) -> bool {
     }
 }
 
-/// Options for a single file download.
-#[derive(Debug, Clone)]
+/// Options for a single file download. Serializable so the download history
+/// can be persisted and a failed/paused entry resubmitted after a restart.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DownloadRequest {
     pub url: String,
     pub destination: PathBuf,

@@ -20,7 +20,10 @@
     top_labels: [string, number][]
   }
 
+  type InstancePlaytime = { name: string; playtime_seconds?: number }
+
   let stats = $state<StatsSummary | null>(null)
+  let instancePlaytime = $state<InstancePlaytime[]>([])
   let loading = $state(true)
   let error = $state('')
 
@@ -67,6 +70,12 @@
         () => invoke<StatsSummary>('get_stats_summary', { days: 14, recentCount: 20 }),
         { ttlMs: 30_000, onUpdate: (fresh) => { stats = fresh } },
       )
+      // Per-instance playtime lives on each Java instance; a failure here
+      // should not hide the global stats, so it is fetched separately.
+      instancePlaytime = await invoke<InstancePlaytime[]>('list_java_instances')
+        .then((list) => list.filter((i) => (i.playtime_seconds ?? 0) > 0)
+          .sort((a, b) => (b.playtime_seconds ?? 0) - (a.playtime_seconds ?? 0)))
+        .catch(() => [])
     } catch (e) {
       error = String(e)
     } finally {
@@ -132,6 +141,22 @@
       </div>
     </div>
 
+    {#if instancePlaytime.length > 0}
+      <section class="stats-panel">
+      <span class="stats-panel-title">Playtime per instance</span>
+      <div class="stats-category-list">
+        {#each instancePlaytime as inst (inst.name)}
+          {@const maxSecs = Math.max(...instancePlaytime.map((i) => i.playtime_seconds ?? 0), 1)}
+          {@const pct = Math.round(((inst.playtime_seconds ?? 0) / maxSecs) * 100)}
+          <div class="stats-category-row">
+            <span class="stats-category-name">{inst.name}</span>
+            <div class="stats-category-bar-track"><div class="stats-category-bar-fill" style="width:{pct}%"></div></div>
+            <span class="stats-category-count">{fmtDuration(inst.playtime_seconds ?? 0)}</span>
+          </div>
+        {/each}
+      </div>
+      </section>
+    {/if}
     <div class="stats-split">
       <section class="stats-panel stats-panel-chart">
         <span class="stats-panel-title">Daily time</span>

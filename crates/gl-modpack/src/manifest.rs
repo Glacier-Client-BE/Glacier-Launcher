@@ -32,7 +32,9 @@ pub fn extract_mrpack_overrides(zip_path: &Path, dest: &Path) -> Result<usize> {
     let mut written = 0;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)?;
-        let Some(name) = entry.enclosed_name() else { continue };
+        let Some(name) = entry.enclosed_name() else {
+            continue;
+        };
         let Ok(rel) = name
             .strip_prefix("client-overrides")
             .or_else(|_| name.strip_prefix("overrides"))
@@ -87,7 +89,8 @@ mod mrpack_overrides_tests {
             let opts: zip::write::SimpleFileOptions = Default::default();
             zip.start_file("overrides/config/a.toml", opts).unwrap();
             zip.write_all(b"x = 1").unwrap();
-            zip.start_file("client-overrides/options.txt", opts).unwrap();
+            zip.start_file("client-overrides/options.txt", opts)
+                .unwrap();
             zip.write_all(b"fov:0.5").unwrap();
             zip.start_file("overrides/../../escape.txt", opts).unwrap();
             zip.write_all(b"nope").unwrap();

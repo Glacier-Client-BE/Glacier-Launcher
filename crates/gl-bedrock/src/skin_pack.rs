@@ -20,7 +20,10 @@ fn invalid(msg: impl Into<String>) -> BedrockError {
 
 /// Reads the PNG IHDR and returns (width, height), or an error if not a PNG.
 fn png_dimensions(bytes: &[u8]) -> Result<(u32, u32)> {
-    if bytes.len() < 24 || bytes[..8] != [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A] || &bytes[12..16] != b"IHDR" {
+    if bytes.len() < 24
+        || bytes[..8] != [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]
+        || &bytes[12..16] != b"IHDR"
+    {
         return Err(invalid("That file is not a valid PNG image."));
     }
     let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
@@ -44,7 +47,11 @@ pub fn apply_skin(png_path: &Path, slim: bool) -> Result<std::path::PathBuf> {
     }
 
     let dir = live_dir_for("skin_packs").join(PACK_DIR);
-    let geometry = if slim { "geometry.humanoid.customSlim" } else { "geometry.humanoid.custom" };
+    let geometry = if slim {
+        "geometry.humanoid.customSlim"
+    } else {
+        "geometry.humanoid.custom"
+    };
 
     let manifest = serde_json::json!({
         "format_version": 2,
@@ -75,9 +82,15 @@ pub fn apply_skin(png_path: &Path, slim: bool) -> Result<std::path::PathBuf> {
     // The skin.png goes first: a half-written pack never has a manifest that
     // points at a missing texture.
     write_atomic(&dir.join("skin.png"), &bytes)?;
-    write_atomic(&dir.join("skins.json"), serde_json::to_string_pretty(&skins)?.as_bytes())?;
+    write_atomic(
+        &dir.join("skins.json"),
+        serde_json::to_string_pretty(&skins)?.as_bytes(),
+    )?;
     write_atomic(&dir.join("texts").join("en_US.lang"), lang.as_bytes())?;
     write_atomic(&dir.join("texts").join("languages.json"), b"[\"en_US\"]")?;
-    write_atomic(&dir.join("manifest.json"), serde_json::to_string_pretty(&manifest)?.as_bytes())?;
+    write_atomic(
+        &dir.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest)?.as_bytes(),
+    )?;
     Ok(dir)
 }

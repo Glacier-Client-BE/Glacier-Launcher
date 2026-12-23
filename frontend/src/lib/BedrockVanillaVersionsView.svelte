@@ -34,7 +34,7 @@
     onToast,
   }: {
     onBack?: () => void
-    onNavigate?: (view: string) => void
+    onNavigate?: (view: string, strip?: string) => void
     onToast?: (message: string, kind?: string) => void
   } = $props()
 
@@ -411,7 +411,7 @@
 
 
 
-<SubTabs strip="versions-instances" active="versions" onNavigate={(k) => onNavigate?.(k)} />
+<SubTabs strip="versions-instances" active="versions" onNavigate={(k, s) => onNavigate?.(k, s)} />
 
 <!-- ── Microsoft Store install (BedrockUpdater method) ──
      `InstallFromStoreAsync` is backed by `StoreInstallService`, which wraps
