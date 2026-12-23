@@ -17,6 +17,8 @@
   import type { LauncherSettings } from './settings'
   import { once, isBusy, busyKeys } from './ui/once'
   import { deferDelete } from './ui/undo'
+  import CapePreview from './components/CapePreview.svelte'
+  import SkinViewer from './components/SkinViewer.svelte'
 
   let {
     settings,
@@ -284,11 +286,15 @@
 
   let selPath = $state('')
   let slimPick = $state<boolean | null>(null)
+  let selectedMode = $state<'2d' | '3d'>('2d')
   const sel = $derived(skins.find((x) => x.path === selPath) ?? skins[0] ?? null)
   const selSlim = $derived(slimPick ?? sel?.slim ?? false)
   function pickSkin(s: SavedSkin) {
     selPath = s.path
     slimPick = null
+  }
+  function setSelectedMode(m: string) {
+    selectedMode = m as '2d' | '3d'
   }
 
   reload()
@@ -325,10 +331,23 @@
         {#if sel}
           <div class="sk-stage">
             <span class="sk-name">{sel.name}</span>
-            <img class="sk-big" src={previewSrc(sel)} alt="Skin preview" />
+            <SkinViewer
+              username={sel.name}
+              localSkinUrl={previewSrc(sel)}
+              settings={settings ?? {} as LauncherSettings}
+              onChange={() => {}}
+              hidePills
+              mode={selectedMode}
+              onModeChange={setSelectedMode}
+            />
             <span class="sk-caption">{sel.name} · {selSlim ? 'Slim' : 'Classic'}</span>
           </div>
           <div class="sk-bar">
+            <div class="sk-model" role="radiogroup" aria-label="Render mode">
+              <button type="button" role="radio" aria-checked={selectedMode === '2d'} class:on={selectedMode === '2d'} onclick={() => { slimPick = false; selectedMode = '2d' }}>2D</button>
+              <button type="button" role="radio" aria-checked={selectedMode === '3d'} class:on={selectedMode === '3d'} onclick={() => { slimPick = false; selectedMode = '3d' }}>3D</button>
+            </div>
+            <div style="flex:1"></div>
             <div class="sk-model" role="radiogroup" aria-label="Model">
               <button type="button" role="radio" aria-checked={!selSlim} class:on={!selSlim} onclick={() => (slimPick = false)} onmousedown={(e) => e.stopPropagation()}>Classic</button>
               <button type="button" role="radio" aria-checked={selSlim} class:on={selSlim} onclick={() => (slimPick = true)} onmousedown={(e) => e.stopPropagation()}>Slim</button>
@@ -374,7 +393,7 @@
 
       <aside class="sk-aside">
         <section class="sk-card">
-          <div class="sk-card-head"><h2>Library</h2><span>{skins.length} saved skin{skins.length === 1 ? '' : 's'}</span></div>
+          <div class="sk-card-head"><div class="sk-library-pill"><h2>Library</h2><span>{skins.length} saved skin{skins.length === 1 ? '' : 's'}</span></div></div>
           <div class="sk-add">
             <input
               class="sk-input"
@@ -423,7 +442,7 @@
               </button>
               {#each capes as c (c.id)}
                 <button type="button" class="sk-tile" class:on={c.active} aria-pressed={c.active} disabled={c.active} onclick={() => setCape(c)} onmousedown={(e) => e.stopPropagation()}>
-                  <span class="sk-thumb"><img src={c.url} loading="lazy" decoding="async" alt="" /></span>
+                  <span class="sk-thumb"><CapePreview capeUrl={c.url} /></span>
                   <span class="sk-tile-name" title={c.alias}>{c.alias}</span>
                 </button>
               {/each}
@@ -441,15 +460,25 @@
 <style>
   .sk-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: stretch; flex: 1; min-height: 0; }
   @media (max-width: 860px) { .sk-layout { grid-template-columns: minmax(0, 1fr); } }
-  .sk-preview { display: flex; flex-direction: column; min-height: 360px; border-radius: 16px; overflow: hidden; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); }
-  .sk-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 16px; color: var(--text-dim); }
+  .sk-preview { display: flex; flex-direction: column; min-height: 420px; border-radius: 16px; overflow: hidden; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); }
+  .sk-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; color: var(--text-dim); }
   .sk-name { height: 32px; padding: 0 12px; display: flex; align-items: center; border-radius: 10px; background: var(--bg-raised); border: 1px solid var(--line-strong); font-size: 13px; font-weight: 600; color: var(--text); }
-  .sk-big { width: 192px; height: 192px; object-fit: contain; image-rendering: pixelated; border-radius: 12px; background: var(--bg-item); }
   .sk-caption { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+
+  /* skin-canvas fills 100% of its containing block */
+  :global(.skin-canvas) {
+    width: 100%;
+    height: 100%;
+    max-width: 256px;
+    max-height: 256px;
+    object-fit: contain;
+    display: block;
+  }
+
   .sk-hint { font-size: 12px; }
-  .sk-bar { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--bg-panel); border-top: 1px solid var(--line-strong); }
+  .sk-bar { display: flex; align-items: center; gap: 8px; padding: 16px; background: var(--bg-panel); border-top: 1px solid var(--line-strong); flex-wrap: wrap; }
   .sk-model { display: flex; padding: 4px; gap: 2px; border-radius: 14px; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); }
-  .sk-model button { height: 36px; padding: 0 16px; border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
+  .sk-model button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
   .sk-model button.on { background: var(--accent); color: var(--on-accent); }
   .sk-btn { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; background: var(--bg-item); border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font: 600 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; cursor: pointer; }
   .sk-bar .sk-btn { height: 44px; padding: 0 16px; }
@@ -464,13 +493,16 @@
   .sk-aside > .sk-card:first-child { flex: 1; min-height: 0; }
   .sk-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line-strong); }
   .sk-card-head { display: flex; align-items: baseline; gap: 8px; }
+  .sk-library-pill { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 999px; background: var(--bg-raised); border: 1px solid var(--line-strong); }
+  .sk-library-pill h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .sk-library-pill span { color: var(--text-dim); font-size: 12px; }
   .sk-card-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
   .sk-card-head span { color: var(--text-dim); font-size: 12px; }
   .sk-add { display: flex; gap: 8px; }
   .sk-input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); color: var(--text); font: 500 13px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; outline: none; }
   .sk-input:focus { border-color: var(--accent); }
-  .sk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .sk-tile { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); color: var(--text); font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
+  .sk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; justify-content: center; }
+  .sk-tile { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; background: var(--bg-inset, var(--bg-inset)); border: 1px solid var(--line-strong); color: var(--text); font: 600 12px 'Plus Jakarta Sans', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; justify-self: center; }
   .sk-tile.on { background: var(--bg-raised); border-color: var(--accent); }
   .sk-thumb { height: 100px; border-radius: 10px; background: var(--bg-inset); display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .sk-thumb img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
