@@ -78,13 +78,15 @@ Left for later: tokens are still readable in `settings.json`; encrypting them wi
 | B3 | The LeviLamina catalog works again (133 client mods). LeviLamina itself was downloading its **debug** build; fixed. **See the open question below** |
 | B4 | Done in Phase 2 |
 | B5 | Builds we cannot unpack show the reason and are hidden by default |
-| B6 | Joining a server or world uses Quick Play on Minecraft 1.20 and newer, the old arguments before that |
+| B6 | Joining a server uses Quick Play on Minecraft 1.20 and newer, the old arguments before that. Worlds are supported by the backend, but no button uses it yet |
 | B7 | Each Horizon build names its own Minecraft version, used everywhere. Sounds are added (about 380 MB, once per build) |
 | B8 | Horizon servers: no reload loop, errors stay, settings are saved only to the server they were loaded from |
 | B9 | Home shows the notes of the version that runs, or calls them "Latest release" |
 | B10 | Only the newest mod search may show results. Half-finished Java installs count as missing and are repaired at launch. Fabric and Quilt libraries are downloaded |
 | B11 | Three switches that did nothing are removed: "Store game files in .minecraft", "Show recently launched", "Clear recent history" |
 | B12 | Needs you (section 7) |
+| New | **Installing or updating a mod ignored the instance's Minecraft version** (Modrinth and CurseForge), also in the automatic update before each launch. Every route now takes only files that fit the version and loader, dependencies included |
+| New | Stop could close another Java game than the one shown, or a Java game while Bedrock was shown |
 
 Navigation (3b): Java has one strip (Browse, Installed, Modpacks, Tweaks) and an always visible section list; the account button opens Profile;
 Home > More holds Pack tools, Profile, Play stats and Logs; Versions and Mods are buttons on the client cards; Java has its own server list;
@@ -94,11 +96,15 @@ Also: Utilities shows the graphics card, its Developer Mode button works, and Se
 Reachability gate: Bedrock 24/24, Java 23/23, Horizon 14/14, at 1280x800 and 720x480. The script used to miss screens that opened late; that is fixed.
 Discord was tested against a stand-in for its local connection: it connects by itself, shows the card and follows the switch.
 
-**Open question, LeviLamina (Phase 5):** mods install correctly, but probably do not load in the game. LeviLamina's own package also needs
-PreLoader and a patched game file, which the launcher does not set up. PreLoader's source is not public, so this needs a test in the real game.
+**Open question, LeviLamina (Phase 5):** the client itself may not work in the game, not only its mods. Its package needs PreLoader and a
+patched game file, and the launcher only unpacks LeviLamina. PreLoader's source is not public, so this needs a test in the real game. Both
+screens say "Experimental" until then.
 
-**Not tested for real:** starting any game with this code, joining a server through Quick Play, Horizon's sound step, installing a LeviLamina mod,
-the real Discord app (it was not running here).
+**Tested for real, in temporary folders:** a Java 8 download that runs, all libraries of a Fabric 1.21.11 version, mod and dependency choice on
+Modrinth, and Horizon's sound step (4,962 files, 377 MB).
+
+**Not tested for real: no game has been started in any phase**, although the launch code changed in all three. Also untested: joining a server,
+installing a LeviLamina mod, and the real Discord app (it was not running here).
 
 ## 1. Where things stand (before Phase 1)
 

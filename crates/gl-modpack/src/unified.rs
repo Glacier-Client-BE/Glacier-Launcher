@@ -132,30 +132,32 @@ pub async fn search_mods(
     }
 }
 
-/// Fetches downloadable versions/files for one mod, populating
-/// `UnifiedMod::versions`.
+/// Fetches downloadable versions/files for one mod, newest first. With a
+/// `target`, only those that instance can load.
 pub async fn fetch_versions(
     modrinth: &ModrinthClient,
     curseforge: Option<&CurseForgeClient>,
     provider: Provider,
     project_id: &str,
+    target: Option<&crate::ModTarget>,
 ) -> Result<Vec<UnifiedVersion>> {
     match provider {
-        Provider::Modrinth => Ok(modrinth
-            .list_versions(project_id)
-            .await?
-            .into_iter()
-            .map(|v| UnifiedVersion {
-                version_id: v.id,
-                name: v.name,
-                file_name: v.file_name,
-                download_url: v.url,
-                size: v.size,
-                sha1: v.sha1,
-                game_versions: v.game_versions,
-                loaders: v.loaders,
-            })
-            .collect()),
+        Provider::Modrinth => Ok(match target {
+            Some(target) => modrinth.versions_for(project_id, target).await?,
+            None => modrinth.list_versions(project_id).await?,
+        }
+        .into_iter()
+        .map(|v| UnifiedVersion {
+            version_id: v.id,
+            name: v.name,
+            file_name: v.file_name,
+            download_url: v.url,
+            size: v.size,
+            sha1: v.sha1,
+            game_versions: v.game_versions,
+            loaders: v.loaders,
+        })
+        .collect()),
         Provider::CurseForge => {
             let Some(cf) = curseforge else {
                 return Err(crate::error::ModpackError::MissingApiKey);
@@ -163,7 +165,7 @@ pub async fn fetch_versions(
             let mod_id: i32 = project_id.parse().map_err(|_| {
                 crate::error::ModpackError::Other("invalid CurseForge mod id".into())
             })?;
-            let files = cf.get_files(mod_id).await?;
+            let files = cf.get_files(mod_id, target).await?;
             Ok(files
                 .into_iter()
                 .map(|f| UnifiedVersion {

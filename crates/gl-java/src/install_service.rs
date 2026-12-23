@@ -783,4 +783,40 @@ mod tests {
         ));
         assert!(result.is_err());
     }
+
+    /// Real download of the libraries (not the assets) of a Fabric version.
+    /// Run by hand: `cargo test -p gl-java -- --ignored real_fabric`
+    #[tokio::test]
+    #[ignore = "needs the internet"]
+    async fn real_fabric_profile_gets_every_library() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mc = tmp.path();
+        let client = crate::util::http_client();
+        let versions = crate::VersionService::new(mc.join("cache.json"))
+            .get_versions(&mc.join("versions"), None)
+            .await
+            .unwrap();
+        let vanilla = versions.iter().find(|v| v.id == "1.21.11").unwrap();
+        let json = download::get_string(&client, &vanilla.url).await.unwrap();
+        let dir = mc.join("versions").join("1.21.11");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("1.21.11.json"), json).unwrap();
+        std::fs::write(dir.join("1.21.11.jar"), b"x").unwrap();
+        let id = crate::mod_loader::install_fabric(&client, &mc.join("versions"), "1.21.11", None)
+            .await
+            .unwrap();
+
+        assert!(!crate::launcher::is_version_installed(&id, mc));
+        InstallService::new()
+            .repair_libraries(&id, mc)
+            .await
+            .unwrap();
+        let profile = crate::launcher::read_version_profile(&id, mc).unwrap();
+        assert_eq!(
+            crate::launcher::missing_files(&profile, mc),
+            Vec::<PathBuf>::new()
+        );
+        assert!(profile.main_class.contains("fabric"));
+        assert!(profile.supports_quick_play);
+    }
 }

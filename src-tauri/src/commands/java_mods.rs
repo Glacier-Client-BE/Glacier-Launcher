@@ -52,6 +52,73 @@ fn instance_dir(state: &State<'_, AppState>, instance_id: &str) -> Result<PathBu
     Ok(svc.path_for_instance(instance_id, ""))
 }
 
+/// The Minecraft version and loader `instance_id` runs, read from the version
+/// it launches. An error for an instance without a loader: mods can't load there.
+pub(super) fn mod_target(
+    state: &AppState,
+    instance_id: &str,
+) -> Result<gl_modpack::ModTarget, String> {
+    let (instance, root) = {
+        let svc = state
+            .java_instances
+            .lock()
+            .map_err(|_| "java instance service lock poisoned".to_string())?;
+        let instance = svc
+            .instances()
+            .iter()
+            .find(|i| i.id == instance_id)
+            .cloned()
+            .ok_or("This instance no longer exists.")?;
+        (instance, svc.root_dir().to_path_buf())
+    };
+    let default = gl_settings::load()
+        .map(|s| s.java_active_version)
+        .unwrap_or_default();
+    let version = [
+        instance.loader_profile_id.unwrap_or_default(),
+        instance.version_id,
+        default,
+    ]
+    .into_iter()
+    .map(|v| v.trim().to_string())
+    .find(|v| !v.is_empty())
+    .unwrap_or_default();
+    let loader = instance
+        .loader
+        .filter(|l| *l != gl_java::models::ModLoaderKind::Vanilla)
+        .map(|l| l.as_str().to_lowercase())
+        .or_else(|| loader_in_version_id(&version).map(str::to_string))
+        .ok_or(
+            "This instance has no mod loader, so mods can't load. Choose one under Loaders first.",
+        )?;
+    let game = gl_java::launcher::read_version_profile(&version, &root)
+        .map(|p| p.jar_version_id)
+        .unwrap_or_else(|_| game_in_version_id(&version));
+    if game.is_empty() {
+        return Err("Choose a Minecraft version for this instance first.".into());
+    }
+    Ok(gl_modpack::ModTarget { game, loader })
+}
+
+fn loader_in_version_id(id: &str) -> Option<&'static str> {
+    // "neoforge" contains "forge", so it has to come first.
+    ["fabric", "quilt", "neoforge", "forge"]
+        .into_iter()
+        .find(|l| id.to_lowercase().contains(l))
+}
+
+/// For a version whose files aren't there yet: "fabric-loader-0.19.3-1.21.11"
+/// is 1.21.11, "1.20.1-forge-47.2.0" is 1.20.1.
+fn game_in_version_id(id: &str) -> String {
+    if id.contains("-loader-") {
+        return id.splitn(4, '-').nth(3).unwrap_or_default().to_string();
+    }
+    if id.starts_with("neoforge-") {
+        return String::new();
+    }
+    id.split("-forge").next().unwrap_or(id).to_string()
+}
+
 fn runtimes_root(_state: &State<'_, AppState>) -> Result<PathBuf, String> {
     let home = std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
@@ -265,11 +332,14 @@ pub async fn install_modrinth_mod(
     project_id: String,
 ) -> Result<InstallModrinthModResult, String> {
     let client = ModrinthClient::new(state.http.clone());
+    let target = mod_target(&state, &instance_id)?;
     let version = client
-        .get_latest_version(&project_id)
+        .versions_for(&project_id, &target)
         .await
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "This project has no downloadable version.".to_string())?;
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("There is no version for {target}."))?;
 
     let mods_dir = instance_mods_dir(&state, &instance_id)?;
     std::fs::create_dir_all(&mods_dir).map_err(|e| e.to_string())?;
@@ -476,9 +546,10 @@ pub struct ModUpdateInfo {
 pub async fn check_java_mod_updates(
     state: State<'_, AppState>,
     instance_id: String,
-    loaders: Vec<String>,
-    game_versions: Vec<String>,
 ) -> Result<Vec<ModUpdateInfo>, String> {
+    let target = mod_target(&state, &instance_id)?;
+    let loaders: Vec<String> = target.loaders().into_iter().map(str::to_string).collect();
+    let game_versions = vec![target.game.clone()];
     let mods_dir = instance_mods_dir(&state, &instance_id)?;
     let report = mod_analyzer::analyze_dir(&mods_dir);
     let client = ModrinthClient::new(state.http.clone());
@@ -498,10 +569,12 @@ pub async fn check_java_mod_updates(
             .filter(|p| matches!(p.source, ModSource::Modrinth));
 
         let latest = if let Some(prov) = prov {
-            match client.get_latest_version(&prov.project_id).await {
-                Ok(Some(v)) if v.id != prov.version_id => Some(v),
-                _ => None,
-            }
+            client
+                .versions_for(&prov.project_id, &target)
+                .await
+                .ok()
+                .and_then(|versions| versions.into_iter().next())
+                .filter(|v| v.id != prov.version_id)
         } else {
             let path = mods_dir.join(&m.file_name);
             let Ok(hash) = gl_modpack::sha1_hex_file(&path) else {
@@ -795,4 +868,28 @@ pub async fn install_local_mod_jar(
     }
     std::fs::copy(&source, &dest).map_err(|e| e.to_string())?;
     Ok(file_name)
+}
+
+#[cfg(test)]
+mod target_tests {
+    use super::{game_in_version_id, loader_in_version_id};
+
+    #[test]
+    fn version_ids_name_their_game_and_loader() {
+        for (id, game, loader) in [
+            ("fabric-loader-0.19.3-1.21.11", "1.21.11", Some("fabric")),
+            ("quilt-loader-0.27.1-1.21.1", "1.21.1", Some("quilt")),
+            ("1.20.1-forge-47.2.0", "1.20.1", Some("forge")),
+            ("neoforge-21.1.77", "", Some("neoforge")),
+            (
+                "fabric-loader-0.19.3-26.1-snapshot-2",
+                "26.1-snapshot-2",
+                Some("fabric"),
+            ),
+            ("26.3", "26.3", None),
+        ] {
+            assert_eq!(game_in_version_id(id), game, "{id}");
+            assert_eq!(loader_in_version_id(id), loader, "{id}");
+        }
+    }
 }

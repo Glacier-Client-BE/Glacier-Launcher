@@ -169,7 +169,10 @@ pub async fn install_curseforge_modpack(
     pack_name: String,
 ) -> Result<ModpackInstallResult, String> {
     let cf = gl_modpack::CurseForgeClient::new(state.http.clone(), api_key);
-    let files = cf.get_files(mod_id).await.map_err(|e| e.to_string())?;
+    let files = cf
+        .get_files(mod_id, None)
+        .await
+        .map_err(|e| e.to_string())?;
     let pack_file = files
         .first()
         .ok_or_else(|| "This modpack has no downloadable files.".to_string())?;
@@ -449,7 +452,7 @@ pub async fn check_modpack_updates(
                 let Ok(project_id) = src.project_id.parse::<i32>() else {
                     continue;
                 };
-                cf.get_files(project_id)
+                cf.get_files(project_id, None)
                     .await
                     .ok()
                     .and_then(|files| files.first().map(|f| f.file_id.to_string()))
@@ -583,7 +586,10 @@ pub async fn update_modpack(
                 .project_id
                 .parse()
                 .map_err(|_| "corrupt pack source record".to_string())?;
-            let files = cf.get_files(project_id).await.map_err(|e| e.to_string())?;
+            let files = cf
+                .get_files(project_id, None)
+                .await
+                .map_err(|e| e.to_string())?;
             let pack_file = files
                 .first()
                 .ok_or_else(|| "This modpack has no downloadable files.".to_string())?;

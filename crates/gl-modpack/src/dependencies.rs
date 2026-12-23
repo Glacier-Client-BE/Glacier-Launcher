@@ -45,18 +45,14 @@ pub struct InstallPlan {
     pub conflicts: Vec<String>,
 }
 
-/// Resolves the transitive required-dependency plan for one Modrinth
-/// project version. `loaders`/`game_versions` are reserved for future
-/// per-dependency-version filtering; Modrinth's dependency edges reference a
-/// specific project (and sometimes a specific version) rather than a loader,
-/// so filtering happens by picking that project's *latest compatible*
-/// version via `get_latest_version` (loader/version-aware version listing
-/// would require the `/project/{id}/version` endpoint with query filters —
-/// left as a follow-up, noted in PARITY.md).
+/// Resolves the transitive required-dependency plan for one Modrinth project.
+/// Every file in it can be loaded by `target`; a dependency without such a
+/// version is reported as a conflict, and a root without one is an error.
 pub async fn resolve_modrinth_plan(
     client: &ModrinthClient,
     root_project_id: &str,
     root_version_id: Option<&str>,
+    target: &crate::ModTarget,
 ) -> Result<InstallPlan> {
     let mut plan = InstallPlan::default();
     let mut visited: HashSet<String> = HashSet::new();
@@ -66,6 +62,7 @@ pub async fn resolve_modrinth_plan(
         client,
         root_project_id,
         root_version_id,
+        target,
         true,
         0,
         &mut visited,
@@ -84,6 +81,7 @@ fn resolve_modrinth_node<'a>(
     client: &'a ModrinthClient,
     project_id: &'a str,
     version_id: Option<&'a str>,
+    target: &'a crate::ModTarget,
     is_root: bool,
     depth: u32,
     visited: &'a mut HashSet<String>,
@@ -91,7 +89,7 @@ fn resolve_modrinth_node<'a>(
     plan: &'a mut InstallPlan,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
     Box::pin(resolve_modrinth_node_inner(
-        client, project_id, version_id, is_root, depth, visited, chosen, plan,
+        client, project_id, version_id, target, is_root, depth, visited, chosen, plan,
     ))
 }
 
@@ -100,6 +98,7 @@ async fn resolve_modrinth_node_inner(
     client: &ModrinthClient,
     project_id: &str,
     version_id: Option<&str>,
+    target: &crate::ModTarget,
     is_root: bool,
     depth: u32,
     visited: &mut HashSet<String>,
@@ -117,19 +116,33 @@ async fn resolve_modrinth_node_inner(
     }
     visited.insert(project_id.to_string());
 
-    // Resolve to a concrete version: an explicit version id if given (root
-    // call may carry one from the UI's version picker), else "latest".
-    // An explicit version id (the UI's version picker) pins this node; otherwise
-    // take the newest version.
-    let version = match version_id {
+    // A version pinned by the version picker or by another mod counts only when
+    // the instance can load it; otherwise the newest one that fits is taken.
+    let pinned = match version_id {
         Some(vid) => client.get_version(vid).await?,
-        None => client.get_latest_version(project_id).await?,
+        None => None,
+    };
+    let version = match pinned.filter(|v| target.accepts(&v.game_versions, &v.loaders)) {
+        Some(v) => Some(v),
+        None => client
+            .versions_for(project_id, target)
+            .await?
+            .into_iter()
+            .next(),
     };
 
     let Some(version) = version else {
-        plan.conflicts.push(format!(
-            "{project_id} has no downloadable version; skipped."
-        ));
+        let name = client
+            .get_project_title(project_id)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| project_id.to_string());
+        let message = format!("{name} has no version for {target}.");
+        if is_root {
+            return Err(crate::error::ModpackError::Other(message));
+        }
+        plan.conflicts.push(message);
         return Ok(());
     };
 
@@ -168,6 +181,7 @@ async fn resolve_modrinth_node_inner(
             client,
             &dep_project_id,
             dep.version_id.as_deref(),
+            target,
             false,
             depth + 1,
             visited,

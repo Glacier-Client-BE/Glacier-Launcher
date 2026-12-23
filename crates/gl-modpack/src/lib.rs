@@ -14,6 +14,7 @@ pub mod modrinth;
 pub mod pack_convert;
 pub mod pack_preview;
 pub mod pack_tools;
+pub mod target;
 pub mod unified;
 
 pub use curseforge::CurseForgeClient;
@@ -26,4 +27,5 @@ pub use hash::{sha1_and_sha512_hex_file, sha1_hex_file, sha512_hex_file};
 pub use loaders::LoaderClient;
 pub use modrinth::ModrinthClient;
 pub use pack_preview::{preview_pack, PackPreview};
+pub use target::ModTarget;
 pub use unified::{fetch_versions, search_mods, Provider, UnifiedMod, UnifiedVersion};

@@ -1078,7 +1078,7 @@ async fn curseforge_candidate(
         .map_err(|_| "That project id isn't valid.".to_string())?;
     let client = CurseForgeClient::new(state.http.clone(), curseforge_key()?);
     let file = client
-        .get_files(mod_id)
+        .get_files(mod_id, None)
         .await
         .map_err(|e| e.to_string())?
         .into_iter()

@@ -159,15 +159,22 @@ pub async fn search_mods(
 pub async fn resolve_mod_dependencies(
     state: State<'_, AppState>,
     provider: String,
+    instance_id: String,
     project_id: String,
     version_id: Option<String>,
 ) -> Result<InstallPlan, String> {
     match provider.as_str() {
         "modrinth" => {
             let client = ModrinthClient::new(state.http.clone());
-            dependencies::resolve_modrinth_plan(&client, &project_id, version_id.as_deref())
-                .await
-                .map_err(|e| e.to_string())
+            let target = super::java_mods::mod_target(&state, &instance_id)?;
+            dependencies::resolve_modrinth_plan(
+                &client,
+                &project_id,
+                version_id.as_deref(),
+                &target,
+            )
+            .await
+            .map_err(|e| e.to_string())
         }
         "curseforge" => Err(
             "Dependency resolution for CurseForge mods is not available (no public dependency \
@@ -270,7 +277,10 @@ pub async fn get_mod_versions(
     provider: String,
     project_id: String,
     curseforge_api_key: Option<String>,
+    // Lists only what this instance can load.
+    instance_id: String,
 ) -> Result<ModVersionsResult, String> {
+    let target = super::java_mods::mod_target(&state, &instance_id)?;
     let provider = match provider.as_str() {
         "modrinth" => Provider::Modrinth,
         "curseforge" => Provider::CurseForge,
@@ -281,8 +291,12 @@ pub async fn get_mod_versions(
         .filter(|k| !k.trim().is_empty())
         .map(|k| CurseForgeClient::new(state.http.clone(), k));
 
-    let versions = unified::fetch_versions(&modrinth, cf.as_ref(), provider, &project_id)
-        .await
-        .map_err(|e| e.to_string())?;
+    let versions =
+        unified::fetch_versions(&modrinth, cf.as_ref(), provider, &project_id, Some(&target))
+            .await
+            .map_err(|e| e.to_string())?;
+    if versions.is_empty() {
+        return Err(format!("There is no version for {target}."));
+    }
     Ok(ModVersionsResult { versions })
 }

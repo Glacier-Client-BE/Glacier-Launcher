@@ -295,6 +295,26 @@ impl ModrinthClient {
             .and_then(|versions| versions.iter().find_map(parse_version)))
     }
 
+    /// Every version of a project that `target` can load, newest first.
+    pub async fn versions_for(
+        &self,
+        project_id: &str,
+        target: &crate::ModTarget,
+    ) -> Result<Vec<MrVersion>> {
+        let loaders = serde_json::to_string(&target.loaders())?;
+        let games = serde_json::to_string(&[&target.game])?;
+        let url = format!(
+            "{BASE_URL}/project/{project_id}/version?game_versions={}&loaders={}",
+            urlencoding_encode(&games),
+            urlencoding_encode(&loaders),
+        );
+        let json = self.get_json(&url).await?;
+        Ok(json
+            .as_array()
+            .map(|versions| versions.iter().filter_map(parse_version).collect())
+            .unwrap_or_default())
+    }
+
     /// Fetches a project's display title (feature 12: naming dependency
     /// warnings by a human-readable title rather than a bare project id).
     pub async fn get_project_title(&self, project_id: &str) -> Result<Option<String>> {
@@ -555,5 +575,36 @@ mod tests {
     fn returns_none_when_no_files() {
         let json = serde_json::json!({ "id": "x", "files": [] });
         assert!(parse_version(&json).is_none());
+    }
+
+    /// Run by hand: `cargo test -p gl-modpack -- --ignored real_modrinth`
+    #[tokio::test]
+    #[ignore = "needs the internet"]
+    async fn real_modrinth_versions_and_dependencies_fit_the_instance() {
+        let client = ModrinthClient::new(reqwest::Client::new());
+        let target = crate::ModTarget {
+            game: "1.21.11".into(),
+            loader: "fabric".into(),
+        };
+        let api = client.versions_for("fabric-api", &target).await.unwrap();
+        assert!(!api.is_empty());
+        assert!(api
+            .iter()
+            .all(|v| target.accepts(&v.game_versions, &v.loaders)));
+        // Mod Menu needs Fabric API and Text Placeholder API.
+        let plan = crate::dependencies::resolve_modrinth_plan(&client, "modmenu", None, &target)
+            .await
+            .unwrap();
+        assert!(plan.files.len() > 1, "{plan:?}");
+        for file in &plan.files {
+            let v = client.get_version(&file.version_id).await.unwrap().unwrap();
+            assert!(target.accepts(&v.game_versions, &v.loaders), "{}", v.name);
+        }
+        let old = crate::ModTarget {
+            game: "1.2.5".into(),
+            loader: "fabric".into(),
+        };
+        let none = crate::dependencies::resolve_modrinth_plan(&client, "modmenu", None, &old).await;
+        assert!(none.unwrap_err().to_string().contains("Minecraft 1.2.5"));
     }
 }

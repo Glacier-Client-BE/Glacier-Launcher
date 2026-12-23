@@ -97,32 +97,11 @@ pub async fn update_instance_mods(app: &AppHandle, instance_id: &str) -> Option<
         return None;
     }
     let state = app.state::<AppState>();
-    let (loaders, game_versions) = {
-        let svc = state.java_instances.lock().ok()?;
-        let inst = svc
-            .instances()
-            .iter()
-            .find(|i| i.id == instance_id)
-            .cloned()?;
-        let loader = inst
-            .loader
-            .filter(|l| *l != gl_java::models::ModLoaderKind::Vanilla)?;
-        (
-            vec![loader.as_str().to_string()],
-            vec![inst.version_id.clone()],
-        )
-    };
-
     // A slow Modrinth must never hold up the game for long.
     let work = async {
-        let updates = java_mods::check_java_mod_updates(
-            state.clone(),
-            instance_id.to_string(),
-            loaders,
-            game_versions,
-        )
-        .await
-        .ok()?;
+        let updates = java_mods::check_java_mod_updates(state.clone(), instance_id.to_string())
+            .await
+            .ok()?;
         if updates.is_empty() {
             return None;
         }

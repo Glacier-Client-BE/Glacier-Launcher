@@ -90,16 +90,21 @@ static LAUNCH_CANCELLED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 #[tauri::command]
 pub fn cancel_launch(state: State<'_, AppState>) {
     console::note_stop_requested();
-    LAUNCH_CANCELLED.notify_waiters();
-    if let Some(key) = CONSOLE_JAVA_KEY.lock().ok().and_then(|mut g| g.take()) {
-        if let Ok(Some(finished)) = state.java_processes.kill(&key) {
-            record_instance_playtime(&state, &key, finished);
+    match console::current_edition().as_str() {
+        "java" => {
+            LAUNCH_CANCELLED.notify_waiters();
+            if let Some(key) = CONSOLE_JAVA_KEY.lock().ok().and_then(|mut g| g.take()) {
+                if let Ok(Some(finished)) = state.java_processes.kill(&key) {
+                    record_instance_playtime(&state, &key, finished);
+                }
+            }
         }
-    }
-    if console::current_edition() == "bedrock" {
-        if let Some(pid) = bedrock_launch::find_game_process() {
-            kill_process_tree(pid);
+        "bedrock" => {
+            if let Some(pid) = bedrock_launch::find_game_process() {
+                kill_process_tree(pid);
+            }
         }
+        _ => {}
     }
 }
 
@@ -920,6 +925,11 @@ async fn launch_java_with(
         extra_game_args,
     };
 
+    // The console is about to show this launch. Until its game runs, Stop must
+    // not reach another instance that was started earlier.
+    if let Ok(mut key) = CONSOLE_JAVA_KEY.lock() {
+        *key = None;
+    }
     console::begin(
         &app,
         &console_title,

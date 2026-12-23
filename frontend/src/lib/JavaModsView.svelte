@@ -370,6 +370,7 @@
                 provider: 'curseforge',
                 projectId: mod.id,
                 curseforgeApiKey: settings.CurseForgeApiKey,
+                instanceId: activeInstanceId,
               })
             ).versions
       const latest = versions[0]
@@ -530,6 +531,7 @@ await loadMods()
     try {
       const plan = await invoke<InstallPlan>('resolve_mod_dependencies', {
         provider: 'modrinth',
+        instanceId: activeInstanceId,
         projectId,
         versionId,
       })
@@ -553,6 +555,7 @@ await loadMods()
         provider: 'modrinth',
         projectId: project.id,
         curseforgeApiKey: null,
+        instanceId: activeInstanceId,
       })
       if (seq !== depSeq) return
       depVersions = res.versions
@@ -631,23 +634,6 @@ await loadMods()
   let rollingBack = $state(false)
   let changelogFor = $state<ModUpdateInfo | null>(null)
 
-  // Both read the instance's real loader / game version. They used to
-  // pattern-match the raw `version_id`, which picked the *loader* version
-  // out of ids like "fabric-loader-0.19.3-1.21.11" (so update checks asked
-  // for Minecraft "0.19.3") and found no loader at all on instances that
-  // store it in its own field.
-  function loaderGuessFor(instance: JavaInstance | undefined): string[] {
-    if (!instance) return []
-    const loader = describeInstance(instance).loader
-    return loader === 'vanilla' ? [] : [loader]
-  }
-
-  function mcVersionGuessFor(instance: JavaInstance | undefined): string[] {
-    if (!instance) return []
-    const mc = describeInstance(instance).mc
-    return mc ? [mc] : []
-  }
-
   /** Zips every world in the active instance (`backup_active_java_world`). */
   async function backupSaves() {
     if (!activeInstanceId) return
@@ -701,8 +687,6 @@ await loadMods()
     try {
       modUpdates = await invoke<ModUpdateInfo[]>('check_java_mod_updates', {
         instanceId: activeInstanceId,
-        loaders: loaderGuessFor(activeInstance),
-        gameVersions: mcVersionGuessFor(activeInstance),
       })
     } catch (e) {
       updateCheckError = String(e)

@@ -957,7 +957,7 @@
         </details>
       {/if}
     </div>
-    <p class="cv-desc">{t('client.leviLaminaDesc')}</p>
+    <p class="cv-desc" title="LeviLamina needs parts Glacier does not set up yet, so it may not load in the game.">Experimental: it may not load in the game yet. {t('client.leviLaminaDesc')}</p>
     {#if levilamina.error}<span class="error-text">{levilamina.error}</span>{/if}
     <div class="cv-foot">
       {#if !levilamina.loaded}

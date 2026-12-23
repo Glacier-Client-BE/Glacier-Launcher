@@ -103,16 +103,37 @@ impl CurseForgeClient {
         })
     }
 
-    /// Lists downloadable files for a given mod/addon id.
-    pub async fn get_files(&self, mod_id: i32) -> Result<Vec<CfFile>> {
-        let url = format!("{BASE_URL}/v1/mods/{mod_id}/files?pageSize=10");
+    /// Lists downloadable files for a given mod/addon id, newest first; with a
+    /// `target`, only those it can load.
+    pub async fn get_files(
+        &self,
+        mod_id: i32,
+        target: Option<&crate::ModTarget>,
+    ) -> Result<Vec<CfFile>> {
+        let mut url = format!("{BASE_URL}/v1/mods/{mod_id}/files?pageSize=20");
+        if let Some(target) = target {
+            url.push_str(&format!(
+                "&gameVersion={}",
+                urlencoding_encode(&target.game)
+            ));
+            // Quilt also runs Fabric mods, which this filter would drop.
+            if let Some(loader) = target
+                .curseforge_loader()
+                .filter(|_| target.loader != "quilt")
+            {
+                url.push_str(&format!("&modLoaderType={loader}"));
+            }
+        }
         let json = self.get_json(&url).await?;
         let files = json
             .get("data")
             .and_then(Value::as_array)
-            .map(|arr| arr.iter().filter_map(parse_file).collect())
+            .map(|arr| arr.iter().filter_map(parse_file).collect::<Vec<_>>())
             .unwrap_or_default();
-        Ok(files)
+        Ok(files
+            .into_iter()
+            .filter(|f| target.is_none_or(|t| t.accepts(&f.game_versions, &[])))
+            .collect())
     }
 
     /// Resolves a `(project_id, file_id)` pair — as found in a CurseForge

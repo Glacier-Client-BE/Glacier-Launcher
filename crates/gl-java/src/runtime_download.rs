@@ -8,6 +8,9 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+/// Numbers the working folders, so two attempts never share one.
+static STAGE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// One download/extract at a time, across every service instance.
 static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -66,15 +69,18 @@ impl RuntimeDownloadService {
         find_first_named(&dir, "javaw.exe")
     }
 
-    /// Folders of downloads that were stopped or crashed halfway.
+    /// Folders of downloads that an earlier run left halfway. This run's own are
+    /// kept: a stopped launch may still be unpacking into one.
     fn remove_leftovers(&self, major: u32) {
         let prefix = format!("java-{major}.part-");
+        let own = format!("{prefix}{}-", std::process::id());
         for entry in std::fs::read_dir(&self.runtimes_root)
             .into_iter()
             .flatten()
             .flatten()
         {
-            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(&prefix) && !name.starts_with(&own) {
                 let _ = std::fs::remove_dir_all(entry.path());
             }
         }
@@ -136,9 +142,11 @@ impl RuntimeDownloadService {
 
         // Everything happens in a sibling folder that only takes the real
         // name once complete.
-        let stage = self
-            .runtimes_root
-            .join(format!("java-{major}.part-{}", std::process::id()));
+        let stage = self.runtimes_root.join(format!(
+            "java-{major}.part-{}-{}",
+            std::process::id(),
+            STAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         self.remove_leftovers(major);
         tokio::fs::create_dir_all(&stage)
             .await
