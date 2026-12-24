@@ -1,7 +1,7 @@
 //! Shared HTTP client construction, mirroring `HttpFactory.cs`.
 //!
 //! The original C# factory builds a single lazily-initialized `HttpClient` with a
-//! pooled `SocketsHttpHandler`, a 5 minute timeout, automatic gzip/deflate/brotli
+//! pooled `SocketsHttpHandler`, automatic gzip/deflate/brotli
 //! decompression, and a `User-Agent` header. Several upstreams (Mojang, CurseForge,
 //! Modrinth, GitHub) reject or heavily rate-limit requests carrying no `User-Agent`
 //! or a generic one, so this must always be set.
@@ -13,7 +13,10 @@ use crate::error::{DownloadError, Result};
 /// User-Agent sent with every request, matching the original launcher's convention.
 pub const USER_AGENT: &str = "GlacierLauncher/1.0";
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// Longest silence of a server. No limit on the whole download: a gigabyte
+/// takes as long as it takes on a slow line.
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_IDLE_PER_HOST: usize = 24;
 
@@ -34,7 +37,8 @@ impl DownloadClient {
     pub fn new() -> Result<Self> {
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
-            .timeout(REQUEST_TIMEOUT)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(READ_TIMEOUT)
             .pool_idle_timeout(POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(MAX_IDLE_PER_HOST)
             .build()

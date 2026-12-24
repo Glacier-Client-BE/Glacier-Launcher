@@ -10,9 +10,11 @@
 //! sourced this way are marked `GDK` in the UI so the distinction is visible
 //! to the user rather than hidden.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
+use std::sync::Mutex;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -83,6 +85,47 @@ pub const HISTORICAL_URLS: [&str; 5] = [
     "https://raw.githubusercontent.com/LiteLDev/minecraft-windows-gdk-version-db/refs/heads/main/historical_versions.json",
 ];
 
+/// Other addresses of a listed build, by the address the row carries. Kept here
+/// rather than on the row, so the window can't name addresses of its own.
+static MIRRORS: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new());
+
+/// The other https addresses the list offered for this build's file. Empty when
+/// there is only one.
+pub fn mirror_addresses(version: &WuVersion) -> Vec<String> {
+    MIRRORS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&version.download_url)
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn is_https(url: &str) -> bool {
+    url.to_ascii_lowercase().starts_with("https://")
+}
+
+/// Picks the address a row carries (https first) and remembers the other https
+/// ones. `urls` must all be the same file.
+fn pick_address(urls: &[&str]) -> Option<String> {
+    let primary = urls
+        .iter()
+        .find(|u| is_https(u))
+        .or_else(|| urls.first())?
+        .to_string();
+    let others: Vec<String> = urls
+        .iter()
+        .filter(|u| is_https(u) && **u != primary)
+        .map(|u| u.to_string())
+        .collect();
+    if !others.is_empty() {
+        MIRRORS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(primary.clone(), others);
+    }
+    Some(primary)
+}
+
 /// Lists GDK builds from every source: the LiteLDev mirror list first (no API
 /// rate limit), then the GitHub archive. Either one may fail; the call only
 /// errors when both do. The merge in the caller keeps the later entry for a
@@ -143,12 +186,12 @@ pub fn parse_historical(body: &str) -> Result<Vec<WuVersion>> {
             if !is_four_part_numeric(number) {
                 continue;
             }
-            let Some(url) = entry
+            let urls: Vec<&str> = entry
                 .get("urls")
                 .and_then(Value::as_array)
-                .and_then(|urls| urls.first())
-                .and_then(Value::as_str)
-            else {
+                .map(|urls| urls.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let Some(url) = pick_address(&urls) else {
                 continue;
             };
             out.push(WuVersion {
@@ -159,7 +202,7 @@ pub fn parse_historical(body: &str) -> Result<Vec<WuVersion>> {
                 channel: channel.to_string(),
                 source: SOURCE.to_string(),
                 friendly_version: label.to_string(),
-                download_url: url.to_string(),
+                download_url: url,
                 sha256: String::new(),
             });
         }
@@ -350,6 +393,19 @@ mod tests {
         assert!(install_block(&zip).is_some());
         // Windows Update entries carry neither a URL nor a digest.
         assert_eq!(install_block(&WuVersion::default()), None);
+    }
+
+    #[test]
+    fn https_is_preferred_and_only_https_addresses_become_mirrors() {
+        let listed = parse_historical(
+            r#"{"releaseVersions":[{"version":"Release 1.2.3.4","urls":[
+                "http://a.invalid/m.zip","https://b.invalid/m.zip",
+                "http://c.invalid/m.zip","https://d.invalid/m.zip"]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(listed[0].download_url, "https://b.invalid/m.zip");
+        assert_eq!(mirror_addresses(&listed[0]), ["https://d.invalid/m.zip"]);
+        assert!(mirror_addresses(&WuVersion::default()).is_empty());
     }
 
     #[test]

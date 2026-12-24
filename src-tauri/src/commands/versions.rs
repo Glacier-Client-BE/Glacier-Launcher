@@ -84,6 +84,18 @@ pub fn delete_latite_version(state: State<'_, AppState>, tag: String) -> Result<
     Ok(())
 }
 
+/// The Latite to play with: the one downloaded last. `None` when there is none.
+#[tauri::command(async)]
+pub fn latite_client_path(state: State<'_, AppState>) -> Option<String> {
+    std::fs::read_dir(latite_dir(&state))
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")))
+        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
 #[tauri::command(async)]
 pub fn latite_version_dll_path(state: State<'_, AppState>, tag: String) -> String {
     latite_dll_path(&state, &tag).to_string_lossy().into_owned()
@@ -350,6 +362,9 @@ pub async fn download_vanilla_bedrock_version(
         // only integrity check available; the C# passes it the same way.
         req = req.with_sha256(sha.clone());
     }
+    if is_gdk {
+        req = req.with_mirrors(gl_bedrock::gdk::mirror_addresses(&version));
+    }
     let handle = state.downloads.submit(req);
     handle.join().await.map_err(|e| e.to_string())?;
 
@@ -420,6 +435,36 @@ pub(crate) fn switch_installed_build(manifest: &std::path::Path) -> Result<(), S
 #[tauri::command(async)]
 pub fn installed_bedrock_version() -> gl_launch::bedrock::InstalledBedrockVersion {
     gl_launch::bedrock::installed_version()
+}
+
+/// The memory suggested for an instance on this PC. It changes nothing.
+#[tauri::command(async)]
+pub fn recommended_java_memory(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<gl_java::memory::Recommendation, String> {
+    let instance = state
+        .java_instances
+        .lock()
+        .map_err(|_| "java instance service lock poisoned".to_string())?
+        .get(&id)
+        .ok_or_else(|| format!("Java instance not found: {id}"))?;
+    let version = if instance.version_id.is_empty() {
+        gl_settings::load()
+            .map_err(|e| e.to_string())?
+            .java_active_version
+    } else {
+        instance.version_id.clone()
+    };
+    let modded = !matches!(
+        instance.loader,
+        None | Some(gl_java::ModLoaderKind::Vanilla)
+    );
+    let mods = gl_java::memory::count_mods(&PathBuf::from(&instance.directory).join("mods"));
+    let total_ram = super::launch::ram_mb().map_or(0, |(total, _)| total);
+    Ok(gl_java::memory::recommend(
+        total_ram, &version, modded, mods,
+    ))
 }
 
 /// Remote changelog text file. Sections are `[bedrock]`, `[java]` or

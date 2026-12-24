@@ -7,6 +7,7 @@ authors.workspace = true
 description = "Discord RPC, announcements/news, VanillaTweaks, skins, server ping, misc GitHub-backed content catalogs"
 
 [dependencies]
+gl-persistence = { path = "../gl-persistence" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

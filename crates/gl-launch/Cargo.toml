@@ -12,6 +12,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio.workspace = true
+notify = { version = "8", default-features = false }
 gl-java = { path = "../gl-java" }
 gl-injection = { path = "../gl-injection" }
 gl-clients = { path = "../gl-clients" }

@@ -46,6 +46,17 @@ pub struct FinishedProcess {
     pub played_secs: u64,
 }
 
+/// How a game ended, kept until the same instance is launched again.
+#[derive(Debug, Clone, Default)]
+pub struct LastRun {
+    /// Unix seconds.
+    pub started_at: u64,
+    pub played_secs: u64,
+    pub exit_code: Option<i32>,
+    /// The tail of what the game printed.
+    pub log: Vec<String>,
+}
+
 struct ProcessEntry {
     pid: u32,
     started_at: u64,
@@ -60,6 +71,7 @@ struct ProcessEntry {
 #[derive(Clone)]
 pub struct ProcessRegistry {
     inner: Arc<Mutex<HashMap<String, ProcessEntry>>>,
+    last_runs: Arc<Mutex<HashMap<String, LastRun>>>,
     /// Bridging channel: fires (no payload — subscribers re-read `list()`)
     /// whenever the table changes. Mirrors `gl_download::DownloadQueue`'s own
     /// `Changed` broadcast, which `commands::downloads::spawn_downloads_bridge`
@@ -79,6 +91,7 @@ impl ProcessRegistry {
         let (tx, _rx) = broadcast::channel(16);
         Self {
             inner: Arc::new(Mutex::new(HashMap::new())),
+            last_runs: Arc::default(),
             changed: tx,
         }
     }
@@ -103,6 +116,9 @@ impl ProcessRegistry {
         pid: u32,
     ) -> Arc<Mutex<VecDeque<String>>> {
         let instance_id = instance_id.into();
+        if let Ok(mut runs) = self.last_runs.lock() {
+            runs.remove(&instance_id);
+        }
         let started_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -248,6 +264,30 @@ impl ProcessRegistry {
         finished
     }
 
+    /// Like [`Self::mark_exited`] for a game that ended by itself: also keeps
+    /// how it ended and what it printed. A game that was stopped is already
+    /// gone from the table, so it leaves nothing behind that looks like a crash.
+    pub fn mark_ended(&self, instance_id: &str, exit_code: Option<i32>) -> Option<FinishedProcess> {
+        let log = self.get_log_buffer(instance_id);
+        let finished = self.mark_exited(instance_id)?;
+        if let Ok(mut runs) = self.last_runs.lock() {
+            runs.insert(
+                instance_id.to_string(),
+                LastRun {
+                    started_at: finished.started_at,
+                    played_secs: finished.played_secs,
+                    exit_code,
+                    log,
+                },
+            );
+        }
+        Some(finished)
+    }
+
+    pub fn last_run(&self, instance_id: &str) -> Option<LastRun> {
+        self.last_runs.lock().ok()?.get(instance_id).cloned()
+    }
+
     pub fn pid_of(&self, instance_id: &str) -> Option<u32> {
         self.inner
             .lock()
@@ -305,6 +345,26 @@ mod tests {
         reg.mark_exited("inst-1");
         assert!(reg.list().is_empty());
         assert!(reg.get_log_buffer("inst-1").is_empty());
+    }
+
+    #[test]
+    fn a_game_that_ended_by_itself_keeps_its_last_words_until_the_next_launch() {
+        let reg = ProcessRegistry::new();
+        reg.register("a", 1);
+        reg.push_log_line("a", "boom");
+        assert!(reg.mark_ended("a", Some(1)).is_some());
+        let run = reg.last_run("a").unwrap();
+        assert_eq!(
+            (run.exit_code, run.log),
+            (Some(1), vec!["boom".to_string()])
+        );
+        reg.register("a", 2);
+        assert!(reg.last_run("a").is_none());
+
+        // Stopped by the player: the entry goes first, then the exit arrives.
+        reg.mark_exited("a");
+        assert!(reg.mark_ended("a", Some(1)).is_none());
+        assert!(reg.last_run("a").is_none());
     }
 
     #[test]

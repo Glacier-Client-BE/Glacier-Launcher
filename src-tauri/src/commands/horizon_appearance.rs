@@ -121,23 +121,55 @@ pub async fn horizon_settings_set(
 pub async fn horizon_shortcut_create(args: ShortcutCreate) -> Result<Value, String> {
     check_id(&args.id)?;
     let id = args.id;
-    let stem = shortcut_stem(args.name.as_deref().unwrap_or(""), &id);
+    let stem = shortcut_stem(args.name.as_deref().unwrap_or(""), &id, SHORTCUT_SUFFIX);
+    create_shortcut(horizon_link(&id), stem).await
+}
+
+/// A desktop shortcut that plays a Java or Bedrock instance.
+#[tauri::command]
+pub async fn instance_shortcut_create(
+    edition: String,
+    id: String,
+    name: String,
+) -> Result<Value, String> {
+    if id.is_empty() || id.chars().count() > 200 {
+        return Err("That instance has no id a shortcut can use.".into());
+    }
+    // Ids can hold letters of any language; a link can't.
+    let id = crate::cli::percent_encode(&id);
+    let (link, suffix) = match edition.as_str() {
+        "java" => (format!("glacier://play/{id}"), " (Minecraft Java)"),
+        "bedrock" => (
+            format!("glacier://bedrock/play?instance={id}"),
+            " (Minecraft Bedrock)",
+        ),
+        _ => return Err("Unknown edition.".into()),
+    };
+    let stem = shortcut_stem(&name, &id, suffix);
+    create_shortcut(link, stem).await
+}
+
+async fn create_shortcut(link: String, stem: String) -> Result<Value, String> {
     blocking(move || {
         let ext = shortcut_ext()?;
         let desktop = desktop_dir()?;
-        let path = free_path(&desktop, &stem, ext, &id)?;
+        let path = free_path(&desktop, &stem, ext, &link)?;
         let exe =
             std::env::current_exe().map_err(|e| format!("Could not find the launcher: {e}"))?;
-        write_shortcut(&exe, &id, &stem, &path)?;
+        write_shortcut(&exe, &link, &stem, &path)?;
         Ok(json!({ "path": path.to_string_lossy(), "name": stem }))
     })
     .await
 }
 
+fn horizon_link(id: &str) -> String {
+    format!("{PLAY_URL_PREFIX}{id}")
+}
+
 #[tauri::command]
 pub async fn horizon_shortcut_remove(args: ShortcutRemove) -> Result<Value, String> {
     check_id(&args.id)?;
-    let id = args.id;
+    let link = horizon_link(&args.id);
     blocking(move || {
         let ext = shortcut_ext()?;
         let desktop = desktop_dir()?;
@@ -149,7 +181,7 @@ pub async fn horizon_shortcut_remove(args: ShortcutRemove) -> Result<Value, Stri
             let is_ours = path.extension().and_then(|e| e.to_str()) == Some(ext)
                 && path.parent() == Some(desktop.as_path())
                 && path.is_file()
-                && plays(&path, &id);
+                && plays(&path, &link);
             if is_ours {
                 std::fs::remove_file(&path)
                     .map_err(|e| format!("Could not remove the shortcut: {e}"))?;
@@ -345,13 +377,13 @@ fn check_id(id: &str) -> Result<(), String> {
 }
 
 /// The quoted link a shortcut passes to the launcher; removal looks for it inside the file.
-fn play_argument(id: &str) -> String {
-    format!("\"{PLAY_URL_PREFIX}{id}\"")
+fn play_argument(link: &str) -> String {
+    format!("\"{link}\"")
 }
 
-/// Whether the shortcut file content plays the instance `id`.
-fn content_plays(bytes: &[u8], ext: &str, id: &str) -> bool {
-    let needle = play_argument(id);
+/// Whether the shortcut file content opens `link`.
+fn content_plays(bytes: &[u8], ext: &str, link: &str) -> bool {
+    let needle = play_argument(link);
     if ext == "lnk" {
         let wide: Vec<u8> = needle
             .encode_utf16()
@@ -364,13 +396,13 @@ fn content_plays(bytes: &[u8], ext: &str, id: &str) -> bool {
     }
 }
 
-fn plays(path: &Path, id: &str) -> bool {
+fn plays(path: &Path, link: &str) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    std::fs::read(path).is_ok_and(|bytes| content_plays(&bytes, ext, id))
+    std::fs::read(path).is_ok_and(|bytes| content_plays(&bytes, ext, link))
 }
 
 /// The file name stem: the instance's name with characters Windows and Linux refuse removed.
-fn shortcut_stem(name: &str, id: &str) -> String {
+fn shortcut_stem(name: &str, id: &str, suffix: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| {
@@ -392,12 +424,12 @@ fn shortcut_stem(name: &str, id: &str) -> String {
     } else {
         trimmed.as_str()
     };
-    format!("{base}{SHORTCUT_SUFFIX}")
+    format!("{base}{suffix}")
 }
 
 /// A path in `desktop` for the shortcut: the plain name, or with a number when another
 /// shortcut (for a different instance) already has it.
-fn free_path(desktop: &Path, stem: &str, ext: &str, id: &str) -> Result<PathBuf, String> {
+fn free_path(desktop: &Path, stem: &str, ext: &str, link: &str) -> Result<PathBuf, String> {
     for n in 1..=999 {
         let file = if n == 1 {
             format!("{stem}.{ext}")
@@ -408,7 +440,7 @@ fn free_path(desktop: &Path, stem: &str, ext: &str, id: &str) -> Result<PathBuf,
             return Err("The shortcut name is not usable.".into());
         }
         let path = desktop.join(&file);
-        if !path.exists() || plays(&path, id) {
+        if !path.exists() || plays(&path, link) {
             return Ok(path);
         }
     }
@@ -484,17 +516,17 @@ fn desktop_dir() -> Result<PathBuf, String> {
 /// Creates the `.lnk` through WScript.Shell. The values travel as environment variables,
 /// so no part of them is parsed as PowerShell.
 #[cfg(windows)]
-fn write_shortcut(exe: &Path, id: &str, stem: &str, path: &Path) -> Result<(), String> {
+fn write_shortcut(exe: &Path, link: &str, stem: &str, path: &Path) -> Result<(), String> {
     let workdir = exe.parent().unwrap_or(exe);
     let envs = [
         ("GLACIER_LNK_PATH", path.to_string_lossy().into_owned()),
         ("GLACIER_LNK_TARGET", exe.to_string_lossy().into_owned()),
-        ("GLACIER_LNK_ARGS", play_argument(id)),
+        ("GLACIER_LNK_ARGS", play_argument(link)),
         (
             "GLACIER_LNK_WORKDIR",
             workdir.to_string_lossy().into_owned(),
         ),
-        ("GLACIER_LNK_DESC", format!("Plays {stem} in Horizon")),
+        ("GLACIER_LNK_DESC", format!("Plays {stem}")),
     ];
     run_powershell(
         "$ErrorActionPreference = 'Stop'; \
@@ -553,12 +585,12 @@ fn escape_exec(text: &str) -> String {
 }
 
 #[cfg(target_os = "linux")]
-fn write_shortcut(exe: &Path, id: &str, stem: &str, path: &Path) -> Result<(), String> {
+fn write_shortcut(exe: &Path, link: &str, stem: &str, path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
     let exec = format!(
         "\"{}\" {}",
         escape_exec(&exe.to_string_lossy()),
-        play_argument(id)
+        play_argument(link)
     );
     let text = format!(
         "[Desktop Entry]\nType=Application\nName={stem}\nComment=Plays one Horizon instance\n\
@@ -584,7 +616,7 @@ fn desktop_dir() -> Result<PathBuf, String> {
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn write_shortcut(_exe: &Path, _id: &str, _stem: &str, _path: &Path) -> Result<(), String> {
+fn write_shortcut(_exe: &Path, _link: &str, _stem: &str, _path: &Path) -> Result<(), String> {
     Err(UNSUPPORTED.into())
 }
 
@@ -672,14 +704,20 @@ mod tests {
     #[test]
     fn shortcut_stem_is_a_safe_file_name() {
         assert_eq!(
-            shortcut_stem("Bed<wars>: 1/2", "x"),
+            shortcut_stem("Bed<wars>: 1/2", "x", SHORTCUT_SUFFIX),
             "Bed wars 1 2 (Horizon)"
         );
-        assert_eq!(shortcut_stem("", "abc-1"), "abc-1 (Horizon)");
-        assert_eq!(shortcut_stem(" .. ", "abc-1"), "abc-1 (Horizon)");
+        assert_eq!(
+            shortcut_stem("", "abc-1", SHORTCUT_SUFFIX),
+            "abc-1 (Horizon)"
+        );
+        assert_eq!(
+            shortcut_stem(" .. ", "abc-1", SHORTCUT_SUFFIX),
+            "abc-1 (Horizon)"
+        );
         let long = "a".repeat(200);
         assert_eq!(
-            shortcut_stem(&long, "x").chars().count(),
+            shortcut_stem(&long, "x", SHORTCUT_SUFFIX).chars().count(),
             80 + SHORTCUT_SUFFIX.len()
         );
     }

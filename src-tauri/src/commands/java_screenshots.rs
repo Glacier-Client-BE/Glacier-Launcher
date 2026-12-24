@@ -138,7 +138,7 @@ pub async fn delete_java_screenshot(
         })
     }
     .ok_or_else(|| format!("Refusing to delete {path}: not a Java instance screenshot."))?;
-    std::fs::remove_file(&target).map_err(|e| e.to_string())
+    gl_persistence::recycle(&target).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

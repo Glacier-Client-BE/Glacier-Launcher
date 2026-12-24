@@ -1219,6 +1219,12 @@
     text-overflow: ellipsis;
 }
 
+.inst-mod-file.is-misfit.is-misfit {
+    font-family: inherit;
+    font-size: 11.5px;
+    color: var(--warn-text);
+}
+
 .inst-mod .lib-more {
     margin-left: 0;
 }

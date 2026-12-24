@@ -95,7 +95,7 @@
 <div class="setting-row">
   <div class="setting-meta">
     <span class="setting-label">Data folder</span>
-    <span class="setting-hint truncate" title={status?.currentRoot ?? ''}>
+    <span class="setting-hint truncate" data-tooltip={status?.currentRoot}>
       {loadError || status?.currentRoot || 'Reading…'}
     </span>
     {#if status?.pointerRoot && status.pointerRoot !== status.currentRoot}

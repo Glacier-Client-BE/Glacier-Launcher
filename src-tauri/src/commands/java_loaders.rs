@@ -23,12 +23,7 @@ fn java_root_dir(state: &State<'_, AppState>) -> Result<PathBuf, String> {
 }
 
 fn runtimes_root(_state: &State<'_, AppState>) -> Result<PathBuf, String> {
-    let home = std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .ok_or_else(|| "could not resolve home directory (USERPROFILE)".to_string())?;
-    Ok(gl_java::RuntimeDownloadService::default_runtimes_root(
-        &home,
-    ))
+    Ok(super::runtimes_dir())
 }
 
 fn parse_loader(loader: &str) -> Result<ModLoaderKind, String> {

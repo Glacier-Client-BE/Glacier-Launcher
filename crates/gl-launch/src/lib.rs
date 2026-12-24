@@ -10,7 +10,8 @@ pub mod bedrock;
 pub mod doctor;
 pub mod error;
 pub mod java;
+pub mod menu_signal;
 pub mod process_state;
 
 pub use error::{LaunchError, Result};
-pub use process_state::{FinishedProcess, ProcessRegistry, RunningProcess};
+pub use process_state::{FinishedProcess, LastRun, ProcessRegistry, RunningProcess};

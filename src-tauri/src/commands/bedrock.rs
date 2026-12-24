@@ -298,11 +298,82 @@ pub fn snapshot_live_before(label: &str) -> Result<Option<PathBuf>, String> {
 /// `world_path` into the Backups/mirrors folder. Cheap to run repeatedly.
 #[tauri::command]
 pub async fn mirror_bedrock_world(
+    state: State<'_, AppState>,
     world_path: String,
 ) -> Result<gl_bedrock::IncrementalReport, String> {
-    let svc = BedrockBackupService::new(backups_dir());
-    svc.mirror_world(Path::new(&world_path))
-        .map_err(|e| e.to_string())
+    let target = super::ensure_direct_child(&live_dir("minecraftWorlds"), Path::new(&world_path))?;
+    if crate::commands::launch::is_bedrock_game_running() {
+        return Err("Close Minecraft first, then update the backup copy.".to_string());
+    }
+    // One mirror per instance: duplicated instances have the same folder names.
+    let instance_id = {
+        let svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
+        svc.active_instance().map_err(|e| e.to_string())?.id
+    };
+    let folder = target
+        .file_name()
+        .ok_or_else(|| {
+            "Couldn't update the backup copy: the world has no folder name.".to_string()
+        })?
+        .to_os_string();
+    let mirror = backups_dir().join("mirrors").join(instance_id).join(folder);
+    tauri::async_runtime::spawn_blocking(move || {
+        gl_bedrock::backup::incremental_mirror(&target, &mirror)
+            .map_err(|e| format!("Couldn't update the backup copy: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Copies a world into another instance. The source is only read.
+#[tauri::command(async)]
+pub fn copy_bedrock_world(
+    state: State<'_, AppState>,
+    world_path: String,
+    target_instance_id: String,
+) -> Result<gl_bedrock::transfer::CopiedWorld, String> {
+    let game_running = crate::commands::launch::is_bedrock_game_running();
+    // Held for the whole copy, so a switch cannot move the data meanwhile.
+    let svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
+    gl_bedrock::transfer::copy_world_to_instance(
+        &svc,
+        Path::new(&world_path),
+        &target_instance_id,
+        &live_dir,
+        game_running,
+    )
+    .map_err(|e| format!("Couldn't copy the world: {e}"))
+}
+
+/// Copies resource, behavior and skin packs into another instance.
+#[tauri::command(async)]
+pub fn copy_bedrock_packs(
+    state: State<'_, AppState>,
+    pack_paths: Vec<String>,
+    target_instance_id: String,
+) -> Result<gl_bedrock::transfer::PackCopyReport, String> {
+    let game_running = crate::commands::launch::is_bedrock_game_running();
+    let svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
+    gl_bedrock::transfer::copy_packs_to_instance(
+        &svc,
+        &pack_paths,
+        &target_instance_id,
+        &live_dir,
+        game_running,
+    )
+    .map_err(|e| format!("Couldn't copy the packs: {e}"))
+}
+
+#[tauri::command(async)]
+pub fn duplicate_bedrock_instance(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+) -> Result<BedrockInstance, String> {
+    let game_running = crate::commands::launch::is_bedrock_game_running();
+    let mut svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
+    svc.duplicate(&id, &name, &live_dir, game_running)
+        .map_err(|e| format!("Couldn't duplicate the instance: {e}"))
 }
 
 /// Feature 20 — Bedrock world backup scheduler. Called right before a
@@ -516,7 +587,6 @@ pub async fn switch_bedrock_instance(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<String, String> {
-    let live_root = gl_bedrock::com_mojang_root();
     // Live folders must not change under a running game (see switch_to).
     let game_running = crate::commands::launch::is_bedrock_game_running();
 
@@ -543,7 +613,7 @@ pub async fn switch_bedrock_instance(
         // A `false` here means the requested instance was already active, so
         // the C# returns early with no warning and no version switch.
         if !svc
-            .switch_to(&id, live_root, game_running)
+            .switch_to(&id, &gl_bedrock::live_dir_for, game_running)
             .map_err(|e| e.to_string())?
         {
             return Ok(String::new());
@@ -580,10 +650,9 @@ pub async fn switch_bedrock_instance(
 /// switching. Port of `SaveActiveAsync`.
 #[tauri::command]
 pub async fn save_active_bedrock_instance(state: State<'_, AppState>) -> Result<(), String> {
-    let live_root = gl_bedrock::com_mojang_root();
     let game_running = crate::commands::launch::is_bedrock_game_running();
     let svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
-    svc.save_active(live_root, game_running)
+    svc.save_active(&gl_bedrock::live_dir_for, game_running)
         .map_err(|e| e.to_string())
 }
 

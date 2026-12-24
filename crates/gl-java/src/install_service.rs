@@ -17,7 +17,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const ASSETS_BASE_URL: &str = "https://resources.download.minecraft.net";
+pub(crate) const ASSETS_BASE_URL: &str = "https://resources.download.minecraft.net";
 /// Max in-flight HTTP downloads (and hash checks) for libraries and assets.
 const DOWNLOAD_CONCURRENCY: usize = 8;
 
@@ -50,7 +50,7 @@ where
 /// source that works: an existing file verified through the index (or hashed
 /// once), a verified copy from another launcher, or a download. A download
 /// that is pinned by a SHA-1 is hashed afterwards, and a mismatch is an error.
-async fn ensure_file(
+pub(crate) async fn ensure_file(
     client: reqwest::Client,
     roots: Arc<Vec<PathBuf>>,
     index: Arc<Mutex<FileIndex>>,
@@ -116,10 +116,10 @@ pub struct InstallProgress {
     pub files_total: usize,
 }
 
-struct DownloadJob {
-    url: String,
-    dest: PathBuf,
-    expected: Option<Expected>,
+pub(crate) struct DownloadJob {
+    pub(crate) url: String,
+    pub(crate) dest: PathBuf,
+    pub(crate) expected: Option<Expected>,
 }
 
 struct AssetJob {
@@ -275,7 +275,7 @@ impl InstallService {
                 if !nj.is_file() {
                     continue;
                 }
-                extract_native_jar(nj, &extract_dir)?;
+                extract_native_jar(nj, &extract_dir, false)?;
             }
             Ok(())
         })
@@ -504,7 +504,7 @@ impl InstallService {
     }
 }
 
-fn collect_libraries(root: &Value, mc_dir: &Path) -> (Vec<DownloadJob>, Vec<PathBuf>) {
+pub(crate) fn collect_libraries(root: &Value, mc_dir: &Path) -> (Vec<DownloadJob>, Vec<PathBuf>) {
     let mut jobs = Vec::new();
     let mut natives = Vec::new();
 
@@ -581,7 +581,10 @@ fn collect_libraries(root: &Value, mc_dir: &Path) -> (Vec<DownloadJob>, Vec<Path
 
 /// `(url, destination, path relative to the base folder, sha1 if listed)` for
 /// libraries given as a Maven coordinate plus repository `url`.
-fn maven_libraries(root: &Value, mc_dir: &Path) -> Vec<(String, PathBuf, String, Option<String>)> {
+pub(crate) fn maven_libraries(
+    root: &Value,
+    mc_dir: &Path,
+) -> Vec<(String, PathBuf, String, Option<String>)> {
     let libraries_dir = mc_dir.join("libraries");
     let Some(libs) = root.get("libraries").and_then(Value::as_array) else {
         return Vec::new();
@@ -640,7 +643,8 @@ fn part_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn extract_native_jar(jar_path: &Path, dest_dir: &Path) -> Result<()> {
+/// `again` replaces files that already have the right size too.
+pub(crate) fn extract_native_jar(jar_path: &Path, dest_dir: &Path, again: bool) -> Result<()> {
     let file = std::fs::File::open(jar_path).map_err(io_err(jar_path))?;
     let mut archive = zip::ZipArchive::new(file)?;
     for i in 0..archive.len() {
@@ -657,7 +661,7 @@ fn extract_native_jar(jar_path: &Path, dest_dir: &Path) -> Result<()> {
         }
         let dest = dest_dir.join(file_name);
         // Leave a complete file alone: a running game keeps its DLLs locked.
-        if std::fs::metadata(&dest).is_ok_and(|m| m.len() == entry.size()) {
+        if !again && std::fs::metadata(&dest).is_ok_and(|m| m.len() == entry.size()) {
             continue;
         }
         let part = part_path(&dest);

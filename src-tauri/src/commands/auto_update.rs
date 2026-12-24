@@ -74,7 +74,7 @@ pub async fn run_client_auto_updates(
             && clients::fetch_levilamina_release(state.clone())
                 .await
                 .is_ok()
-            && clients::download_levilamina_client(state.clone())
+            && clients::download_levilamina_client(state.clone(), None)
                 .await
                 .is_ok()
         {

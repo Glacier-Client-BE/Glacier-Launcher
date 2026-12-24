@@ -320,7 +320,7 @@ impl BedrockBackupService {
 
     pub fn delete_backup(&self, backup_path: &Path) -> Result<()> {
         if backup_path.is_file() {
-            std::fs::remove_file(backup_path).ctx(backup_path)?;
+            gl_persistence::recycle(backup_path).ctx(backup_path)?;
         }
         Ok(())
     }

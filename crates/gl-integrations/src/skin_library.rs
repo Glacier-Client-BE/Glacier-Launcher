@@ -123,7 +123,7 @@ pub fn add_from_file(skins_dir: &Path, source_path: &Path, slim: bool) -> Result
 }
 
 pub fn delete_skin(path: &Path) {
-    let _ = std::fs::remove_file(path);
+    let _ = gl_persistence::recycle(path);
 }
 
 #[derive(Debug, Deserialize)]

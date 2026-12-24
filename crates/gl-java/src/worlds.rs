@@ -264,12 +264,7 @@ pub fn import_datapack(minecraft_dir: &Path, world_name: &str, zip_path: &Path) 
 
 /// Port of `DeleteDatapack` — handles both the file and the folder form.
 pub fn delete_datapack(path: &Path) -> Result<()> {
-    if path.is_file() {
-        fs::remove_file(path).map_err(|e| JavaError::Other(e.to_string()))?;
-    } else if path.is_dir() {
-        fs::remove_dir_all(path).map_err(|e| JavaError::Other(e.to_string()))?;
-    }
-    Ok(())
+    gl_persistence::recycle(path).map_err(|e| JavaError::Other(e.to_string()))
 }
 
 /// Port of `BackupWorldAsync` — zips the world folder to
@@ -404,7 +399,7 @@ pub fn restore_backup(minecraft_dir: &Path, zip_path: &Path) -> Result<()> {
 /// Port of `DeleteBackup` — swallows failures, as the C# `try/catch {}` does.
 pub fn delete_backup(zip_path: &Path) {
     if zip_path.is_file() {
-        let _ = fs::remove_file(zip_path);
+        let _ = gl_persistence::recycle(zip_path);
     }
 }
 

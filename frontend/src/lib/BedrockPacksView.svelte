@@ -20,9 +20,12 @@ import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { untrack } from 'svelte'
 import SubTabs from './components/SubTabs.svelte'
 import Cover from './components/Cover.svelte'
+import Modal from './components/Modal.svelte'
 import type { BedrockInstance } from './settings'
 import { swr, peek, invalidate } from './ui/swr'
 import { deferDelete } from './ui/undo'
+import { once, isBusy } from './ui/once'
+import { SvelteSet } from 'svelte/reactivity'
 
 /** Port of Models/BedrockPack.cs (Rust: gl-bedrock model.rs:52). */
 type BedrockPack = {
@@ -72,6 +75,7 @@ let packsLimit = $state(100)
 export async function switchBedrockPacksKind(kind: BedrockPacksKind) {
   if (bedrockPacksKind === kind) return
   bedrockPacksKind = kind
+  selected.clear()
   await refreshBedrockPacks(false)
 }
 
@@ -86,6 +90,7 @@ export async function refreshBedrockPacks(force: unknown = true) {
   if (!cachedFirst) isLoadingBedrockPacks = true
   packsError = ''
   packsLimit = 100
+  selected.clear()
   try {
     const list = await swr<BedrockPack[]>(
       key,
@@ -144,7 +149,9 @@ async function openBedrockPacksFolder() {
 /** Port of `OpenBedrockPackFolder` (Home.Packs.cs:49). */
 async function openBedrockPackFolder(pack: BedrockPack) {
   try {
-    await invoke('open_folder', { path: pack.folder_path })
+    // A .mcpack file has no folder of its own.
+    const packed = /\.(mcpack|zip)$/i.test(pack.folder_path)
+    await invoke('open_folder', { path: packed ? packsFolderPath : pack.folder_path })
   } catch (e) {
     onToast?.(String(e), 'error')
   }
@@ -190,6 +197,104 @@ function deleteBedrockPack(pack: BedrockPack) {
     onError: () => {
       pendingDeletes.delete(path)
       if (kind === bedrockPacksKind) void refreshBedrockPacks(true)
+    },
+  })
+}
+
+/** Select mode: folder paths of the ticked packs. */
+let selecting = $state(false)
+const selected = new SvelteSet<string>()
+const selectedPacks = $derived(bedrockPacks.filter((p) => selected.has(p.folder_path)))
+
+function toggleSelected(path: string) {
+  if (!selected.delete(path)) selected.add(path)
+}
+function stopSelecting() {
+  selecting = false
+  selected.clear()
+}
+const packCount = (n: number) => `${n} ${n === 1 ? 'pack' : 'packs'}`
+
+let copyOpen = $state(false)
+let copyTargets = $state<BedrockInstance[]>([])
+
+async function loadCopyTargets() {
+  const [all, activeId] = await Promise.all([
+    invoke<BedrockInstance[]>('list_bedrock_instances'),
+    invoke<string | null>('active_bedrock_instance_id'),
+  ])
+  copyTargets = all.filter((i) => i.id !== activeId)
+}
+
+async function openCopyPacks() {
+  try {
+    await loadCopyTargets()
+    copyOpen = true
+  } catch (e) {
+    onToast?.(String(e), 'error')
+  }
+}
+
+async function createCopyTarget() {
+  await once('new-copy-target', async () => {
+    try {
+      await invoke('create_bedrock_instance', { name: 'New Instance', versionTag: '' })
+      await loadCopyTargets()
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  })
+}
+
+async function copyPacksTo(target: BedrockInstance) {
+  const packPaths = selectedPacks.map((p) => p.folder_path)
+  if (packPaths.length === 0) return
+  await once('copy-packs', async () => {
+    try {
+      const report = await invoke<{ copied: string[]; skipped: string[] }>('copy_bedrock_packs', {
+        packPaths,
+        targetInstanceId: target.id,
+      })
+      copyOpen = false
+      stopSelecting()
+      const skipped = report.skipped.length
+        ? ` Skipped ${packCount(report.skipped.length)} it already had.`
+        : ''
+      onToast?.(`Copied ${packCount(report.copied.length)} to ${target.name}.${skipped}`, 'success')
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  })
+}
+
+let confirmDeleteMany = $state(false)
+
+function deleteSelected() {
+  confirmDeleteMany = false
+  const kind = bedrockPacksKind
+  const packs = selectedPacks.filter((p) => !pendingDeletes.has(p.folder_path))
+  if (packs.length === 0) return
+  const packPaths = packs.map((p) => p.folder_path)
+  const forget = () => packPaths.forEach((p) => pendingDeletes.delete(p))
+  deferDelete({
+    label: t('toast.deletedName', { name: packCount(packs.length) }),
+    hide: () => {
+      packPaths.forEach((p) => pendingDeletes.add(p))
+      bedrockPacks = bedrockPacks.filter((p) => !packPaths.includes(p.folder_path))
+      stopSelecting()
+    },
+    restore: () => {
+      forget()
+      if (kind === bedrockPacksKind) void refreshBedrockPacks(true)
+    },
+    commit: async () => {
+      try {
+        const failures = await invoke<string[]>('delete_bedrock_packs', { packPaths })
+        if (failures.length) throw failures.join('; ')
+      } finally {
+        invalidate(packsKey(kind))
+      }
+      forget()
     },
   })
 }
@@ -250,6 +355,16 @@ function packTint(name: string): string {
   .pk-head { display: flex; align-items: center; gap: 12px; }
   .pk-count { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .pk-hint { margin-left: auto; font-size: 12px; color: var(--text-dim); }
+  .pk-head { flex-wrap: wrap; }
+  .pk-bar { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+  .pk-danger { color: var(--danger-text); }
+  .pk-pick { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .pk-body .cv-card.is-picked { border-color: var(--accent); }
+  .pk-text { margin: 0 0 12px; font-size: 13px; color: var(--text-muted); }
+  .pk-targets { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .pk-target { width: 100%; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-item); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; flex: none; }
+  .pk-target:hover:not(:disabled) { background: var(--bg-item-hover); }
+  .pk-confirm { display: flex; justify-content: flex-end; gap: 8px; }
   .pk-body :global(.cv-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 900px) { .pk-body :global(.cv-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .cv-title { font-weight: 600; }
@@ -303,6 +418,28 @@ function packTint(name: string): string {
 <PanelHeader title={t('nav.packs')} onBack={onBack} extraActions={headerActions} />
 
 <SubTabs strip="packs-addons" active="packs" edition="bedrock" {onNavigate} />
+
+<Modal open={copyOpen} title="Copy to instance" onClose={() => (copyOpen = false)}>
+  {#if copyTargets.length === 0}
+    <p class="pk-text">There is no other instance to copy to. Make one, then pick it here.</p>
+    <button type="button" class="pk-target" disabled={isBusy('new-copy-target')} onclick={createCopyTarget}>Create instance</button>
+  {:else}
+    <p class="pk-text">{packCount(selectedPacks.length)} will be copied. Packs the instance already has are skipped.</p>
+    <div class="pk-targets">
+      {#each copyTargets as target (target.id)}
+        <button type="button" class="pk-target" disabled={isBusy('copy-packs')} onclick={() => copyPacksTo(target)}>{target.name}</button>
+      {/each}
+    </div>
+  {/if}
+</Modal>
+
+<Modal open={confirmDeleteMany} title="Delete packs" onClose={() => (confirmDeleteMany = false)}>
+  <p class="pk-text">Delete {packCount(selectedPacks.length)}? They go to the Recycle Bin.</p>
+  <div class="pk-confirm">
+    <button type="button" class="btn-sm" onclick={() => (confirmDeleteMany = false)}>Cancel</button>
+    <button type="button" class="btn-sm pk-danger" onclick={deleteSelected}>Delete</button>
+  </div>
+</Modal>
 
 <!--
   `bedrockPacksKind` and `switchBedrockPacksKind` existed as dead code before
@@ -372,7 +509,22 @@ function packTint(name: string): string {
       {#if !isLoadingBedrockPacks && !packsError}
         <div class="pk-head">
           <span class="pk-count">{bedrockPacks.length} {bedrockPacksKind} pack{bedrockPacks.length === 1 ? '' : 's'}</span>
-          <span class="pk-hint">Drag a .mcpack onto the launcher to import</span>
+          {#if selecting}
+            <div class="pk-bar">
+              <span class="pk-hint">{selectedPacks.length} selected</span>
+              <button type="button" class="btn-sm" onclick={() => bedrockPacks.forEach((p) => selected.add(p.folder_path))}>Select all</button>
+              {#if selectedPacks.length > 0}
+                <button type="button" class="btn-sm" onclick={openCopyPacks}>Copy to instance...</button>
+                <button type="button" class="btn-sm pk-danger" onclick={() => (confirmDeleteMany = true)}>Delete</button>
+              {/if}
+              <button type="button" class="btn-sm" onclick={stopSelecting}>Done</button>
+            </div>
+          {:else}
+            <span class="pk-hint">Drag a .mcpack onto the launcher to import</span>
+            {#if bedrockPacks.length > 0}
+              <button type="button" class="btn-sm" onclick={() => (selecting = true)}>Select</button>
+            {/if}
+          {/if}
         </div>
       {/if}
       {#if isLoadingBedrockPacks}
@@ -411,7 +563,7 @@ function packTint(name: string): string {
           {@const packIconUrl = fileToUrl(pack.icon_path)}
           {@const tint = packTint(pack.name)}
           {@const sub = `${formatSize(pack.size_bytes)} · ${formatRelativeTime(pack.modified_at)}`}
-          <article class="cv-card" style="--cv-tint:{tint}">
+          <article class="cv-card" class:is-picked={selected.has(pack.folder_path)} style="--cv-tint:{tint}">
             <Cover {tint} mark={packIconUrl} height={96} />
             <div class="cv-icon" aria-hidden="true">
               {#if packIconUrl}
@@ -424,6 +576,12 @@ function packTint(name: string): string {
               <div class="cv-title" title={pack.name}>{pack.name}</div>
               <div class="cv-sub" title={sub}>{sub}</div>
               <div class="cv-actions">
+              {#if selecting}
+                <label class="pk-pick">
+                  <input type="checkbox" checked={selected.has(pack.folder_path)} onchange={() => toggleSelected(pack.folder_path)} />
+                  Select
+                </label>
+              {:else}
               <button
                 type="button"
                 class="lib-more"
@@ -449,6 +607,7 @@ function packTint(name: string): string {
                     <button type="button" class="more-menu-item is-danger" onclick={() => confirmDeletePack(pack.folder_path)} onmousedown={(e) => e.stopPropagation()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg> Delete</button>
                   </div>
                 </details>
+              {/if}
               {/if}
               </div>
             </div>

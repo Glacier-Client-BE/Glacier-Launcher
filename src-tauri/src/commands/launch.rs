@@ -139,10 +139,11 @@ fn stream_child_output(
     // instance launched later takes the console over cleanly instead of the
     // two interleaving; this one keeps feeding its own registry log buffer.
     let session = console::current_session();
+    let mut readers = Vec::new();
     if let Some(stdout) = child.stdout.take() {
         let app = app.clone();
         let registry = registry.clone();
-        tokio::spawn(async move {
+        readers.push(tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 console::push_for(&app, session, "stdout", line.clone());
@@ -151,12 +152,12 @@ fn stream_child_output(
                     emit_java_log_line(&app, key, line, "stdout");
                 }
             }
-        });
+        }));
     }
     if let Some(stderr) = child.stderr.take() {
         let app = app.clone();
         let registry = registry.clone();
-        tokio::spawn(async move {
+        readers.push(tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 console::push_for(&app, session, "stderr", line.clone());
@@ -165,17 +166,25 @@ fn stream_child_output(
                     emit_java_log_line(&app, key, line, "stderr");
                 }
             }
-        });
+        }));
     }
 
     tokio::spawn(async move {
         let status = child.wait().await;
         let code = status.ok().and_then(|s| s.code());
+        // The last lines are the ones that say why it stopped. A child of the
+        // game can keep the pipe open, so don't wait for ever.
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            for reader in readers {
+                let _ = reader.await;
+            }
+        })
+        .await;
         console::mark_exited(&app, session, code);
         if let Some((reg, key)) = registry {
             // Persist the session before announcing the exit, so a UI refresh
             // triggered by the event below already reads the new totals.
-            if let Some(finished) = reg.mark_exited(&key) {
+            if let Some(finished) = reg.mark_ended(&key, code) {
                 if let Some(state) = app.try_state::<AppState>() {
                     record_instance_playtime(&state, &key, finished);
                     crate::refresh_tray_menu(&app);
@@ -220,7 +229,7 @@ pub(crate) fn record_instance_playtime(
         }
         Err(_) => key.to_string(),
     };
-    let _ = super::logs::record_completed_session(finished.started_at, secs, label);
+    let _ = super::logs::record_completed_session(finished.started_at, secs, "java", label);
 }
 
 fn emit_java_log_line(app: &AppHandle, instance_id: &str, line: String, level: &str) {
@@ -499,42 +508,8 @@ pub async fn launch_java_instance(
     let registry_key = inst.id.clone();
     let instance_extra_jvm_args = inst.extra_jvm_args.clone();
 
-    // What to launch: the loader profile the installer produced when one is
-    // configured, else the instance's own version, else the global default
-    // version (instances made with the quick "New" button carry none).
-    let wanted = [
-        inst.loader_profile_id.clone().unwrap_or_default(),
-        inst.version_id.clone(),
-        settings.java_active_version.clone(),
-    ]
-    .into_iter()
-    .map(|v| v.trim().to_string())
-    .find(|v| !v.is_empty())
-    .ok_or_else(|| {
-        format!(
-            "\"{}\" has no Minecraft version yet. Open the instance and pick one first.",
-            inst.name
-        )
-    })?;
-
-    // Every install command (versions, loaders, libraries, assets) writes
-    // into the shared Java root, so that is the `.minecraft` the game is
-    // launched against, with the instance folder as its game directory.
-    // An imported instance that carries its own complete `versions/` tree
-    // (official `.minecraft` / MultiMC imports) keeps launching from itself.
-    let has_profile = |root: &std::path::Path| {
-        root.join("versions")
-            .join(&wanted)
-            .join(format!("{wanted}.json"))
-            .is_file()
-    };
-    let mc_dir = if !has_profile(&shared_root) && has_profile(&game_dir) {
-        game_dir.clone()
-    } else {
-        shared_root.clone()
-    };
-
-    let version_id = wanted;
+    let LaunchTarget { version_id, mc_dir } =
+        launch_target(&inst, &shared_root, &settings.java_active_version)?;
 
     // Instance-level JVM-args preset/custom args (feature 3) come before the
     // caller-supplied `extra_jvm_args` (e.g. the Glacier Client's
@@ -567,14 +542,64 @@ pub async fn launch_java_instance(
     })
 }
 
+/// What an instance launches, and from which Minecraft folder.
+pub(crate) struct LaunchTarget {
+    pub version_id: String,
+    pub mc_dir: PathBuf,
+}
+
+pub(crate) fn launch_target(
+    inst: &gl_java::JavaInstance,
+    shared_root: &std::path::Path,
+    default_version: &str,
+) -> Result<LaunchTarget, String> {
+    // The loader profile the installer produced when one is configured, else
+    // the instance's own version, else the global default version (instances
+    // made with the quick "New" button carry none).
+    let version_id = [
+        inst.loader_profile_id.as_deref().unwrap_or_default(),
+        &inst.version_id,
+        default_version,
+    ]
+    .into_iter()
+    .map(|v| v.trim().to_string())
+    .find(|v| !v.is_empty())
+    .ok_or_else(|| {
+        format!(
+            "\"{}\" has no Minecraft version yet. Open the instance and pick one first.",
+            inst.name
+        )
+    })?;
+
+    // Every install command (versions, loaders, libraries, assets) writes
+    // into the shared Java root, so that is the `.minecraft` the game is
+    // launched against, with the instance folder as its game directory.
+    // An imported instance that carries its own complete `versions/` tree
+    // (official `.minecraft` / MultiMC imports) keeps launching from itself.
+    let own = PathBuf::from(&inst.directory);
+    let has_profile = |root: &std::path::Path| {
+        root.join("versions")
+            .join(&version_id)
+            .join(format!("{version_id}.json"))
+            .is_file()
+    };
+    let mc_dir = if !has_profile(shared_root) && has_profile(&own) {
+        own
+    } else {
+        shared_root.to_path_buf()
+    };
+    Ok(LaunchTarget { version_id, mc_dir })
+}
+
 /// Glacier's runtime folders: the shared one every installer downloads into,
-/// then `<java root>/runtimes`, where earlier builds looked.
-fn runtime_roots(java_root: &std::path::Path) -> Vec<PathBuf> {
-    let mut roots = Vec::with_capacity(2);
+/// then the places earlier builds used.
+pub(crate) fn runtime_roots(java_root: &std::path::Path) -> Vec<PathBuf> {
+    let mut roots = vec![super::runtimes_dir()];
     if let Some(home) = std::env::var_os("USERPROFILE") {
-        roots.push(gl_java::RuntimeDownloadService::default_runtimes_root(
-            std::path::Path::new(&home),
-        ));
+        let fixed = gl_java::RuntimeDownloadService::default_runtimes_root(home.as_ref());
+        if fixed != roots[0] {
+            roots.push(fixed);
+        }
     }
     roots.push(java_root.join("runtimes"));
     roots
@@ -625,7 +650,7 @@ async fn install_vanilla_version(
 /// the Versions panel, and an interrupted install repairs itself. Loader
 /// profiles themselves are never fetched here (their installers own that),
 /// only their libraries.
-async fn ensure_java_version_ready(
+pub(crate) async fn ensure_java_version_ready(
     app: &AppHandle,
     mc_dir: &std::path::Path,
     version_id: &str,
@@ -742,17 +767,18 @@ pub fn java_prelaunch_check(
         &settings.java_runtime_path,
         &runtimes_roots,
         configured_max_ram_mb,
-        available_ram_mb(),
+        ram_mb().map(|(_, available)| available),
         free_disk_bytes(&mc_dir),
     ))
 }
 
-/// Available physical RAM in MB, best-effort. Windows-only raw `kernel32`
+/// Windows-only raw `kernel32`
 /// call, matching the exact pattern already used in
 /// `commands::utilities::win::memory` / `commands::versions::available_free_space`
 /// (no new `sysinfo`/`windows` crate dependency for one call).
 #[cfg(windows)]
-fn available_ram_mb() -> Option<u64> {
+/// Physical memory as `(total, available)` in MB, best-effort.
+pub(crate) fn ram_mb() -> Option<(u64, u64)> {
     #[repr(C)]
     #[allow(non_snake_case, clippy::upper_case_acronyms)]
     struct MEMORYSTATUSEX {
@@ -785,11 +811,14 @@ fn available_ram_mb() -> Option<u64> {
     if ok == 0 {
         return None;
     }
-    Some(status.ullAvailPhys / 1_048_576)
+    Some((
+        status.ullTotalPhys / 1_048_576,
+        status.ullAvailPhys / 1_048_576,
+    ))
 }
 
 #[cfg(not(windows))]
-fn available_ram_mb() -> Option<u64> {
+pub(crate) fn ram_mb() -> Option<(u64, u64)> {
     None
 }
 
@@ -909,6 +938,15 @@ async fn launch_java_with(
     let explicit_java_path = effective_config.java_path.clone().map(PathBuf::from);
     let extra_game_args = effective_config.extra_game_args.clone();
     let auth = resolve_java_auth(&http, &mut settings).await;
+    let discord_place =
+        effective_config
+            .quick_play
+            .as_deref()
+            .map(|target| match target.split_once(':') {
+                Some(("server" | "world", name)) => name.to_string(),
+                Some(("realm", _)) => "Realms".to_string(),
+                _ => target.to_string(),
+            });
     let options = effective_config.into_launch_options(extra_jvm_args, settings.xbox_xuid.clone());
 
     let discord_version_tag = version_id.clone();
@@ -995,7 +1033,9 @@ async fn launch_java_with(
         gl_integrations::discord::Game {
             edition: gl_integrations::discord::Edition::Java,
             detail: gl_integrations::discord::java_version_label(&discord_version_tag),
+            place: discord_place,
         },
+        None,
     );
     emit_status(&app, "running", Some(pid), None);
     if settings.prevent_game_suspend {
@@ -1053,7 +1093,12 @@ pub async fn launch_bedrock_server(
     host: String,
     port: u16,
 ) -> Result<u32, String> {
-    let pid = launch_bedrock_instance(app.clone(), dll_path).await?;
+    let place = if server_name.trim().is_empty() {
+        host.clone()
+    } else {
+        server_name.clone()
+    };
+    let pid = launch_bedrock(app.clone(), dll_path, Some(place)).await?;
 
     if let Err(e) = bedrock_launch::connect_external_server(&server_name, &host, port).await {
         emit_log(
@@ -1072,6 +1117,15 @@ pub async fn launch_bedrock_server(
 pub async fn launch_bedrock_instance(
     app: AppHandle,
     dll_path: Option<String>,
+) -> Result<u32, String> {
+    launch_bedrock(app, dll_path, None).await
+}
+
+/// `place` is the server it joins, for Discord.
+async fn launch_bedrock(
+    app: AppHandle,
+    dll_path: Option<String>,
+    place: Option<String>,
 ) -> Result<u32, String> {
     let settings = gl_settings::load().map_err(|e| {
         gl_settings::user_error::friendly("Could not launch Bedrock", &e.to_string())
@@ -1173,7 +1227,9 @@ pub async fn launch_bedrock_instance(
     }
 
     let client = gl_integrations::discord::bedrock_client_name(dll_path.as_deref());
-    let version = bedrock_launch::installed_version().display_version;
+    let version =
+        bedrock_launch::short_version(&bedrock_launch::installed_version().display_version)
+            .unwrap_or_default();
     super::integrations::discord_playing_until_exit(
         &app,
         "bedrock",
@@ -1185,7 +1241,9 @@ pub async fn launch_bedrock_instance(
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join(" · "),
+            place,
         },
+        Some(client.to_string()),
     );
     if let Some(dll) = dll_path.as_deref() {
         emit_log(

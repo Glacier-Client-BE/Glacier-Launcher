@@ -52,12 +52,12 @@ fn instance_dir(state: &State<'_, AppState>, instance_id: &str) -> Result<PathBu
     Ok(svc.path_for_instance(instance_id, ""))
 }
 
-/// The Minecraft version and loader `instance_id` runs, read from the version
-/// it launches. An error for an instance without a loader: mods can't load there.
-pub(super) fn mod_target(
+/// The version `instance_id` launches, and the Minecraft version behind it
+/// (empty when that can't be told).
+fn launched_version(
     state: &AppState,
     instance_id: &str,
-) -> Result<gl_modpack::ModTarget, String> {
+) -> Result<(gl_java::JavaInstance, String, String), String> {
     let (instance, root) = {
         let svc = state
             .java_instances
@@ -75,14 +75,33 @@ pub(super) fn mod_target(
         .map(|s| s.java_active_version)
         .unwrap_or_default();
     let version = [
-        instance.loader_profile_id.unwrap_or_default(),
-        instance.version_id,
+        instance.loader_profile_id.clone().unwrap_or_default(),
+        instance.version_id.clone(),
         default,
     ]
     .into_iter()
     .map(|v| v.trim().to_string())
     .find(|v| !v.is_empty())
     .unwrap_or_default();
+    let game = gl_java::launcher::read_version_profile(&version, &root)
+        .map(|p| p.jar_version_id)
+        .unwrap_or_else(|_| game_in_version_id(&version));
+    Ok((instance, version, game))
+}
+
+/// The Minecraft version `instance_id` runs.
+pub(super) fn game_version(state: &AppState, instance_id: &str) -> Option<String> {
+    let (_, _, game) = launched_version(state, instance_id).ok()?;
+    (!game.is_empty()).then_some(game)
+}
+
+/// The Minecraft version and loader `instance_id` runs, read from the version
+/// it launches. An error for an instance without a loader: mods can't load there.
+pub(super) fn mod_target(
+    state: &AppState,
+    instance_id: &str,
+) -> Result<gl_modpack::ModTarget, String> {
+    let (instance, version, game) = launched_version(state, instance_id)?;
     let loader = instance
         .loader
         .filter(|l| *l != gl_java::models::ModLoaderKind::Vanilla)
@@ -91,9 +110,6 @@ pub(super) fn mod_target(
         .ok_or(
             "This instance has no mod loader, so mods can't load. Choose one under Loaders first.",
         )?;
-    let game = gl_java::launcher::read_version_profile(&version, &root)
-        .map(|p| p.jar_version_id)
-        .unwrap_or_else(|_| game_in_version_id(&version));
     if game.is_empty() {
         return Err("Choose a Minecraft version for this instance first.".into());
     }
@@ -120,12 +136,7 @@ fn game_in_version_id(id: &str) -> String {
 }
 
 fn runtimes_root(_state: &State<'_, AppState>) -> Result<PathBuf, String> {
-    let home = std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .ok_or_else(|| "could not resolve home directory (USERPROFILE)".to_string())?;
-    Ok(gl_java::RuntimeDownloadService::default_runtimes_root(
-        &home,
-    ))
+    Ok(super::runtimes_dir())
 }
 
 #[tauri::command]
@@ -134,7 +145,11 @@ pub async fn list_java_mods(
     instance_id: String,
 ) -> Result<ModReport, String> {
     let mods_dir = instance_mods_dir(&state, &instance_id)?;
-    Ok(mod_analyzer::analyze_dir(&mods_dir))
+    let mut report = mod_analyzer::analyze_dir(&mods_dir);
+    if let Some(game) = game_version(&state, &instance_id) {
+        mod_analyzer::mark_misfits(&mut report, &game);
+    }
+    Ok(report)
 }
 
 #[tauri::command]
@@ -293,6 +308,24 @@ pub async fn search_modrinth_projects(
 }
 
 /// Gallery and full version list for the project detail view.
+#[tauri::command]
+pub async fn get_modrinth_project(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<gl_modpack::models::MrProject, String> {
+    let ok = !project_id.is_empty()
+        && project_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"!@$().+-_".contains(&b));
+    if !ok {
+        return Err("That is not a Modrinth project.".into());
+    }
+    ModrinthClient::new(state.http.clone())
+        .get_project(&project_id)
+        .await
+        .map_err(|e| format!("Couldn't open {project_id} from Modrinth: {e}"))
+}
+
 #[tauri::command]
 pub async fn get_modrinth_project_details(
     state: State<'_, AppState>,
@@ -566,7 +599,7 @@ pub async fn check_java_mod_updates(
         let prov = provenance
             .mods
             .get(&m.file_name)
-            .filter(|p| matches!(p.source, ModSource::Modrinth));
+            .filter(|p| matches!(p.source, ModSource::Modrinth) && !p.project_id.is_empty());
 
         let latest = if let Some(prov) = prov {
             client

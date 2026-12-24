@@ -28,7 +28,9 @@ pub fn forward_changes(app: tauri::AppHandle) {
     use tauri::{Emitter, Manager};
     let discord = |app: &tauri::AppHandle, settings: &LauncherSettings| {
         if let Some(state) = app.try_state::<crate::state::AppState>() {
-            state.discord.set_enabled(settings.discord_rich_presence);
+            state
+                .discord
+                .configure(super::integrations::discord_config(settings));
         }
     };
     if let Ok(settings) = gl_settings::load() {

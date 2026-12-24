@@ -75,7 +75,7 @@ impl BedrockWorldService {
 
     pub fn delete_world(&self, world_path: &Path) -> Result<()> {
         if world_path.is_dir() {
-            std::fs::remove_dir_all(world_path).ctx(world_path)?;
+            gl_persistence::recycle(world_path).ctx(world_path)?;
         }
         Ok(())
     }

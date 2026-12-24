@@ -1,6 +1,9 @@
 //! Atomic JSON persistence with corrupt-file quarantine and schema versioning
 //! (JsonStore.cs equivalent).
 
+mod recycle;
+pub use recycle::{is_link, recycle};
+
 use std::io::Write;
 use std::path::Path;
 use std::sync::Mutex;

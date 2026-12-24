@@ -372,9 +372,11 @@ impl InstanceService {
         }
         let mut next = list.clone();
         let removed = next.remove(pos);
+        // The files first: if Windows refuses, the instance stays listed.
+        let dir = Path::new(&removed.directory);
+        gl_persistence::recycle(dir).map_err(|e| JavaError::Other(e.to_string()))?;
         save_index(&self.index_path, &next)?;
         *list = next;
-        let _ = std::fs::remove_dir_all(&removed.directory);
         Ok(true)
     }
 

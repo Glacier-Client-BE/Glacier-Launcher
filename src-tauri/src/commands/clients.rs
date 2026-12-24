@@ -52,7 +52,7 @@ pub async fn fetch_levilamina_release(
 ) -> Result<LeviLaminaRelease, String> {
     gl_clients::levilamina::fetch_latest_release(&state.http)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(levilamina_error)
 }
 
 #[tauri::command]
@@ -66,6 +66,59 @@ pub async fn check_flarial_dll_up_to_date(
     let local =
         gl_clients::flarial::local_hash(&PathBuf::from(dll_path)).map_err(|e| e.to_string())?;
     Ok(gl_clients::flarial::is_up_to_date(&local, &remote))
+}
+
+#[derive(serde::Serialize)]
+pub struct ClientSupport {
+    /// `None` when the client's makers don't publish it, or it can't be read.
+    supported: Option<bool>,
+    /// The Minecraft versions it works with, newest first.
+    versions: Vec<String>,
+    /// The Minecraft that is installed, for example "1.26.71".
+    installed: String,
+}
+
+/// Whether a client works with the installed Minecraft, by what its own makers
+/// publish. Only Flarial and LeviLamina do; for the rest nothing is claimed.
+#[tauri::command]
+pub async fn client_support(
+    state: State<'_, AppState>,
+    client: String,
+) -> Result<ClientSupport, String> {
+    let package = gl_launch::bedrock::installed_version();
+    let short = gl_launch::bedrock::short_version(&package.display_version);
+    let mut out = ClientSupport {
+        supported: None,
+        versions: Vec::new(),
+        installed: short.clone().unwrap_or_default(),
+    };
+    // Clients are made for the release; nobody lists Preview builds.
+    if !package.installed || package.is_preview {
+        return Ok(out);
+    }
+    match client.as_str() {
+        "flarial" => {
+            let url = gl_clients::flarial::SUPPORTED_URL;
+            if let Ok(list) = gl_clients::github::get_text_cached(&state.http, url).await {
+                out.supported = gl_clients::flarial::supports(&list, &package.display_version);
+                out.versions = serde_json::from_str(&list).unwrap_or_default();
+                out.versions.reverse();
+            }
+        }
+        "levilamina" => {
+            let versions = list_levilamina_versions(state).await?;
+            let target = versions
+                .into_iter()
+                .find(|v| v.installed)
+                .and_then(|v| v.minecraft);
+            if let (Some(target), Some(short)) = (target, short) {
+                out.supported = Some(target == short);
+                out.versions = vec![target];
+            }
+        }
+        _ => {}
+    }
+    Ok(out)
 }
 
 fn flarial_path(state: &AppState) -> PathBuf {
@@ -422,34 +475,124 @@ fn levilamina_dir(state: &AppState) -> PathBuf {
     state.clients_dir.join("LeviLamina")
 }
 
-/// Downloads the latest LeviLamina release archive and extracts it in place.
+/// The message alone for errors written for the user, without the type prefix.
+fn levilamina_error(error: gl_clients::ClientsError) -> String {
+    match error {
+        gl_clients::ClientsError::InvalidInput(message) => message,
+        other => format!("Couldn't get the LeviLamina releases: {other}"),
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct LeviLaminaVersion {
+    version: String,
+    published_at: String,
+    prerelease: bool,
+    installed: bool,
+    minecraft: Option<String>,
+}
+
+/// Every LeviLamina release that has a client build, newest first.
+#[tauri::command]
+pub async fn list_levilamina_versions(
+    state: State<'_, AppState>,
+) -> Result<Vec<LeviLaminaVersion>, String> {
+    use gl_clients::levilamina as lamina;
+
+    let releases = lamina::fetch_release_list(&state.http)
+        .await
+        .map_err(levilamina_error)?;
+    // Only the mod registry says which Minecraft a release is for. The list is
+    // still useful without it.
+    let registry = gl_clients::levilamina_mods::detail_url("LiteLDev", "LeviLamina");
+    let targets = gl_clients::github::get_text_cached(&state.http, &registry)
+        .await
+        .map(|body| lamina::parse_minecraft_targets(&body))
+        .unwrap_or_default();
+    let installed = lamina::installed_version(&levilamina_dir(&state));
+
+    Ok(releases
+        .into_iter()
+        .map(|r| LeviLaminaVersion {
+            installed: installed
+                .as_deref()
+                .is_some_and(|tag| tag.eq_ignore_ascii_case(&r.tag)),
+            minecraft: targets.get(&lamina::version_key(&r.tag)).cloned(),
+            version: r.tag,
+            published_at: r.published_at,
+            prerelease: r.prerelease,
+        })
+        .collect())
+}
+
+#[derive(serde::Serialize)]
+pub struct LeviLaminaVersionStatus {
+    installed: Option<String>,
+    /// The player picked this version, so updates leave it alone.
+    pinned: bool,
+}
+
+#[tauri::command]
+pub fn levilamina_version_status(state: State<'_, AppState>) -> LeviLaminaVersionStatus {
+    let dir = levilamina_dir(&state);
+    LeviLaminaVersionStatus {
+        installed: gl_clients::levilamina::installed_version(&dir),
+        pinned: gl_clients::levilamina::is_pinned(&dir),
+    }
+}
+
+/// Downloads a LeviLamina release archive (the newest one when `version` is
+/// not given) and extracts it in place. Choosing an older version pins it;
+/// installing the newest unpins.
 /// Mirrors the download half of `LeviLaminaService.InstallOrUpdateAsync`;
 /// injection itself is `gl-injection`'s job, invoked separately.
 #[tauri::command]
-pub async fn download_levilamina_client(state: State<'_, AppState>) -> Result<String, String> {
-    let release = gl_clients::levilamina::fetch_latest_release(&state.http)
-        .await
-        .map_err(|e| e.to_string())?;
-    if release.zip_url.is_empty() {
+pub async fn download_levilamina_client(
+    state: State<'_, AppState>,
+    version: Option<String>,
+) -> Result<String, String> {
+    use gl_clients::levilamina as lamina;
+
+    let (tag, zip_url, pin) = match version {
+        Some(wanted) => {
+            let releases = lamina::fetch_release_list(&state.http)
+                .await
+                .map_err(levilamina_error)?;
+            let release = releases
+                .iter()
+                .find(|r| r.tag == wanted)
+                .ok_or("That LeviLamina version is not available.")?;
+            let pin = !lamina::is_newest(&releases, &release.tag);
+            (release.tag.clone(), release.zip_url.clone(), pin)
+        }
+        None => {
+            let release = lamina::fetch_latest_release(&state.http)
+                .await
+                .map_err(levilamina_error)?;
+            (release.tag, release.zip_url, false)
+        }
+    };
+    if zip_url.is_empty() {
         return Err("No Windows release asset found for LeviLamina.".into());
     }
 
     let dir = levilamina_dir(&state);
-    let zip_path = dir.join(format!("{}.zip", release.tag));
+    let file_name = format!("{tag}.zip");
+    let zip_path = dir.join(super::safe_file_name(&file_name)?);
 
-    let req =
-        gl_download::DownloadRequest::new(&release.zip_url, &zip_path).with_label("LeviLamina");
+    let req = gl_download::DownloadRequest::new(&zip_url, &zip_path).with_label("LeviLamina");
     let handle = state.downloads.submit(req);
     handle
         .join()
         .await
         .map_err(|e| friendly_download_error(&e, "LeviLamina"))?;
 
-    extract_zip(&zip_path, &dir).map_err(|e| e.to_string())?;
+    let extracted = extract_zip(&zip_path, &dir);
     let _ = std::fs::remove_file(&zip_path);
-    std::fs::write(dir.join(".version"), &release.tag).map_err(|e| e.to_string())?;
+    extracted.map_err(|e| friendly_file_error(&e, "LeviLamina"))?;
+    lamina::record_install(&dir, &tag, pin).map_err(|e| e.to_string())?;
 
-    gl_clients::levilamina::find_loader_dll(&dir)
+    lamina::find_loader_dll(&dir)
         .map(|p| p.to_string_lossy().into_owned())
         .ok_or_else(|| "LeviLamina archive did not contain a loader DLL.".to_string())
 }
@@ -464,20 +607,27 @@ pub fn levilamina_client_installed(state: State<'_, AppState>) -> bool {
 /// installed reports not-up-to-date, and a failed release fetch fails
 /// closed (reports not-up-to-date) exactly like the C# `catch { return
 /// false; }` - unlike OderSo's fail-open, this one nags on network errors.
+/// A version the player picked counts as up to date.
 #[tauri::command]
 pub async fn check_levilamina_up_to_date(state: State<'_, AppState>) -> Result<bool, String> {
     let dir = levilamina_dir(&state);
-    let version_path = dir.join(".version");
-    if !version_path.is_file() {
+    let Some(local_tag) = gl_clients::levilamina::installed_version(&dir) else {
         return Ok(false);
-    }
-    let local_tag = std::fs::read_to_string(&version_path).unwrap_or_default();
-    let local_tag = local_tag.trim();
-
-    Ok(gl_clients::levilamina::fetch_latest_release(&state.http)
-        .await
-        .map(|release| gl_clients::levilamina::is_up_to_date(local_tag, &release.tag))
-        .unwrap_or(false))
+    };
+    let pinned = gl_clients::levilamina::is_pinned(&dir);
+    // A pinned version needs no network call.
+    let newest = if pinned {
+        None
+    } else {
+        gl_clients::levilamina::fetch_latest_release(&state.http)
+            .await
+            .ok()
+    };
+    Ok(gl_clients::levilamina::reports_up_to_date(
+        &local_tag,
+        newest.as_ref().map(|r| r.tag.as_str()),
+        pinned,
+    ))
 }
 
 /// Returns the on-disk path to the installed LeviLamina loader DLL.
@@ -493,6 +643,14 @@ pub async fn levilamina_client_path(state: State<'_, AppState>) -> Result<String
 pub async fn delete_levilamina_client(state: State<'_, AppState>) -> Result<(), String> {
     let dir = levilamina_dir(&state);
     if dir.exists() {
+        // The player's mods go to the Recycle Bin, not down with the loader.
+        for mods in ["plugins", "plugins_disabled", "old_mods"] {
+            let mods = dir.join(mods);
+            if std::fs::read_dir(&mods).is_ok_and(|mut entries| entries.next().is_some()) {
+                gl_persistence::recycle(&mods)
+                    .map_err(|e| format!("Couldn't remove LeviLamina's mods: {e}"))?;
+            }
+        }
         std::fs::remove_dir_all(&dir).map_err(|e| friendly_file_error(&e, "LeviLamina"))?;
     }
     Ok(())
@@ -502,7 +660,9 @@ fn extract_zip(zip_path: &std::path::Path, dest_dir: &std::path::Path) -> std::i
     let file = std::fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    archive
-        .extract(dest_dir)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    // Keeps the I/O kind, so a file the game holds open is reported as such.
+    archive.extract(dest_dir).map_err(|e| match e {
+        zip::result::ZipError::Io(io) => io,
+        other => std::io::Error::new(std::io::ErrorKind::InvalidData, other),
+    })
 }

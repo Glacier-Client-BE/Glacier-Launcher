@@ -360,9 +360,16 @@ impl DownloadQueue {
             let reg = self.registry.lock().unwrap_or_else(|e| e.into_inner());
             reg.iter()
                 .find(|r| r.id == id && matches!(r.watch.borrow().status, DownloadStatus::Paused))
-                .map(|r| r.req.clone())
+                .map(|r| (r.req.clone(), r.watch.borrow().total_bytes))
         };
-        let Some(req) = req else { return false };
+        let Some((mut req, total)) = req else {
+            return false;
+        };
+        // With mirrors, the size tells whether another address may continue
+        // the partial file.
+        if !req.mirrors.is_empty() && req.known_total_bytes.is_none() && total > 0 {
+            req.known_total_bytes = Some(total);
+        }
         self.remove(id);
         self.submit(req);
         true
@@ -794,5 +801,29 @@ mod tests {
         let entries = queue.active_entries();
         let entry = entries.iter().find(|e| e.id == id).unwrap();
         assert_eq!(entry.status, DownloadStatus::Failed);
+    }
+
+    #[tokio::test]
+    async fn a_history_file_from_before_mirrors_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloads.json");
+        std::fs::write(
+            &path,
+            r#"[{"id":"00000000-0000-0000-0000-000000000001","label":"a","status":"Failed",
+                "progress":0.5,"downloaded_bytes":5,"total_bytes":10,"error":"x",
+                "finished_at_unix_ms":1,
+                "req":{"url":"https://example.invalid/a","destination":"a.bin",
+                       "expected_sha256":null,"known_total_bytes":null,
+                       "max_attempts":3,"label":null}}]"#,
+        )
+        .unwrap();
+        let queue = DownloadQueue::with_history(
+            DownloadClient::from_client(reqwest::Client::new()),
+            1,
+            path,
+        );
+        assert_eq!(queue.active_entries().len(), 1);
+        let reg = queue.registry.lock().unwrap();
+        assert!(reg[0].req.mirrors.is_empty());
     }
 }

@@ -15,6 +15,7 @@
 //! [`connect_external_server`].
 
 use crate::error::{LaunchError, Result};
+use crate::menu_signal::{self, MenuWatch, Ready};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -34,11 +35,11 @@ pub const GAME_EXE_NAME: &str = "Minecraft.Windows.exe";
 /// signal in [`launch`].
 const GAME_WINDOW_CLASS: &str = "Bedrock";
 
-/// Longest we will wait for the game's window before falling back to a fixed
+/// Longest we will wait for the game to be ready before falling back to a fixed
 /// delay. Generous because a cold/slow machine can take a while to reach the
 /// main menu, and the fallback path below is what runs if this is ever too
 /// short.
-const WINDOW_READY_TIMEOUT: Duration = Duration::from_secs(45);
+const READY_TIMEOUT: Duration = Duration::from_secs(90);
 const WINDOW_POLL_INTERVAL: Duration = Duration::from_millis(120);
 
 #[derive(Debug, Clone)]
@@ -255,6 +256,14 @@ pub fn installed_version() -> InstalledBedrockVersion {
             display_version: String::new(),
             is_preview: false,
         })
+}
+
+/// The package version `1.26.7101.0` is Minecraft 1.26.71.
+pub fn short_version(package: &str) -> Option<String> {
+    let mut parts = package.split('.');
+    let (major, minor) = (parts.next()?, parts.next()?);
+    let build: u32 = parts.next()?.parse().ok()?;
+    Some(format!("{major}.{minor}.{}", build / 100))
 }
 
 /// Finds the running Minecraft process, optionally constrained to a package
@@ -528,6 +537,10 @@ pub async fn launch(
 
     let family = Some(package.family_name.as_str());
     let already_running = find_game_process_for(family).is_some();
+    // A running game gives no loading signal any more; its window decides.
+    let watch = (dll_path.is_some() && !already_running)
+        .then(|| MenuWatch::start(&menu_signal::data_folders()))
+        .flatten();
     let pid = start_minecraft(&package).await?;
 
     let Some(dll_path) = dll_path else {
@@ -538,34 +551,23 @@ pub async fn launch(
         });
     };
 
-    // Readiness wait, modeled on Flarial's own official launcher
-    // (`Flarial.Runtime/Game/Minecraft.Bootstrap.cs::Launch`): the game's
-    // main window only becomes visible once its script engine has finished
-    // booting, which is what actually determines whether injection is safe
-    // - a fixed delay before this was a guess at that moment, too short on a
-    // slow machine and wasted time on a fast one. `injection_delay_ms`
-    // (still a user-facing setting) is kept as a MINIMUM wait, so a value the
-    // user set for a specific reason (e.g. a client that wants extra time
-    // after menu load) is still honored on top of the readiness signal.
-    let window_ready = tokio::task::spawn_blocking(move || {
-        gl_injection::wait_for_target_window(
-            pid,
-            GAME_WINDOW_CLASS,
-            WINDOW_READY_TIMEOUT,
+    // `injection_delay_ms` is the user's own minimum on top of the signal.
+    let ready = tokio::task::spawn_blocking(move || {
+        menu_signal::wait_until_ready(
+            watch.as_ref(),
+            READY_TIMEOUT,
             WINDOW_POLL_INTERVAL,
+            || gl_injection::is_target_window_visible(pid, GAME_WINDOW_CLASS),
+            || gl_injection::process_is_alive(pid),
         )
     })
     .await
-    .unwrap_or(false);
-
+    .unwrap_or(Ready::TimedOut);
+    tracing::info!(?ready, "Bedrock readiness");
     if injection_delay_ms > 0 {
         sleep(Duration::from_millis(injection_delay_ms)).await;
-    } else if !window_ready {
-        // Neither a configured delay nor a confirmed-visible window: give the
-        // game a short grace period rather than injecting the instant the
-        // process object exists, which is well before it can safely load a
-        // client DLL. This mirrors the floor the old fixed-delay code
-        // effectively provided.
+    } else if ready == Ready::TimedOut {
+        // No sign at all: a short grace rather than injecting blindly.
         sleep(Duration::from_millis(1500)).await;
     }
 
@@ -600,5 +602,7 @@ mod tests {
         );
         assert_eq!(v("Microsoft.MinecraftUWP_1.0.0.0_x64__someoneelse"), None);
         assert_eq!(v("Microsoft.MinecraftUWP"), None);
+        assert_eq!(short_version("1.26.7101.0").as_deref(), Some("1.26.71"));
+        assert_eq!(short_version(""), None);
     }
 }

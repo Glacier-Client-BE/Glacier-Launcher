@@ -80,7 +80,7 @@ impl BedrockScreenshotService {
 
     pub fn delete_file(&self, path: &Path) -> Result<()> {
         if path.is_file() {
-            std::fs::remove_file(path).ctx(path)?;
+            gl_persistence::recycle(path).ctx(path)?;
         }
         Ok(())
     }

@@ -16,14 +16,16 @@ use crate::util::write_atomic;
 
 pub const VSYNC_KEY: &str = "gfx_vsync";
 pub const RENDER_DISTANCE_KEY: &str = "gfx_viewdistance";
-pub const GUI_SCALE_KEY: &str = "gfx_gui_scale";
-/// Unverified key name: Bedrock's options.txt FPS-cap key is not confirmed
-/// against a live file yet. Minecraft ignores unknown keys, so a wrong name
-/// is harmless but has no visible effect until corrected.
-pub const FPS_CAP_KEY: &str = "gfx_maxfps";
+/// Bedrock stores an offset from its automatic GUI scale, not a scale.
+pub const GUI_SCALE_KEY: &str = "gfx_guiscale_offset";
+/// 0 is taken to mean unlimited.
+pub const FPS_CAP_KEY: &str = "gfx_max_framerate";
+/// The render distance in the file is in blocks.
+const BLOCKS_PER_CHUNK: u32 = 16;
 
 pub const RENDER_DISTANCE_RANGE: std::ops::RangeInclusive<u32> = 2..=32;
-pub const GUI_SCALE_RANGE: std::ops::RangeInclusive<u32> = 0..=4;
+/// How many steps smaller than automatic. Not verified beyond 1 in a live file.
+pub const GUI_SCALE_RANGE: std::ops::RangeInclusive<u32> = 0..=2;
 pub const FPS_CAP_RANGE: std::ops::RangeInclusive<u32> = 10..=500;
 
 /// Quick toggles from the Options tab. `None` means "leave that key alone".
@@ -46,9 +48,9 @@ pub fn quick_settings_changes(
         out.insert(VSYNC_KEY.to_string(), if v { "1" } else { "0" }.to_string());
     }
     if let Some(n) = q.fps_cap {
-        if !FPS_CAP_RANGE.contains(&n) {
+        if n != 0 && !FPS_CAP_RANGE.contains(&n) {
             return Err(format!(
-                "FPS cap must be between {} and {}.",
+                "FPS cap must be 0 (unlimited) or between {} and {}.",
                 FPS_CAP_RANGE.start(),
                 FPS_CAP_RANGE.end()
             ));
@@ -63,17 +65,25 @@ pub fn quick_settings_changes(
                 RENDER_DISTANCE_RANGE.end()
             ));
         }
-        out.insert(RENDER_DISTANCE_KEY.to_string(), n.to_string());
+        out.insert(
+            RENDER_DISTANCE_KEY.to_string(),
+            (n * BLOCKS_PER_CHUNK).to_string(),
+        );
     }
     if let Some(n) = q.gui_scale {
         if !GUI_SCALE_RANGE.contains(&n) {
             return Err(format!(
-                "GUI scale must be between {} and {} (0 = auto).",
+                "GUI scale must be {} to {} steps below automatic.",
                 GUI_SCALE_RANGE.start(),
                 GUI_SCALE_RANGE.end()
             ));
         }
-        out.insert(GUI_SCALE_KEY.to_string(), n.to_string());
+        let offset = if n == 0 {
+            "0".to_string()
+        } else {
+            format!("-{n}")
+        };
+        out.insert(GUI_SCALE_KEY.to_string(), offset);
     }
     Ok(out)
 }
@@ -138,6 +148,14 @@ fn known_keys() -> &'static [(&'static str, Meta)] {
         ("gfx_field_of_view", meta("Field of view", "Video", "")),
         ("gfx_fov", meta("Field of view", "Video", "")),
         ("gfx_gui_scale", meta("GUI scale", "Interface", "")),
+        (
+            "gfx_guiscale_offset",
+            meta("GUI scale offset", "Interface", ""),
+        ),
+        (
+            "gfx_max_framerate",
+            meta("FPS limit", "Video", "0 = unlimited."),
+        ),
         ("gui_scale", meta("GUI scale", "Interface", "")),
         (
             "gfx_gui_scale_offset",
@@ -407,5 +425,39 @@ fn prettify(key: &str) -> String {
     match chars.next() {
         Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
         None => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quick_settings_use_the_names_and_units_of_the_live_file() {
+        let changes = quick_settings_changes(&QuickSettings {
+            vsync: Some(false),
+            fps_cap: Some(60),
+            render_distance: Some(8),
+            gui_scale: Some(1),
+        })
+        .unwrap();
+        assert_eq!(changes["gfx_vsync"], "0");
+        assert_eq!(changes["gfx_max_framerate"], "60");
+        assert_eq!(changes["gfx_viewdistance"], "128");
+        assert_eq!(changes["gfx_guiscale_offset"], "-1");
+    }
+
+    #[test]
+    fn quick_settings_accept_unlimited_and_refuse_out_of_range() {
+        let one = |fps_cap, render_distance| {
+            quick_settings_changes(&QuickSettings {
+                fps_cap,
+                render_distance,
+                ..Default::default()
+            })
+        };
+        assert_eq!(one(Some(0), None).unwrap()["gfx_max_framerate"], "0");
+        assert!(one(Some(5), None).is_err());
+        assert!(one(None, Some(128)).is_err());
     }
 }

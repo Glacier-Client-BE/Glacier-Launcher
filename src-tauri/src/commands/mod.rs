@@ -9,6 +9,7 @@ pub mod bedrock_addons;
 pub mod client_library;
 pub mod clients;
 pub mod console;
+pub mod crash_fix;
 pub mod data_move;
 pub mod downloads;
 pub mod glacier_client;
@@ -38,10 +39,12 @@ pub mod logs;
 pub mod modpack;
 pub mod notifications;
 pub mod pack_tools;
+pub mod repair;
 pub mod servers;
 pub mod settings;
 pub mod shaders;
 pub mod skins;
+pub mod storage;
 pub mod sync_packs;
 pub mod system;
 pub mod theme;
@@ -50,6 +53,11 @@ pub mod tweaks;
 pub mod update;
 pub mod utilities;
 pub mod versions;
+
+/// Where Glacier keeps the Java it downloads. Follows a moved data folder.
+pub(crate) fn runtimes_dir() -> std::path::PathBuf {
+    gl_settings::launcher_root().join("runtimes")
+}
 
 /// Rejects remote- or frontend-supplied file names that would escape the directory they are joined onto.
 pub fn safe_file_name(name: &str) -> Result<&str, String> {

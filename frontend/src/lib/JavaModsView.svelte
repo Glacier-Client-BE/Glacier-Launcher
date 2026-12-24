@@ -1,7 +1,8 @@
 <script lang="ts">
   import { t } from './i18nStore.svelte'
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
+  import { listen } from '@tauri-apps/api/event'
   import { patchSettings } from './settingsStore'
   import { open, save } from '@tauri-apps/plugin-dialog'
   import PanelHeader from './components/PanelHeader.svelte'
@@ -57,6 +58,9 @@
     required_deps: string[]
     loader: string
     disabled: boolean
+    version: string
+    minecraft: string[]
+    made_for: string | null
   }
   type ModReport = { mods: ModInfo[]; warnings: string[] }
 
@@ -210,6 +214,7 @@
           pendingFileDeletes.delete(pack.path)
         }
         await loadJavaDatapacks()
+        await loadInstalledPacks()
       },
     })
   }
@@ -255,6 +260,7 @@
     { key: 'modpack', label: 'Modpacks', icon: 'fa-solid fa-cubes' },
     { key: 'resourcepack', label: 'Resource Packs', icon: 'fa-solid fa-palette' },
     { key: 'shader', label: 'Shaders', icon: 'fa-solid fa-droplet' },
+    { key: 'datapack', label: 'Datapacks', icon: 'fa-solid fa-cubes-stacked' },
   ]
 
   type CfAddon = {
@@ -436,6 +442,8 @@ await loadMods()
   let mrError = $state('')
   let mrHasSearched = $state(false)
   let mrResults = $state<MrProject[]>([])
+  /** The type the listed results were searched as: Modrinth calls a datapack hit a "mod". */
+  let mrResultsType = $state('mod')
   let mrTotalCount = $state(0)
   /** Filters of the last first-page search. */
   let mrSearchedSig = ''
@@ -500,6 +508,7 @@ await loadMods()
     const offset = loadMore ? mrResults.length : 0
     if (!loadMore) {
       mrSearchedSig = sig
+      mrResultsType = args.projectType
       mrResults = []
       mrTotalCount = 0
     }
@@ -622,6 +631,17 @@ await loadMods()
     detailsError = ''
   }
 
+  /** `project:<slug>` (an install link) opens that project's page. */
+  async function openLinkedProject(slug: string) {
+    try {
+      openDetails(await invoke<MrProject>('get_modrinth_project', { projectId: slug }))
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  }
+  // svelte-ignore state_referenced_locally
+  if (initialTab.startsWith('project:')) void openLinkedProject(initialTab.slice(8))
+
   async function showDetails(view: 'gallery' | 'versions') {
     const pid = detailProject?.id
     if (!pid) return
@@ -644,7 +664,160 @@ await loadMods()
     const project = detailProject
     if (!project) return
     detailProject = null
-    void openDependencyModal(project)
+    const kind = packKind(project)
+    if (kind) startPackInstall(project, kind)
+    else void openDependencyModal(project)
+  }
+
+  // ── Resource packs, shaders and datapacks from Modrinth ──────────────────
+  type PackKind = 'resourcepack' | 'shader' | 'datapack'
+  type InstalledPack = { project_id: string; folder: string; file_name: string }
+  type InstallPackResult = { file_name: string; replaced: boolean; note: string | null }
+
+  function packKind(p: MrProject): PackKind | null {
+    if (mrResultsType === 'resourcepack' || mrResultsType === 'shader' || mrResultsType === 'datapack') return mrResultsType
+    return p.project_type === 'resourcepack' || p.project_type === 'shader' ? p.project_type : null
+  }
+
+  let installedPacks = $state<InstalledPack[]>([])
+  let packWorlds = $state<string[]>([])
+  /** Running installs, keyed `instanceId:projectId`. */
+  let packBusy = $state<Record<string, boolean>>({})
+  let packFiles = $state<Record<string, string>>({})
+  let packProgress = $state<Record<string, number>>({})
+  let worldPick = $state<MrProject | null>(null)
+  let pickedWorld = $state('')
+  let anywayPick = $state<{ project: MrProject; message: string } | null>(null)
+  let needsShaderMod = $state(false)
+
+  const busyKey = (projectId: string) => `${activeInstanceId}:${projectId}`
+  const worldHasPack = (projectId: string, world: string) =>
+    installedPacks.some((p) => p.project_id === projectId && p.folder === `saves/${world}/datapacks`)
+  function packInstalled(projectId: string, kind: PackKind): boolean {
+    // A datapack is per world: keep offering it while some world lacks it.
+    if (kind === 'datapack') return packWorlds.length > 0 && packWorlds.every((w) => worldHasPack(projectId, w))
+    return installedPacks.some((p) => p.project_id === projectId && !p.folder.startsWith('saves/'))
+  }
+
+  async function loadInstalledPacks() {
+    const id = activeInstanceId
+    if (!id) return
+    const [packs, worlds] = await Promise.all([
+      invoke<InstalledPack[]>('list_installed_java_packs', { instanceId: id }).catch(() => []),
+      invoke<string[]>('list_java_pack_worlds', { instanceId: id }).catch(() => []),
+    ])
+    if (id !== activeInstanceId) return
+    installedPacks = packs
+    packWorlds = worlds
+  }
+
+  $effect(() => {
+    void activeInstanceId
+    void mrResultsType
+    untrack(() => void loadInstalledPacks())
+  })
+
+  onMount(() => {
+    const unlisten = [
+      listen<{ project_id: string; file_name: string }>('java-pack-download', (e) => {
+        packFiles = { ...packFiles, [e.payload.file_name]: e.payload.project_id }
+      }),
+      listen<{ label: string; progress: number }[]>('downloads-changed', (e) => {
+        for (const d of e.payload) {
+          const project = packFiles[d.label]
+          if (project) packProgress[project] = d.progress
+        }
+      }),
+    ]
+    return () => unlisten.forEach((u) => void u.then((stop) => stop()))
+  })
+
+  async function startPackInstall(project: MrProject, kind: PackKind) {
+    if (!activeInstanceId) return
+    if (kind !== 'datapack') {
+      void installPack(project, kind)
+      return
+    }
+    await loadInstalledPacks()
+    pickedWorld = packWorlds.find((w) => !worldHasPack(project.id, w)) ?? ''
+    worldPick = project
+  }
+
+  function confirmWorld() {
+    const project = worldPick
+    if (!project || !pickedWorld) return
+    worldPick = null
+    void installPack(project, 'datapack', { world: pickedWorld })
+  }
+
+  async function installPack(
+    project: MrProject,
+    kind: PackKind,
+    extra: { versionId?: string; world?: string } = {},
+  ) {
+    const instanceId = activeInstanceId
+    const key = busyKey(project.id)
+    if (!instanceId || packBusy[key]) return
+    packBusy[key] = true
+    packProgress[project.id] = 0
+    try {
+      const res = await invoke<InstallPackResult>('install_java_pack', {
+        instanceId,
+        projectId: project.id,
+        kind,
+        versionId: extra.versionId ?? null,
+        world: extra.world ?? null,
+      })
+      onToast?.(t('toast.installedName', { name: project.title }), 'success')
+      if (res.note?.includes('Iris')) needsShaderMod = true
+      else if (res.note) onToast?.(res.note, 'info')
+      await loadInstalledPacks()
+      void loadPacks()
+    } catch (e) {
+      if (kind === 'resourcepack' && !extra.versionId && String(e).startsWith('No version for Minecraft')) {
+        anywayPick = { project, message: String(e) }
+      } else {
+        onToast?.(t('toast.failedToInstallName', { name: project.title, error: String(e) }), 'error')
+      }
+    } finally {
+      delete packBusy[key]
+    }
+  }
+
+  async function installAnyway() {
+    const pick = anywayPick
+    if (!pick) return
+    anywayPick = null
+    try {
+      const versionId = await invoke<string>('latest_java_pack_version', {
+        projectId: pick.project.id,
+        kind: 'resourcepack',
+      })
+      await installPack(pick.project, 'resourcepack', { versionId })
+    } catch (e) {
+      onToast?.(t('toast.failedToInstallName', { name: pick.project.title, error: String(e) }), 'error')
+    }
+  }
+
+  function installShaderMod() {
+    needsShaderMod = false
+    if (target.loader === 'vanilla') {
+      javaModsTab = 'loaders'
+      return
+    }
+    // Iris has no Forge build; Oculus is its Forge port.
+    const forge = target.loader === 'forge'
+    void openDependencyModal({
+      id: forge ? 'oculus' : 'iris',
+      slug: forge ? 'oculus' : 'iris',
+      title: forge ? 'Oculus' : 'Iris Shaders',
+      author: '',
+      description: '',
+      icon_url: '',
+      downloads: 0,
+      project_type: 'mod',
+      category_name: null,
+    })
   }
 
   // Feature 17: starred/favorited mod project ids, persisted in settings.
@@ -835,6 +1008,29 @@ await loadMods()
     } finally {
       checkingUpdates = false
       void loadModSnapshots()
+    }
+  }
+
+  /** Files a fitting version was looked for and not found. */
+  let noFitting = $state<Set<string>>(new Set())
+  let findingFor = $state('')
+
+  // The update check already asks for the instance's Minecraft version and loader.
+  async function findFittingVersion(mod: ModInfo) {
+    const id = activeInstanceId
+    if (!id || findingFor || checkingUpdates) return
+    findingFor = mod.file_name
+    try {
+      const found = await invoke<ModUpdateInfo[]>('check_java_mod_updates', { instanceId: id })
+      if (id !== activeInstanceId) return
+      modUpdates = found
+      // The check covers the whole folder, so it answers for every mod at once.
+      const updatable = new Set(found.map((u) => u.file_name))
+      noFitting = new Set(report.mods.filter((m) => misfit(m) && !updatable.has(m.file_name)).map((m) => m.file_name))
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    } finally {
+      findingFor = ''
     }
   }
 
@@ -1170,6 +1366,7 @@ await loadMods()
           pendingFileDeletes.delete(pack.path)
         }
         await loadPacksInner()
+        await loadInstalledPacks()
       },
     })
   }
@@ -1298,14 +1495,17 @@ await loadMods()
   // Installed-mods tab: filter (All / On / Off, plus Updates once an update
   // check has produced results) and sort (mods with an update first, then by
   // name). Both are derived from state; nothing here writes state it reads.
-  type ModsFilter = 'all' | 'on' | 'off' | 'updates'
+  type ModsFilter = 'all' | 'on' | 'off' | 'updates' | 'misfit'
   let modsFilter = $state<ModsFilter>('all')
   const updateFileNames = $derived(new Set(modUpdates.map((u) => u.file_name)))
+  const misfit = (m: ModInfo) => !!m.made_for && !m.disabled
+  const misfitCount = $derived(report.mods.filter(misfit).length)
   const visibleInstalledMods = $derived.by(() => {
     const list = report.mods.filter((m) => {
       if (modsFilter === 'on') return !m.disabled
       if (modsFilter === 'off') return m.disabled
       if (modsFilter === 'updates') return updateFileNames.has(m.file_name)
+      if (modsFilter === 'misfit') return misfit(m)
       return true
     })
     list.sort((a, b) => {
@@ -1361,6 +1561,9 @@ await loadMods()
   $effect(() => {
     activeInstanceId
     untrack(() => {
+      noFitting = new Set()
+      modUpdates = []
+      modsFilter = 'all'
       void loadMods(false)
       loadScreenshotCount()
       loadPacks()
@@ -1770,6 +1973,14 @@ await loadMods()
           </button>
         </div>
       {:else}
+        {#if misfitCount > 1}
+          <div class="jm-misfit-line" role="status">
+            <span>{misfitCount} mods are made for another Minecraft version</span>
+            <button type="button" class="btn-sm" aria-pressed={modsFilter === 'misfit'} onclick={() => (modsFilter = modsFilter === 'misfit' ? 'all' : 'misfit')}>
+              {modsFilter === 'misfit' ? 'Show all mods' : 'Show only those'}
+            </button>
+          </div>
+        {/if}
         <div class="jm-filter-row">
           <div class="inst-seg" role="group" aria-label="Filter installed mods">
             <button
@@ -1811,15 +2022,19 @@ await loadMods()
                   ? 'No mods are turned off'
                   : modsFilter === 'updates'
                     ? 'No updates are available'
-                    : 'No mods to show'}
+                    : modsFilter === 'misfit'
+                      ? 'Every mod that is on fits this version'
+                      : 'No mods to show'}
             </span>
             <button type="button" class="btn-sm" onclick={() => (modsFilter = 'all')}>Show all mods</button>
           </div>
         {:else}
         <div class="version-list jm-inst-list" class:jm-grid={javaModsViewMode === 'grid'}>
         {#each visibleInstalledMods as mod (mod.file_name)}
+          {@const fix = modUpdates.find((u) => u.file_name === mod.file_name)}
           <div
             class="version-row jm-mod-row"
+            class:jm-has-misfit={misfit(mod)}
             class:jm-selected={modSelectMode && selectedModFiles.has(mod.file_name)}
           >
             {#if modSelectMode}
@@ -1843,6 +2058,24 @@ await loadMods()
               <span class="version-sub" data-tooltip={mod.file_name}
                 >{mod.file_name}{mod.required_deps.length === 0 ? '' : ` · Requires ${mod.required_deps.join(', ')}`}</span
               >
+              {#if misfit(mod)}
+                <span class="jm-misfit">
+                  <span>Made for Minecraft {mod.made_for}</span>
+                  {#if fix}
+                    <button type="button" class="btn-sm" disabled={updatingFile !== null || updatingAll} onclick={() => applyModUpdate(fix)}>
+                      {#if updatingFile === mod.file_name}<span class="spinner"></span>{/if}
+                      Install {fix.available.name}
+                    </button>
+                  {:else if noFitting.has(mod.file_name)}
+                    <span class="jm-dim">No fitting version found on Modrinth</span>
+                  {:else}
+                    <button type="button" class="btn-sm" disabled={findingFor !== '' || checkingUpdates} onclick={() => findFittingVersion(mod)}>
+                      {#if findingFor === mod.file_name}<span class="spinner"></span>{/if}
+                      Find a fitting version
+                    </button>
+                  {/if}
+                </span>
+              {/if}
             </div>
             <button
               type="button"
@@ -2325,6 +2558,7 @@ await loadMods()
         {:else}
           <div class="jm-rows" class:jm-grid={javaModsViewMode === 'grid'}>
             {#each mrShown as p (p.id)}
+              {@const kind = packKind(p)}
               <article class="jm-res">
                 <span class="jm-res-icon">
                   {#if p.icon_url}<img src={p.icon_url} loading="lazy" decoding="async" alt="" />{:else}{p.title.slice(0, 2)}{/if}
@@ -2336,7 +2570,15 @@ await loadMods()
                 <div class="jm-res-side">
                   <button type="button" class="jm-icon-btn" aria-label={isStarred(p.id) ? 'Unstar' : 'Star'} data-tooltip={isStarred(p.id) ? 'Unstar' : 'Star'} onclick={() => toggleStar(p)}><i class={isStarred(p.id) ? 'fa-solid fa-star' : 'fa-regular fa-star'}></i></button>
                   <button type="button" class="jm-icon-btn" aria-label={`More about ${p.title}`} data-tooltip="Details" onclick={() => openDetails(p)}><i class="fa-solid fa-ellipsis"></i></button>
-                  {#if p.project_type === 'mod' && isInstalled(p.slug, p.title)}
+                  {#if kind}
+                    {#if packBusy[busyKey(p.id)]}
+                      <InlineProgress progress={packProgress[p.id] ?? 0} />
+                    {:else if packInstalled(p.id, kind)}
+                      <span class="jm-installed"><i class="fa-solid fa-check"></i> Installed</span>
+                    {:else}
+                      <button type="button" class="jm-res-btn" disabled={!activeInstanceId} onclick={() => startPackInstall(p, kind)}><i class="fa-solid fa-download"></i> Install</button>
+                    {/if}
+                  {:else if p.project_type === 'mod' && isInstalled(p.slug, p.title)}
                     <span class="jm-installed"><i class="fa-solid fa-check"></i> Installed</span>
                   {:else if p.project_type === 'mod'}
                     <button type="button" class="jm-res-btn" disabled={!activeInstanceId} onclick={() => openDependencyModal(p)}><i class="fa-solid fa-download"></i> Install</button>
@@ -2474,11 +2716,62 @@ await loadMods()
     {/if}
     <div class="jm-dialog-foot">
       <button type="button" class="jm-btn-ghost" onclick={() => (detailProject = null)}>{t('common.close')}</button>
-      {#if detailProject.project_type === 'mod'}
-        <button type="button" class="jm-btn-primary" disabled={!activeInstanceId} onclick={installFromDetails}><i class="fa-solid fa-download"></i> Install</button>
+      {#if packKind(detailProject) && packInstalled(detailProject.id, packKind(detailProject)!)}
+        <span class="jm-installed"><i class="fa-solid fa-check"></i> Installed</span>
+      {:else if packKind(detailProject) || detailProject.project_type === 'mod'}
+        <button type="button" class="jm-btn-primary" disabled={!activeInstanceId || packBusy[busyKey(detailProject.id)]} onclick={installFromDetails}><i class="fa-solid fa-download"></i> Install</button>
       {/if}
     </div>
   {/if}
+</Modal>
+
+<Modal open={worldPick !== null} title={worldPick ? `Install '${worldPick.title}'` : ''} onClose={() => (worldPick = null)}>
+  {#if worldPick}
+    {#if packWorlds.length === 0}
+      <p class="jm-detail-text">{activeInstance?.name} has no worlds yet. Create one in the game, then add the datapack.</p>
+    {:else}
+      <label class="jm-dep-group">
+        <span class="jm-dep-label">World in {activeInstance?.name}</span>
+        <select class="setting-select jm-select-full" bind:value={pickedWorld}>
+          <option value="" disabled>Choose a world</option>
+          {#each packWorlds as w (w)}
+            <option value={w} disabled={worldHasPack(worldPick.id, w)}>{w}{worldHasPack(worldPick.id, w) ? ' (installed)' : ''}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
+    <div class="jm-dialog-foot">
+      <button type="button" class="jm-btn-ghost" onclick={() => (worldPick = null)}>Cancel</button>
+      {#if packWorlds.length > 0}
+        <button type="button" class="jm-btn-primary" disabled={!pickedWorld} onclick={confirmWorld}>Install</button>
+      {/if}
+    </div>
+  {/if}
+</Modal>
+
+<Modal open={anywayPick !== null} title={anywayPick ? `Install '${anywayPick.project.title}' anyway?` : ''} onClose={() => (anywayPick = null)}>
+  {#if anywayPick}
+    <p class="jm-detail-text">{anywayPick.message}</p>
+    <p class="jm-detail-text">Resource packs for another version often still work.</p>
+    <div class="jm-dialog-foot">
+      <button type="button" class="jm-btn-ghost" onclick={() => (anywayPick = null)}>Cancel</button>
+      <button type="button" class="jm-btn-primary" onclick={installAnyway}>Install anyway</button>
+    </div>
+  {/if}
+</Modal>
+
+<Modal open={needsShaderMod} title="Shaders need Iris" onClose={() => (needsShaderMod = false)}>
+  <p class="jm-detail-text">
+    {target.loader === 'vanilla'
+      ? `The shader is installed, but ${activeInstance?.name} has no mod loader. Choose one, then install Iris.`
+      : `The shader is installed, but ${activeInstance?.name} can't show it without ${target.loader === 'forge' ? 'Oculus (Iris for Forge)' : 'Iris'}.`}
+  </p>
+  <div class="jm-dialog-foot">
+    <button type="button" class="jm-btn-ghost" onclick={() => (needsShaderMod = false)}>Not now</button>
+    <button type="button" class="jm-btn-primary" onclick={installShaderMod}>
+      {target.loader === 'vanilla' ? 'Choose a loader' : target.loader === 'forge' ? 'Install Oculus' : 'Install Iris'}
+    </button>
+  </div>
 </Modal>
 
 <Modal
@@ -2717,6 +3010,9 @@ await loadMods()
   .jm-inst-list .version-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .jm-inst-list .version-name { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .jm-inst-list .version-name.jm-disabled { color: var(--text-muted); }
+  .jm-inst-list:not(.jm-grid) .jm-mod-row.jm-has-misfit { height: auto; min-height: 64px; padding-top: 8px; padding-bottom: 8px; }
+  .jm-misfit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--warn-text); }
+  .jm-misfit-line { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; padding: 0 4px; font-size: 13px; color: var(--warn-text); }
   .jm-inst-list .version-sub { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .version-list.jm-inst-list.jm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
   .jm-inst-list.jm-grid .jm-mod-row { height: auto; flex-wrap: wrap; padding: 12px; border-radius: 16px; }
@@ -2761,7 +3057,7 @@ await loadMods()
     padding: 0;
     border: 0;
     border-radius: 999px;
-    background: var(--bg-item-hover);
+    background: color-mix(in srgb, var(--text) 28%, transparent);
     cursor: pointer;
     transition: background-color var(--t);
   }

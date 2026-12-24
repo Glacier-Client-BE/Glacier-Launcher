@@ -22,6 +22,15 @@
 
   type InstancePlaytime = { name: string; playtime_seconds?: number }
 
+  const EDITIONS: Record<string, { name: string; icon: string }> = {
+    java: { name: 'Java', icon: '/images/mc-java-logo.png' },
+    bedrock: { name: 'Bedrock', icon: '/images/mc-logo.png' },
+    horizon: { name: 'Horizon', icon: '/images/clients/horizon.svg' },
+  }
+  function editionOf(s: PlaySession) {
+    return EDITIONS[(s.edition ?? '').toLowerCase()] ?? { name: 'Minecraft', icon: '/images/mc-logo.png' }
+  }
+
   let stats = $state<StatsSummary | null>(null)
   let instancePlaytime = $state<InstancePlaytime[]>([])
   let loading = $state(true)
@@ -107,7 +116,7 @@
     <div class="stats-empty">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
       <span>{t('empty.noPlaySessionsRecordedYet')}</span>
-      <small>Launch an instance and your play time will be tracked here.</small>
+      <small>Play Minecraft and your play time shows up here.</small>
     </div>
   {:else}
     <div class="stats-cards">
@@ -143,7 +152,7 @@
 
     {#if instancePlaytime.length > 0}
       <section class="stats-panel">
-      <span class="stats-panel-title">Playtime per instance</span>
+      <span class="stats-panel-title">Playtime per Java instance</span>
       <div class="stats-category-list">
         {#each instancePlaytime as inst (inst.name)}
           {@const maxSecs = Math.max(...instancePlaytime.map((i) => i.playtime_seconds ?? 0), 1)}
@@ -197,9 +206,10 @@
     <section class="stats-panel stats-panel-list">
       <span class="stats-panel-title">{t('x.recentSessions')}</span>
       {#each stats.recent_sessions as s, i (i)}
+        {@const edition = editionOf(s)}
         <div class="stats-session-row">
-          <img class="stats-cube" src="/images/mc-logo.png" alt="" />
-          <span class="stats-session-label" title={s.label || s.edition || 'Session'}>{s.label || s.edition || 'Session'}</span>
+          <img class="stats-cube" src={edition.icon} alt={edition.name} aria-label={edition.name} data-tooltip={edition.name} />
+          <span class="stats-session-label" title={s.label || edition.name}>{s.label || edition.name}</span>
           <span class="stats-session-when">{fmtSessionWhen(s.started_at)}</span>
           <span class="stats-session-dur">{fmtDuration(s.seconds)}</span>
         </div>

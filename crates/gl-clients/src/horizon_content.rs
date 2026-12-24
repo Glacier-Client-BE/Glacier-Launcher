@@ -323,11 +323,7 @@ pub fn remove_entry(game_dir: &Path, kind: ContentKind, path: &Path) -> io::Resu
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    if path.is_dir() {
-        std::fs::remove_dir_all(path)?;
-    } else {
-        std::fs::remove_file(path)?;
-    }
+    gl_persistence::recycle(path)?;
     if kind == ContentKind::ResourcePack {
         let options = game_dir.join("options.txt");
         if let Ok(text) = std::fs::read_to_string(&options) {

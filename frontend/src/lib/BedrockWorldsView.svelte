@@ -13,6 +13,7 @@
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { untrack } from 'svelte'
 import SubTabs from './components/SubTabs.svelte'
+import Modal from './components/Modal.svelte'
 import type { BedrockInstance } from './settings'
 import { formatSize, formatRelativeTime, parentDir } from './format'
 import { swr, peek, invalidate } from './ui/swr'
@@ -243,6 +244,78 @@ function deleteBedrockWorld(world: BedrockWorld) {
   })
 }
 
+/** The world being copied while the instance picker is open. */
+let copyWorld = $state<BedrockWorld | null>(null)
+let copyTargets = $state<BedrockInstance[]>([])
+
+async function loadCopyTargets() {
+  const [all, activeId] = await Promise.all([
+    invoke<BedrockInstance[]>('list_bedrock_instances'),
+    invoke<string | null>('active_bedrock_instance_id'),
+  ])
+  copyTargets = all.filter((i) => i.id !== activeId)
+}
+
+async function openCopyWorld(world: BedrockWorld) {
+  try {
+    await loadCopyTargets()
+    copyWorld = world
+  } catch (e) {
+    onToast?.(String(e), 'error')
+  }
+}
+
+async function createCopyTarget() {
+  await once('new-copy-target', async () => {
+    try {
+      await invoke('create_bedrock_instance', { name: 'New Instance', versionTag: '' })
+      await loadCopyTargets()
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  })
+}
+
+async function copyWorldTo(target: BedrockInstance) {
+  const world = copyWorld
+  if (!world) return
+  await once('copy-world', async () => {
+    try {
+      onToast?.(`Copying ${world.name} to ${target.name}…`, 'info')
+      const copy = await invoke<{ name: string; path: string }>('copy_bedrock_world', {
+        worldPath: world.folder_path,
+        targetInstanceId: target.id,
+      })
+      copyWorld = null
+      onToast?.(`Copied to ${target.name} as ${copy.name}.`, 'success')
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  })
+}
+
+/** Keeps a second copy in the backups folder, rewriting only changed files. */
+async function mirrorWorld(world: BedrockWorld) {
+  await once('mirror-world:' + world.folder_path, async () => {
+    try {
+      onToast?.(`Updating the backup copy of ${world.name}…`, 'info')
+      const report = await invoke<{ copied: number; removed: number }>('mirror_bedrock_world', {
+        worldPath: world.folder_path,
+      })
+      const dir = await invoke<string>('bedrock_backups_dir')
+      const changed = report.copied + report.removed
+      onToast?.(
+        changed === 0
+          ? `The backup copy of ${world.name} is already up to date.`
+          : `Backup copy updated: ${changed} ${changed === 1 ? 'file' : 'files'} changed. It is in ${dir}\\mirrors`,
+        'success',
+      )
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  })
+}
+
 /** Port of `ExportBedrockWorld` (Home.Worlds.cs:51). */
 async function exportBedrockWorld(world: BedrockWorld) {
   await once('export-world:' + world.folder_path, () => doExportBedrockWorld(world))
@@ -304,6 +377,20 @@ loadMarketplaceReminderDismissed()
 </script>
 
 <svelte:window onkeydown={onKey} />
+
+<Modal open={copyWorld !== null} title="Copy to instance" onClose={() => (copyWorld = null)}>
+  {#if copyTargets.length === 0}
+    <p class="bw-pick-text">There is no other instance to copy to. Make one, then pick it here.</p>
+    <button type="button" class="bw-pick" disabled={isBusy('new-copy-target')} onclick={createCopyTarget}>Create instance</button>
+  {:else}
+    <p class="bw-pick-text">{copyWorld?.name} stays here. A copy goes to the instance you pick.</p>
+    <div class="bw-picks">
+      {#each copyTargets as target (target.id)}
+        <button type="button" class="bw-pick" disabled={isBusy('copy-world')} onclick={() => copyWorldTo(target)}>{target.name}</button>
+      {/each}
+    </div>
+  {/if}
+</Modal>
 
 <style>
   .bw-notice {
@@ -480,6 +567,10 @@ loadMarketplaceReminderDismissed()
     background: var(--bg-raised);
     color: var(--text);
   }
+  .bw-pick-text { margin: 0 0 12px; font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+  .bw-picks { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .bw-pick { width: 100%; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-item); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; flex: none; }
+  .bw-pick:hover:not(:disabled) { background: var(--bg-item-hover); }
   .bw-more { display: flex; justify-content: center; padding: 12px 0; }
   /* Shared empty-state: 22px glyph at 45% opacity. */
   .empty-state > svg {
@@ -635,6 +726,8 @@ loadMarketplaceReminderDismissed()
                 <button type="button" role="menuitem" onclick={() => { menuPath = ''; navigator.clipboard.writeText(String(seed)).then(() => onToast?.('Seed copied', 'success')) }}>Copy seed</button>
               {/if}
               <button type="button" role="menuitem" disabled={isBusy('export-world:' + world.folder_path)} onclick={() => { menuPath = ''; exportBedrockWorld(world) }}>Export as .mcworld</button>
+              <button type="button" role="menuitem" onclick={() => { menuPath = ''; openCopyWorld(world) }}>Copy to instance...</button>
+              <button type="button" role="menuitem" disabled={isBusy('mirror-world:' + world.folder_path)} onclick={() => { menuPath = ''; mirrorWorld(world) }}>Update backup copy</button>
               <button type="button" role="menuitem" onclick={() => { menuPath = ''; onEditLevelDat(world.folder_path) }}>Edit level.dat</button>
               <button type="button" role="menuitem" onclick={() => { menuPath = ''; confirmDeleteWorld(world.folder_path) }}>Delete</button>
             </div>

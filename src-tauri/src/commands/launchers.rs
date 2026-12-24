@@ -172,7 +172,9 @@ pub fn launch_lunar_direct(app: AppHandle, version_id: String) -> Result<u32, St
         gl_integrations::discord::Game {
             edition: gl_integrations::discord::Edition::Java,
             detail: format!("{version_id} · Lunar Client"),
+            place: None,
         },
+        Some("Lunar Client".into()),
     );
     Ok(child.id())
 }
@@ -736,12 +738,7 @@ async fn ensure_minecraft(
 /// Java `major`, downloaded into Glacier's runtimes folder when not cached.
 /// Returns the JAVA_HOME that `horizon-prepare` should use.
 async fn ensure_java(app: &AppHandle, major: u32) -> Result<PathBuf, String> {
-    let home = std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .ok_or_else(|| "could not resolve home directory (USERPROFILE)".to_string())?;
-    let service = gl_java::RuntimeDownloadService::new(
-        gl_java::RuntimeDownloadService::default_runtimes_root(&home),
-    );
+    let service = gl_java::RuntimeDownloadService::new(super::runtimes_dir());
     let javaw = service
         .download(major, |stage: &str, percent: f64| {
             emit_horizon_progress(app, stage.to_string(), percent);
@@ -1608,7 +1605,9 @@ pub async fn horizon_launch(
         gl_integrations::discord::Game {
             edition: gl_integrations::discord::Edition::Horizon,
             detail: String::new(),
+            place: None,
         },
+        Some("Horizon".into()),
     );
     tauri::async_runtime::spawn_blocking(move || {
         let code = child.wait().ok().and_then(|s| s.code());

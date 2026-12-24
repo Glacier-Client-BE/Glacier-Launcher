@@ -226,6 +226,7 @@ struct Project {
     kind: String,
     name: String,
     summary: String,
+    description: String,
     authors: Vec<String>,
     license: String,
     source: String,
@@ -324,7 +325,7 @@ pub struct Hit {
     pub reason: Option<String>,
     /// Made by Horizon itself (author Horizon, source under github.com/horizon-rust).
     pub official: bool,
-    /// Signed by its author. The signature is not checked in this build.
+    /// Signed by its author; the signature is checked on install.
     pub signed: bool,
     /// Whether the pack has a version made for the game (kept for the "Show everything" filter).
     #[serde(skip)]
@@ -1278,6 +1279,190 @@ async fn download(state: &AppState, url: &str, expected_size: u64) -> Result<Vec
 // ---------------------------------------------------------------------------
 
 /// Searches Horizon's registry (with its categories and tags as filters) or Modrinth.
+// ---------------------------------------------------------------------------
+// "Does this Java mod work on Horizon?"
+//
+// Horizon is written in Rust and does not load Java jars by itself (its docs
+// mention a separate, optional Java bridge). What the registry can
+// tell is whether a project says, in its description, that it ports the mod:
+// "port of [Name](upstream address)". Anything vaguer is not counted.
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Replacement {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct JavaModCheck {
+    pub name: String,
+    pub id: String,
+    /// `works`, `replaced`, `no` or `unknown`. Nothing gives `works` today.
+    pub verdict: &'static str,
+    pub reason: String,
+    pub replacement: Option<Replacement>,
+}
+
+/// Letters and digits only, lower-cased: `Block-Meter` and `Block Meter` match.
+fn match_key(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The names of the mods a description says it ports: the linked name and the
+/// last part of the link.
+fn ported_names(description: &str) -> Vec<String> {
+    // ASCII lower-casing keeps byte positions the same as in `description`.
+    let lower = description.to_ascii_lowercase();
+    let mut out = Vec::new();
+    for lead in ["port of [", "translation of ["] {
+        for (at, _) in lower.match_indices(lead) {
+            let before = &lower[..at];
+            // "support of", "export of", "not a port of".
+            if before.ends_with(|c: char| c.is_ascii_alphabetic())
+                || before.ends_with("not a ")
+                || before.ends_with("not ")
+            {
+                continue;
+            }
+            let Some((name, after)) = description[at + lead.len()..].split_once("](") else {
+                continue;
+            };
+            let Some((url, _)) = after.split_once(')') else {
+                continue;
+            };
+            let url = url.split(['?', '#']).next().unwrap_or(url);
+            let url = url.split("/tree/").next().unwrap_or(url);
+            let url = url.split("/releases").next().unwrap_or(url);
+            let slug = url.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+            out.push(match_key(name));
+            out.push(match_key(slug.trim_end_matches(".git")));
+        }
+    }
+    out
+}
+
+/// Projects that say they port the Java mod with this id or display name and
+/// have not been removed. Each comes with whether it has a file for `game`.
+fn java_ports<'a>(index: &'a Index, id: &str, name: &str, game: &str) -> Vec<(&'a Project, bool)> {
+    let keys: Vec<String> = [match_key(id), match_key(name)]
+        .into_iter()
+        .filter(|k| k.chars().count() > 1)
+        .collect();
+    index
+        .projects
+        .iter()
+        .filter(|p| p.kind == "mod" || p.kind == "native-mod")
+        .filter(|p| revocation(index, &p.id, None).is_none())
+        .filter(|p| {
+            ported_names(&p.description)
+                .iter()
+                .any(|n| keys.contains(n))
+        })
+        .map(|p| {
+            let fits = p.versions.iter().any(|v| {
+                (game.is_empty() || v.game == game)
+                    && v.file
+                        .as_ref()
+                        .is_some_and(|f| revocation(index, &p.id, Some(&f.sha256)).is_none())
+            });
+            (p, fits)
+        })
+        .collect()
+}
+
+/// The answer for one mod; `index` is the registry, or why it can't be read.
+fn java_mod_verdict(index: Result<&Index, &str>, id: &str, name: &str, game: &str) -> JavaModCheck {
+    let answer = |verdict, reason: String, replacement| JavaModCheck {
+        name: name.to_string(),
+        id: id.to_string(),
+        verdict,
+        reason,
+        replacement,
+    };
+    if id.is_empty() {
+        return answer(
+            "unknown",
+            "Glacier couldn't read a mod id in this file, so it may not be a Fabric, Quilt or Forge mod."
+                .into(),
+            None,
+        );
+    }
+    let index = match index {
+        Ok(index) => index,
+        Err(e) => {
+            return answer(
+                "unknown",
+                format!("Horizon doesn't load Java files by itself, and Glacier couldn't look for a port: {e}"),
+                None,
+            )
+        }
+    };
+    let found = java_ports(index, id, name, game);
+    let fitting: Vec<&Project> = found.iter().filter(|(_, f)| *f).map(|(p, _)| *p).collect();
+    match fitting.as_slice() {
+        [port] => answer(
+            "replaced",
+            "Horizon doesn't load Java files by itself, but its registry lists a port. A port is a separate mod and may not do everything the original does, so read its description at playhorizon.dev/mods first.".into(),
+            Some(Replacement {
+                id: port.id.clone(),
+                name: port.name.clone(),
+            }),
+        ),
+        [] => match found.first() {
+            Some((port, _)) => answer(
+                "no",
+                format!("Horizon doesn't load Java files by itself. A port called {} exists, but not for Minecraft {game}.", port.name),
+                None,
+            ),
+            None => answer(
+                "no",
+                "Horizon doesn't load Java files by itself, and no project in its registry says it ports this one. Horizon's docs mention a separate, optional Java bridge, which Glacier doesn't set up.".into(),
+                None,
+            ),
+        },
+        several => answer(
+            "unknown",
+            format!(
+                "Horizon doesn't load Java files by itself. More than one project says it ports this mod: {}.",
+                several.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
+            ),
+            None,
+        ),
+    }
+}
+
+#[tauri::command]
+pub async fn horizon_check_java_mod(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<JavaModCheck, String> {
+    let jar = PathBuf::from(&path);
+    let lower = path.to_ascii_lowercase();
+    if !(lower.ends_with(".jar") || lower.ends_with(".jar.disabled")) || !jar.is_file() {
+        return Err("Couldn't check the mod: choose a .jar file.".into());
+    }
+    let info = tokio::task::spawn_blocking(move || gl_java::mod_analyzer::analyze(&[jar]))
+        .await
+        .map_err(|e| format!("Couldn't read the mod: {e}"))?
+        .mods
+        .into_iter()
+        .next()
+        .ok_or_else(|| "Couldn't read the mod.".to_string())?;
+    let game = horizon_game_dir(&state);
+    let mc = horizon_instances::active_game_version(&state).unwrap_or_default();
+    let index = load_index(&state, &game).await;
+    Ok(java_mod_verdict(
+        index.as_ref().map_err(String::as_str),
+        &info.mod_id,
+        &info.name,
+        &mc,
+    ))
+}
+
 #[tauri::command]
 pub async fn horizon_registry_search(
     state: State<'_, AppState>,
@@ -1893,5 +2078,82 @@ mod signature_tests {
     fn a_bad_key_or_signature_is_refused_without_panicking() {
         assert!(verify_signature("not a key", "not a signature", b"data").is_err());
         assert!(verify_signature("", "", b"data").is_err());
+    }
+}
+
+#[cfg(test)]
+mod java_mod_tests {
+    use super::*;
+
+    fn index(projects: &[(&str, &str, &str)], revoked: &str) -> Index {
+        let projects: Vec<Value> = projects
+            .iter()
+            .map(|(id, game, description)| {
+                serde_json::json!({
+                    "id": id, "kind": "native-mod", "name": id, "description": description,
+                    "versions": [{"version": "1", "game": game,
+                        "file": {"name": "a.hmod", "url": "", "size": 1, "sha256": "00"}}]
+                })
+            })
+            .collect();
+        let revoked: Value = serde_json::from_str(revoked).unwrap();
+        parse_index(
+            &serde_json::json!({"schema": 1, "projects": projects, "revoked": revoked}).to_string(),
+        )
+        .unwrap()
+    }
+
+    const PORT: &str =
+        "A clean-room port of [Block Meter v23](https://github.com/a/BlockMeter/releases/tag/v23) by X.";
+
+    fn verdict(index: &Index, id: &str, name: &str) -> JavaModCheck {
+        java_mod_verdict(Ok(index), id, name, "26.3")
+    }
+
+    #[test]
+    fn a_named_port_replaces_the_java_mod() {
+        let i = index(&[("meter", "26.3", PORT)], "[]");
+        let got = verdict(&i, "blockmeter", "Block Meter");
+        assert_eq!(got.verdict, "replaced");
+        assert_eq!(got.replacement.unwrap().id, "meter");
+    }
+
+    #[test]
+    fn vague_mentions_are_not_ports() {
+        for text in [
+            "Inspired by [Block Meter](https://modrinth.com/mod/blockmeter).",
+            "Not a port of [Block Meter](https://modrinth.com/mod/blockmeter).",
+            "Adds support of [Block Meter](https://modrinth.com/mod/blockmeter).",
+            "A port of Block Meter.",
+        ] {
+            let i = index(&[("blockmeter", "26.3", text)], "[]");
+            assert_eq!(
+                verdict(&i, "blockmeter", "Block Meter").verdict,
+                "no",
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_ports_another_version_or_a_removed_one_are_not_a_replacement() {
+        let two = index(&[("a", "26.3", PORT), ("b", "26.3", PORT)], "[]");
+        assert_eq!(verdict(&two, "blockmeter", "x").verdict, "unknown");
+        let old = index(&[("a", "1.21", PORT)], "[]");
+        let got = verdict(&old, "blockmeter", "x");
+        assert_eq!(got.verdict, "no");
+        assert!(got.reason.contains("not for Minecraft 26.3"));
+        let gone = index(&[("a", "26.3", PORT)], r#"[{"id": "a", "reason": "r"}]"#);
+        assert!(verdict(&gone, "blockmeter", "x").replacement.is_none());
+    }
+
+    #[test]
+    fn no_id_or_no_registry_is_unknown() {
+        let i = index(&[], "[]");
+        assert_eq!(verdict(&i, "", "file").verdict, "unknown");
+        assert_eq!(
+            java_mod_verdict(Err("offline"), "a", "A", "26.3").verdict,
+            "unknown"
+        );
     }
 }

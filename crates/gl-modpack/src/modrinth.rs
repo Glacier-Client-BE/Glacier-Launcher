@@ -323,6 +323,25 @@ impl ModrinthClient {
         Ok(json.get("title").and_then(Value::as_str).map(html_decode))
     }
 
+    /// One project by id or slug. Modrinth doesn't name the author here.
+    pub async fn get_project(&self, project_id: &str) -> Result<MrProject> {
+        let json = self
+            .get_json(&format!("{BASE_URL}/project/{project_id}"))
+            .await?;
+        let text = |key: &str| json.get(key).and_then(Value::as_str).unwrap_or_default();
+        Ok(MrProject {
+            id: text("id").to_string(),
+            slug: text("slug").to_string(),
+            title: html_decode(text("title")),
+            description: html_decode(text("description")),
+            icon_url: text("icon_url").to_string(),
+            author: String::new(),
+            downloads: json.get("downloads").and_then(Value::as_i64).unwrap_or(0),
+            project_type: text("project_type").to_string(),
+            category_name: None,
+        })
+    }
+
     /// Looks up the exact version matching a jar's sha1 hash (feature 11:
     /// used to identify which installed jar corresponds to which Modrinth
     /// version before checking for an update).
@@ -354,6 +373,59 @@ impl ModrinthClient {
             Err(ModpackError::Status { status: 404, .. }) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+}
+
+/// A version of a resource pack, shader or datapack. `MrVersion` has no
+/// SHA-512, which the download is checked against.
+#[derive(Debug, Clone, Default)]
+pub struct PackVersion {
+    pub id: String,
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+    pub file_name: String,
+    pub url: String,
+    pub sha1: String,
+    pub sha512: String,
+}
+
+fn parse_pack_version(ver: &Value) -> Option<PackVersion> {
+    let v = parse_version(ver)?;
+    let sha512 = ver
+        .get("files")
+        .and_then(Value::as_array)
+        .and_then(|files| {
+            files
+                .iter()
+                .find(|f| f.get("url").and_then(Value::as_str) == Some(v.url.as_str()))
+        })
+        .and_then(|f| f.get("hashes")?.get("sha512")?.as_str())
+        .unwrap_or("")
+        .to_string();
+    Some(PackVersion {
+        id: v.id,
+        game_versions: v.game_versions,
+        loaders: v.loaders,
+        file_name: v.file_name,
+        url: v.url,
+        sha1: v.sha1,
+        sha512,
+    })
+}
+
+impl ModrinthClient {
+    /// Every version of a project whatever its loader or game version, newest
+    /// first.
+    pub async fn pack_versions(&self, project_id: &str) -> Result<Vec<PackVersion>> {
+        let url = format!(
+            "{BASE_URL}/project/{}/version?include_changelog=false",
+            urlencoding_encode(project_id)
+        );
+        let json = self.get_json(&url).await?;
+        Ok(json
+            .as_array()
+            .map(|versions| versions.iter().filter_map(parse_pack_version).collect())
+            .unwrap_or_default())
     }
 }
 
@@ -569,6 +641,24 @@ mod tests {
         assert_eq!(v.id, "abc123");
         assert_eq!(v.file_name, "sodium-fabric-0.5.8.jar");
         assert_eq!(v.size, 123456);
+    }
+
+    #[test]
+    fn pack_version_takes_the_hashes_of_the_primary_file() {
+        let json = serde_json::json!({
+            "id": "v1",
+            "game_versions": ["1.21.1"],
+            "loaders": ["minecraft"],
+            "files": [
+                { "filename": "extra.zip", "url": "u1", "primary": false, "hashes": { "sha512": "no" } },
+                { "filename": "pack.zip", "url": "u2", "primary": true, "hashes": { "sha1": "a", "sha512": "b" } }
+            ]
+        });
+        let v = parse_pack_version(&json).unwrap();
+        assert_eq!(
+            (v.file_name.as_str(), v.sha1.as_str(), v.sha512.as_str()),
+            ("pack.zip", "a", "b")
+        );
     }
 
     #[test]

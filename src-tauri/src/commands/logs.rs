@@ -219,7 +219,9 @@ fn redact_user_paths(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        let has_users_word = i + 5 <= bytes.len() && text[i..i + 5].eq_ignore_ascii_case("users");
+        let has_users_word = text
+            .get(i..i + 5)
+            .is_some_and(|word| word.eq_ignore_ascii_case("users"));
         if has_users_word {
             // Confirm whole-word "users" (not e.g. "byusers") and followed by
             // a path separator, then a username segment, then a separator.
@@ -611,6 +613,7 @@ pub struct StatsSummary {
 pub fn record_completed_session(
     started_unix: u64,
     seconds: i64,
+    edition: &str,
     label: String,
 ) -> Result<(), String> {
     let days = (started_unix / 86400) as i64;
@@ -622,7 +625,7 @@ pub fn record_completed_session(
         (secs_of_day % 3600) / 60,
         secs_of_day % 60,
     );
-    record_play_session(started_at, seconds, "java".to_string(), label)
+    record_play_session(started_at, seconds, edition.to_string(), label)
 }
 
 /// Computes the full stats summary the frontend needs in one call, mirroring

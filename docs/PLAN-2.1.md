@@ -141,6 +141,41 @@ Checked: 597 Rust tests, lint, UI types and tests; text contrast of every screen
 Known: a custom theme with a light background built on a dark preset still has weak contrast on accent buttons and green or orange text.
 Not checked: Logs at 720x480 after its last change, the Store pages were not opened, a CurseForge search needs your API key, and wearing a skin was not tried.
 
+**Phase 5 (2026-12-24), same branch.** Not pushed.
+
+| Part | Now |
+|---|---|
+| Crash fix | A Java game that ends by itself with an error is explained from its own output, also when no crash report exists (Fabric's "incompatible mods"). A mod is blamed only when the log names it. Fixes: install the version that fits, install a missing mod, download a damaged one again, turn it off, more memory, automatic Java. The old state is kept and can be undone on the instance page. A Stop never counts as a crash |
+| Repair | Instance page > Check files. Every game, library, sound and loader file is compared with its published hash; only damaged ones are downloaded. Files only a Forge installer can make are reported |
+| Storage | Settings > Storage: what uses space, safe clean-up, unused versions to the Recycle Bin. `exports` is never offered |
+| Discord 2.0 | Settings > Discord: three privacy levels, separate switches for version, server, time and the "Get Glacier" button, own text, preview made by the code that sends it. Server names are off by default |
+| Injection | Waits until Bedrock says its menu is loaded (a lock file it deletes), then your own delay. The window decides when there is no such sign |
+| Client warning | Flarial and LeviLamina publish which Minecraft they work with; launching with another version asks first. OderSo and Latite publish nothing, so nothing is claimed |
+| Playtime | Bedrock, Horizon and Lunar sessions are recorded too |
+| Links and files | "Open with > Glacier Launcher" for .mcpack, .mcworld, .mcaddon, .mctemplate, .mrpack (never the default app). `glacier://install/modrinth/<project>` opens the project page. Shortcuts for Java and Bedrock instances. Everything asks before it acts |
+| Bedrock | Copy worlds and packs between instances, duplicate an instance, delete many packs, three video presets |
+| Java | Resource packs, shaders and datapacks install from the mods browser. Mods made for another version are marked. Memory is recommended, never changed by itself |
+| LeviLamina | Choose a version (an older one stays), import a mod from a file |
+| Other | Deleted worlds, instances, packs, mods, skins, screenshots and backups go to the Recycle Bin. Command line: `doctor`, `world export`, `backup --bedrock`, `help`. PNGs can be dropped on Skins, .mrpack and .zip on the window. Horizon: "Check a Java mod" |
+
+Bugs found on the way and fixed:
+- **Playing with Latite or LeviLamina selected started plain Minecraft.** Home knew neither the Latite file nor the name the Clients page saves.
+- **Switching Bedrock instances ignored packs** when they lie under another account folder than the worlds, as on this PC.
+- **Packs that are .mcpack files were not listed**; only unpacked folders were.
+- The Bedrock quick settings used wrong keys: the FPS limit and render distance would not have worked.
+- Downloads stopped after five minutes per try, too short for a game version on a slow line.
+- `glacier://play/...` and the `play` command only opened the window.
+- Downloaded Java, shaders and custom clients did not follow a moved data folder.
+- Sharing a log with non-English letters could crash the launcher's log cleaner.
+- Switches that are off were nearly invisible on dark cards.
+
+Not built, with the reason:
+- **MSIXVC installs.** Windows can install these packages itself, but that replaces the Minecraft on this PC, so it can't be tried without your OK and a backup. Until then those versions stay hidden.
+- **Signed Horizon list.** Horizon publishes no signature for its list; the files in it are already checked.
+- **"Fastest address" for Bedrock.** Built and tested, but today only MSIXVC versions have more than one address.
+
+**Not tested for real: no game was started in this phase.** That covers crash detection on a real crash, the menu signal with a real client, playtime, Discord with the real app, LeviLamina in the game, switching or duplicating real Bedrock instances, "Open with" (needs the installer to run) and installing a shader in the game.
+
 ## 1. Where things stand (before Phase 1)
 
 There are two diverged copies of the launcher, and neither is complete:
@@ -304,7 +339,7 @@ For B5, builds we cannot install are hidden or labelled until the MSIXVC spike s
 Start with the four boards that are designed but not built (crash fix, repair, storage, Discord settings).
 Also from Phase 4: install resource packs and shaders straight from the mods browser (no command exists yet), tell the user when an installed
 mod is made for another Minecraft version, and accept a dropped PNG on the Skins screen.
-Section 4 in value order. Discord 2.0, crash fix, repair, compatibility warning and injection readiness come first; the MSIXVC spike runs last and is dropped if unsafe.
+Done, see section 0. Section 4 in value order. Discord 2.0, crash fix, repair, compatibility warning and injection readiness come first; the MSIXVC spike runs last and is dropped if unsafe.
 
 ### Phase 6: release 2.1.0
 - Translate hardcoded English (Horizon, console, mod browser, dialogs) into all 10 languages.

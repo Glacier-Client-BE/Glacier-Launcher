@@ -1014,8 +1014,8 @@
         <p class="lib-dialog-hint">Leave it empty to take "{dialog.inst.name}" out of its group.</p>
       {:else}
         <p class="lib-dialog-text">
-          Delete <strong>{dialog.inst.name}</strong>? Its worlds, mods, resource packs, screenshots and settings are
-          removed from disk. This can't be undone.
+          Delete <strong>{dialog.inst.name}</strong>? Its worlds, mods, resource packs, screenshots and settings go to
+          the Recycle Bin.
         </p>
       {/if}
       <div class="lib-dialog-actions">

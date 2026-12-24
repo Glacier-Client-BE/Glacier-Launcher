@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 use gl_clients::error::ClientsError;
-use gl_clients::levilamina_mods::{self, LeviLaminaMod};
+use gl_clients::levilamina_mods::{self, ImportedMod, LeviLaminaMod, LocalMod, MARKER};
 
 use crate::state::AppState;
 
@@ -35,12 +35,13 @@ pub async fn fetch_levilamina_mods(
     Ok(mods)
 }
 
+fn lamina_dir(state: &AppState) -> PathBuf {
+    state.clients_dir.join("LeviLamina")
+}
+
 /// The installed LeviLamina's release tag, if any.
 fn installed_loader(state: &AppState) -> Option<String> {
-    let tag =
-        std::fs::read_to_string(state.clients_dir.join("LeviLamina").join(".version")).ok()?;
-    let tag = tag.trim();
-    (!tag.is_empty()).then(|| tag.to_string())
+    gl_clients::levilamina::installed_version(&lamina_dir(state))
 }
 
 /// Port of `LeviLaminaModsService.ModsDirectory` (:17-18). Unverified: package
@@ -69,10 +70,6 @@ fn validated_folder(repo_name: &str) -> Result<String, String> {
     super::safe_file_name(&folder)?;
     Ok(folder)
 }
-
-/// Written into each installed folder, which is named after the mod's manifest,
-/// so it can be found again from the catalog's repo name.
-const MARKER: &str = ".glacier-repo";
 
 /// The folder under `root` holding this repo's mod. Folders installed before
 /// the marker existed are named after the repo.
@@ -243,20 +240,43 @@ pub async fn download_levilamina_mod(
             ));
         }
         // A fresh install is enabled, so drop any disabled copy of this mod.
-        for old in [previous, find_mod_dir(&disabled_root(&state), &repo_name)]
+        let olds: Vec<PathBuf> = [previous, find_mod_dir(&disabled_root(&state), &repo_name)]
             .into_iter()
             .flatten()
-        {
-            std::fs::remove_dir_all(old).map_err(|e| e.to_string())?;
-        }
-        std::fs::create_dir_all(mods_root(&state)).map_err(|e| e.to_string())?;
-        std::fs::rename(&staging, &dest_dir).map_err(|e| e.to_string())?;
+            .collect();
+        levilamina_mods::replace_mod(&staging, &dest_dir, &olds, &lamina_dir(&state)).map_err(
+            |e| match e {
+                ClientsError::Io(e) => {
+                    format!("Couldn't install {name}: {e}. Close the game and try again.")
+                }
+                other => format!("Couldn't install {name}: {}", plain(other)),
+            },
+        )?;
         Ok(dest_dir.to_string_lossy().into_owned())
     })();
 
     let _ = std::fs::remove_file(&tmp);
     let _ = std::fs::remove_dir_all(&staging);
     install
+}
+
+/// Installs a mod from a zip or folder the player picked.
+#[tauri::command(async)]
+pub fn import_levilamina_mod(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<ImportedMod, String> {
+    let source = PathBuf::from(&path);
+    if !source.is_absolute() || !source.exists() {
+        return Err("Couldn't find that file or folder.".into());
+    }
+    levilamina_mods::import_mod(&source, &lamina_dir(&state)).map_err(|e| match e {
+        ClientsError::Io(e) => {
+            format!("Couldn't import the mod: {e}. Close the game and try again.")
+        }
+        ClientsError::Json(_) => "Couldn't read this mod's manifest.json.".into(),
+        other => format!("Couldn't import the mod: {}", plain(other)),
+    })
 }
 
 #[tauri::command(async)]
@@ -269,10 +289,88 @@ pub fn delete_levilamina_mod(
     // find_mod_dir only returns direct children and refuses names like `..`.
     for root in [mods_root(&state), disabled_root(&state)] {
         if let Some(dir) = find_mod_dir(&root, &repo_name) {
-            std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+            gl_persistence::recycle(&dir).map_err(|e| format!("Couldn't remove the mod: {e}"))?;
         }
     }
     Ok(())
+}
+
+/// Installed mods that have no row in the catalog, such as imported ones.
+#[tauri::command]
+pub async fn list_local_levilamina_mods(
+    state: State<'_, AppState>,
+) -> Result<Vec<LocalMod>, String> {
+    let known: Option<Vec<String>> =
+        gl_clients::github::get_text_cached(&state.http, levilamina_mods::INDEX_URL)
+            .await
+            .ok()
+            .and_then(|body| levilamina_mods::parse_registry(&body).ok())
+            .map(|mods| mods.into_iter().map(|m| m.repo_name).collect());
+    Ok(levilamina_mods::list_local_mods(
+        &lamina_dir(&state),
+        known.as_deref(),
+    ))
+}
+
+/// The mod folder of that exact name directly under `root`, if there is one.
+/// A link pointing elsewhere is refused.
+fn local_mod_dir(root: &Path, folder: &str) -> Result<Option<PathBuf>, String> {
+    super::safe_file_name(folder)?;
+    let dir = root.join(folder);
+    if dir.symlink_metadata().is_err() {
+        return Ok(None);
+    }
+    super::ensure_direct_child(root, &dir)?;
+    Ok(Some(dir))
+}
+
+#[tauri::command(async)]
+pub fn set_local_levilamina_mod_enabled(
+    state: State<'_, AppState>,
+    folder: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let (from_root, to_root) = if enabled {
+        (disabled_root(&state), mods_root(&state))
+    } else {
+        (mods_root(&state), disabled_root(&state))
+    };
+    let Some(from) = local_mod_dir(&from_root, &folder)? else {
+        // Already in the requested state.
+        return match local_mod_dir(&to_root, &folder)? {
+            Some(_) => Ok(()),
+            None => Err(format!(
+                "Couldn't find {folder}. It is no longer installed."
+            )),
+        };
+    };
+    let to = to_root.join(&folder);
+    if to.symlink_metadata().is_ok() {
+        return Err("Another installed mod already uses this folder name.".into());
+    }
+    std::fs::create_dir_all(&to_root)
+        .and_then(|()| std::fs::rename(from, to))
+        .map_err(|e| format!("Couldn't switch the mod: {e}. Close the game and try again."))
+}
+
+#[tauri::command(async)]
+pub fn delete_local_levilamina_mod(
+    state: State<'_, AppState>,
+    folder: String,
+    enabled: bool,
+) -> Result<(), String> {
+    // Only the listed copy: the other folder may hold a different mod of the same name.
+    let root = if enabled {
+        mods_root(&state)
+    } else {
+        disabled_root(&state)
+    };
+    let Some(dir) = local_mod_dir(&root, &folder)? else {
+        return Err(format!(
+            "Couldn't find {folder}. It is no longer installed."
+        ));
+    };
+    gl_persistence::recycle(&dir).map_err(|e| format!("Couldn't remove the mod: {e}"))
 }
 
 #[tauri::command(async)]
@@ -288,7 +386,21 @@ pub fn open_levilamina_mods_folder(state: State<'_, AppState>) -> Result<(), Str
 
 #[cfg(test)]
 mod tests {
-    use super::{find_mod_dir, parse_manifest, MARKER};
+    use super::{find_mod_dir, local_mod_dir, parse_manifest, MARKER};
+
+    #[test]
+    fn a_local_mod_folder_must_be_a_direct_child() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("Mine")).unwrap();
+        assert_eq!(
+            local_mod_dir(dir.path(), "Mine"),
+            Ok(Some(dir.path().join("Mine")))
+        );
+        assert_eq!(local_mod_dir(dir.path(), "Gone"), Ok(None));
+        for bad in ["..", "", "a/b", r"a\b"] {
+            assert!(local_mod_dir(dir.path(), bad).is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn finds_a_mod_folder_by_marker_or_legacy_name() {

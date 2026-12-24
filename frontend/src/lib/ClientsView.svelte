@@ -67,52 +67,15 @@
   /** Which client's delete is waiting for a second click ('' when none). */
   let pendingDelete = $state<'' | 'flarial' | 'oderso' | 'levilamina'>('')
 
-  /**
-   * Feature 26 — client compatibility matrix.
-   *
-   * Static, hand-maintained (client version, MC version) pairs known to
-   * work together. This is informational only (a tooltip/badge), never a
-   * launch gate — clients are notoriously fast-moving and a stale entry
-   * here must never block a play session.
-   *
-   * NOTE: the specific version numbers below are PLACEHOLDERS, not
-   * verified compatibility data. Replace with real (client version, MC
-   * version) pairs sourced from each client's own changelog/Discord before
-   * relying on this for anything user-facing.
-   */
-  type CompatEntry = { clientVersion: string; mcVersion: string; note?: string }
-  const COMPAT_MATRIX: Record<string, CompatEntry[]> = {
-    // Intentionally empty until real, verified pairs exist: placeholder rows
-    // made every client show a permanent warning icon.
-  }
+  /** What the client's own makers say about the installed Minecraft. */
+  type Support = { supported: boolean | null; versions: string[]; installed: string }
+  type SupportClient = 'flarial' | 'levilamina'
+  let support = $state<Partial<Record<SupportClient, Support>>>({})
 
-  let installedMcVersion = $state('')
-
-  /** Known-good if the matrix has no entries for this client (nothing to warn about yet), or an entry names the currently-installed MC version. */
-  function isKnownCompatible(clientName: string): boolean {
-    const entries = COMPAT_MATRIX[clientName]
-    if (!entries || entries.length === 0) return true
-    if (!installedMcVersion) return true
-    return entries.some((e) => e.mcVersion === installedMcVersion)
-  }
-
-  function compatTooltip(clientName: string): string {
-    const entries = COMPAT_MATRIX[clientName]
-    if (!entries || entries.length === 0) return ''
-    if (isKnownCompatible(clientName)) return ''
-    const known = entries.map((e) => `${e.clientVersion} ↔ MC ${e.mcVersion}`).join(', ')
-    return t('client.compatNotInList', { mc: installedMcVersion || '?', pairs: known })
-  }
-
-  async function refreshInstalledMcVersion() {
-    try {
-      const v = await invoke<{ installed: boolean; display_version: string; is_preview: boolean }>(
-        'installed_bedrock_version',
-      )
-      installedMcVersion = v.installed ? v.display_version : ''
-    } catch {
-      installedMcVersion = ''
-    }
+  function loadSupport(client: SupportClient) {
+    invoke<Support>('client_support', { client })
+      .then((s) => (support[client] = s))
+      .catch(() => delete support[client])
   }
 
   const customDllPath = $derived(settings.CustomDllPath ?? '')
@@ -268,7 +231,7 @@
 
   /** Delete with Undo: UI hides at once, the real delete runs after the Undo window. */
   const DELETE_CMD = { flarial: 'delete_flarial_client', oderso: 'delete_oderso_client', levilamina: 'delete_levilamina_client' } as const
-  const DELETE_SELECTED = { flarial: 'Flarial Client', oderso: 'OderSo Client', levilamina: 'LeviLamina' } as const
+  const DELETE_SELECTED = { flarial: 'Flarial Client', oderso: 'OderSo Client', levilamina: 'LeviLamina Client' } as const
   const DELETE_LABEL = { flarial: 'Flarial Client', oderso: 'OderSo Client', levilamina: 'LeviLamina' } as const
 
   function deferClientDelete(key: 'flarial' | 'oderso' | 'levilamina') {
@@ -343,6 +306,7 @@
         invalidate(UPTODATE_KEY('levilamina'))
         levilamina.downloaded = true
         levilamina.upToDate = true
+        loadSupport('levilamina')
       } catch (e) {
         levilamina.error = String(e)
       } finally {
@@ -373,7 +337,8 @@
   refreshFlarial()
   refreshOderso()
   refreshLevilamina()
-  refreshInstalledMcVersion()
+  loadSupport('flarial')
+  loadSupport('levilamina')
 </script>
 <style>
   .cv-end { margin-left: auto; }
@@ -415,7 +380,7 @@
     padding: 4px;
     border: 0;
     border-radius: 999px;
-    background: var(--bg-raised);
+    background: color-mix(in srgb, var(--text) 28%, transparent);
     display: flex;
     justify-content: flex-start;
     cursor: pointer;
@@ -535,6 +500,19 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .cv-support {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--warn-text);
+  }
+  .cv-support :global(svg) {
+    width: 14px;
+    height: 14px;
+    flex: none;
   }
   .cv-desc {
     margin: 0;
@@ -751,8 +729,11 @@
   {/if}
 {/snippet}
 
-{#snippet compatNotice(name: string)}
-  <span class="compat-warn-icon" data-tooltip={compatTooltip(name)} aria-label={t('tt.compatibilityNotice')}>{@render ico('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v.5M12 11v5')}</span>
+{#snippet supportNotice(s: Support)}
+  <div class="cv-support" data-tooltip={s.versions.length ? `Works with ${s.versions.join(', ')}` : undefined}>
+    {@render ico('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v.5M12 11v5')}
+    <span>Not made for Minecraft {s.installed}</span>
+  </div>
 {/snippet}
 
 <PanelHeader title={t('panel.clients')} {onBack} {breadcrumb} {onBreadcrumbJump} />
@@ -785,9 +766,6 @@
       <div class="cv-head-text">
         <div class="cv-title" title="Flarial Client">
           Flarial Client
-          {#if flarial.downloaded && !isKnownCompatible('Flarial Client')}
-            {@render compatNotice('Flarial Client')}
-          {/if}
         </div>
         <div class="cv-sub">
           {#if !flarial.loaded}
@@ -819,6 +797,9 @@
         </details>
       {/if}
     </div>
+    {#if flarial.downloaded && support.flarial?.supported === false}
+      {@render supportNotice(support.flarial)}
+    {/if}
     <p class="cv-desc">Feature-rich Bedrock client with modules, HUD customization, and active development.</p>
     {#if flarial.error}<span class="error-text">{flarial.error}</span>{/if}
     <div class="cv-foot">
@@ -860,9 +841,6 @@
       <div class="cv-head-text">
         <div class="cv-title" title="OderSo Client">
           OderSo Client
-          {#if oderso.downloaded && !isKnownCompatible('OderSo Client')}
-            {@render compatNotice('OderSo Client')}
-          {/if}
         </div>
         <div class="cv-sub">
           {#if !oderso.loaded}
@@ -917,15 +895,12 @@
     </div>
   </article>
 
-  <article class="cv-card" class:is-active={settings.SelectedClient === 'LeviLamina'} style="--cv-tint:{CLIENT_TINT.LeviLamina}">
+  <article class="cv-card" class:is-active={settings.SelectedClient === 'LeviLamina Client'} style="--cv-tint:{CLIENT_TINT.LeviLamina}">
     <div class="cv-head">
       <span class="cv-icon"><img src="/images/clients/levi-lamina.svg" alt="LeviLamina" loading="lazy" decoding="async" /></span>
       <div class="cv-head-text">
         <div class="cv-title" title="LeviLamina">
           LeviLamina
-          {#if levilamina.downloaded && !isKnownCompatible('LeviLamina')}
-            {@render compatNotice('LeviLamina')}
-          {/if}
         </div>
         <div class="cv-sub">
           {#if !levilamina.loaded}
@@ -957,6 +932,9 @@
         </details>
       {/if}
     </div>
+    {#if levilamina.downloaded && support.levilamina?.supported === false}
+      {@render supportNotice(support.levilamina)}
+    {/if}
     <p class="cv-desc" title="LeviLamina needs parts Glacier does not set up yet, so it may not load in the game.">Experimental: it may not load in the game yet. {t('client.leviLaminaDesc')}</p>
     {#if levilamina.error}<span class="error-text">{levilamina.error}</span>{/if}
     <div class="cv-foot">
@@ -965,7 +943,7 @@
       {:else if !levilamina.downloaded && !levilamina.downloading}
         <button type="button" class="cv-select is-primary" disabled={isBusy('client-dl:levilamina') || !!deleting.levilamina} onclick={handleLeviLaminaDownload} onmousedown={(e) => e.stopPropagation()}>{@render ico('M12 3v12M7 10l5 5 5-5M4 20h16')} Download</button>
       {:else if levilamina.downloaded}
-        {@render selectCtl('LeviLamina', true)}
+        {@render selectCtl('LeviLamina Client', true)}
       {:else}
         <span class="cv-selected is-busy">{@render ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7')} Installing…</span>
       {/if}

@@ -17,6 +17,16 @@ pub struct ModInfo {
     pub required_deps: Vec<String>,
     pub loader: String,
     pub disabled: bool,
+    /// The mod's own version.
+    #[serde(default)]
+    pub version: String,
+    /// The Minecraft versions it says it needs: alternatives, as written.
+    #[serde(default)]
+    pub minecraft: Vec<String>,
+    /// Filled in by whoever knows the instance's version: `minecraft` in words
+    /// when the mod is definitely made for another one.
+    #[serde(default)]
+    pub made_for: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -131,6 +141,7 @@ fn try_read(path: &Path) -> ModInfo {
         required_deps: Vec::new(),
         loader: "unknown".to_string(),
         disabled,
+        ..Default::default()
     };
 
     let Ok(file) = std::fs::File::open(path) else {
@@ -192,6 +203,7 @@ fn read_fabric(text: &str, file_name: &str, disabled: bool) -> ModInfo {
             required_deps: Vec::new(),
             loader: "fabric".to_string(),
             disabled,
+            ..Default::default()
         };
     };
     // quilt.mod.json nests everything under "quilt_loader".
@@ -233,7 +245,19 @@ fn read_fabric(text: &str, file_name: &str, disabled: bool) -> ModInfo {
         }
     }
 
+    let version = root
+        .get("version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
     ModInfo {
+        version,
+        minecraft: root
+            .get("depends")
+            .map(wanted_minecraft)
+            .unwrap_or_default(),
+        made_for: None,
         file_name: file_name.to_string(),
         mod_id: id,
         name: if name.is_empty() {
@@ -253,10 +277,17 @@ fn read_forge(text: &str, file_name: &str, disabled: bool) -> ModInfo {
     let name = capture(text, "displayName");
 
     let mut deps = Vec::new();
+    let mut minecraft = Vec::new();
     for block in split_dependency_blocks(text) {
         let dep_id = capture(&block, "modId");
         if dep_id.is_empty() {
             continue;
+        }
+        if dep_id == "minecraft" {
+            let range = capture(&block, "versionRange");
+            if !range.is_empty() {
+                minecraft = vec![range];
+            }
         }
         let required = block.to_lowercase().contains("mandatory")
             && block.to_lowercase().contains("true")
@@ -286,6 +317,53 @@ fn read_forge(text: &str, file_name: &str, disabled: bool) -> ModInfo {
         required_deps: deps,
         loader: "forge".to_string(),
         disabled,
+        version: {
+            // "${file.jarVersion}" means "see the manifest".
+            let version = capture(text, "version");
+            if version.contains("${") {
+                String::new()
+            } else {
+                version
+            }
+        },
+        minecraft,
+        made_for: None,
+    }
+}
+
+/// The `minecraft` entry of a Fabric or Quilt `depends`.
+fn wanted_minecraft(depends: &serde_json::Value) -> Vec<String> {
+    let entry = match depends {
+        serde_json::Value::Object(map) => map.get("minecraft"),
+        serde_json::Value::Array(list) => list
+            .iter()
+            .find(|d| d.get("id").and_then(|v| v.as_str()) == Some("minecraft"))
+            .and_then(|d| d.get("versions")),
+        _ => None,
+    };
+    match entry {
+        Some(serde_json::Value::String(one)) => vec![one.clone()],
+        Some(serde_json::Value::Array(many)) => many
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
+        // Quilt's {"any": [...]}; "all" is left alone rather than misread.
+        Some(serde_json::Value::Object(map)) => map
+            .get("any")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Marks the mods that say they are made for another Minecraft version.
+pub fn mark_misfits(report: &mut ModReport, game: &str) {
+    for m in &mut report.mods {
+        m.made_for = (crate::mod_fit::fits(&m.minecraft, game) == Some(false))
+            .then(|| crate::mod_fit::describe(&m.minecraft));
     }
 }
 
@@ -357,11 +435,7 @@ pub fn set_mod_enabled(mods_dir: &Path, file_name: &str, enabled: bool) -> std::
 }
 
 pub fn delete_mod(mods_dir: &Path, file_name: &str) -> std::io::Result<()> {
-    let path = mods_dir.join(file_name);
-    if path.exists() {
-        std::fs::remove_file(path)?;
-    }
-    Ok(())
+    gl_persistence::recycle(&mods_dir.join(file_name))
 }
 
 #[cfg(test)]
@@ -388,7 +462,7 @@ mod tests {
             &jar,
             &[(
                 "fabric.mod.json",
-                r#"{"id":"testmod","name":"Test Mod","depends":{"fabric-api":"*"}}"#,
+                r#"{"id":"testmod","version":"2.1","name":"Test Mod","depends":{"fabric-api":"*","minecraft":["1.20.1","26.4"]}}"#,
             )],
         );
         let info = try_read(&jar);
@@ -397,6 +471,12 @@ mod tests {
         assert_eq!(info.loader, "fabric");
         assert!(info.required_deps.contains(&"fabric-api".to_string()));
         assert!(!info.disabled);
+        assert_eq!(info.version, "2.1");
+        let mut report = analyze(&[jar]);
+        mark_misfits(&mut report, "1.21.11");
+        assert_eq!(report.mods[0].made_for.as_deref(), Some("1.20.1 or 26.4"));
+        mark_misfits(&mut report, "26.4");
+        assert_eq!(report.mods[0].made_for, None);
     }
 
     #[test]

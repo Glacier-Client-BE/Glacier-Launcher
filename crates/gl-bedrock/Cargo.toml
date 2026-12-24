@@ -7,6 +7,7 @@ authors.workspace = true
 description = "Bedrock Edition instance/world/pack/backup management, WU SOAP version protocol, MSIX resolution (BedrockInstanceService, BedrockVersionService, BedrockPackageService, BedrockWorldService, BedrockBackupService, BedrockScreenshotService, BedrockOptionsService, ShaderService, GdkArchiveService)"
 
 [dependencies]
+gl-persistence = { path = "../gl-persistence" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

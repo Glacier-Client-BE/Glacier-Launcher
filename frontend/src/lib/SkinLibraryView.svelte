@@ -58,6 +58,13 @@
     return s.name.replace(/\.slim$/i, '') || s.name
   }
 
+  // A PNG dropped on the window is added by the shell, which gets its path.
+  $effect(() => {
+    const onChange = () => void reload()
+    window.addEventListener('skin-library-changed', onChange)
+    return () => window.removeEventListener('skin-library-changed', onChange)
+  })
+
   /** Port of `Reload`. */
   async function reload() {
     try {

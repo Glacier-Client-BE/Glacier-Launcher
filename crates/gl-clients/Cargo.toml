@@ -7,6 +7,7 @@ authors.workspace = true
 description = "Third-party mod client catalogs and installers: LeviLamina, Flarial, Lunar/Badlion, custom/GitHub-backed client libraries"
 
 [dependencies]
+gl-persistence = { path = "../gl-persistence" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

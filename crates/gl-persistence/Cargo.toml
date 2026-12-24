@@ -12,3 +12,6 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+trash = { version = "5", default-features = false, features = ["coinit_apartmentthreaded"] }

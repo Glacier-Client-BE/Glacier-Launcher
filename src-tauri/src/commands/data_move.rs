@@ -9,6 +9,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
@@ -194,6 +195,18 @@ fn game_running(state: &AppState) -> bool {
     !state.java_processes.list().is_empty() || is_bedrock_game_running()
 }
 
+/// Horizon servers run on their own, outside the launcher's process list.
+async fn horizon_server_running(state: &State<'_, AppState>) -> Result<bool, String> {
+    let list = super::horizon_servers::horizon_servers_list(state.clone(), Value::Null).await?;
+    Ok(any_server_running(&list))
+}
+
+fn any_server_running(list: &Value) -> bool {
+    list["servers"]
+        .as_array()
+        .is_some_and(|all| all.iter().any(|s| s["running"].as_bool() == Some(true)))
+}
+
 /// Collects directories and files under `base/rel`. Links and special files are refused.
 fn walk(
     base: &Path,
@@ -294,7 +307,7 @@ pub async fn data_move_status(
     let root = gl_settings::launcher_root();
     let pointer_file = pointer_path(&app).ok();
     let pointer_root = pointer_file.as_deref().and_then(read_pointer);
-    let running = game_running(&state);
+    let running = game_running(&state) || horizon_server_running(&state).await?;
 
     let mut status = DataMoveStatus {
         current_root: display(&root),
@@ -337,7 +350,7 @@ pub async fn data_move_start(
     state: State<'_, AppState>,
     destination: String,
 ) -> Result<DataMoveResult, String> {
-    if game_running(&state) {
+    if game_running(&state) || horizon_server_running(&state).await? {
         return Err("Close all games and servers before moving data.".into());
     }
     let root = gl_settings::launcher_root();
@@ -412,6 +425,14 @@ mod tests {
                 .is_err()
         );
         assert!(check_destination(src, Path::new("/data"), &empty_dir()).is_err());
+    }
+
+    #[test]
+    fn data_move_sees_a_running_horizon_server() {
+        let list = |running: bool| serde_json::json!({ "servers": [{ "running": false }, { "running": running }] });
+        assert!(any_server_running(&list(true)));
+        assert!(!any_server_running(&list(false)));
+        assert!(!any_server_running(&Value::Null));
     }
 
     #[test]

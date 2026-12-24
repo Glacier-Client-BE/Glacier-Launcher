@@ -54,6 +54,7 @@
     onBack,
     onToast,
     onPlay,
+    onCheckFiles,
     onNavigate,
     onChanged,
     onDeleted,
@@ -64,6 +65,8 @@
     onBack?: () => void
     onToast?: (message: string, kind?: string) => void
     onPlay?: (id: string) => void
+    /** Opens the check of this instance's game files. */
+    onCheckFiles?: (id: string) => void
     onNavigate?: (view: string) => void
     /** The instance's metadata changed — the shell reloads it. */
     onChanged?: () => void | Promise<void>
@@ -152,7 +155,7 @@
 
   // ------------------------------------------------------------ content tab
 
-  type ModInfo = { file_name: string; mod_id: string; name: string; loader: string; disabled: boolean }
+  type ModInfo = { file_name: string; mod_id: string; name: string; loader: string; disabled: boolean; made_for?: string | null }
   let mods = $state<ModInfo[]>([])
   let modWarnings = $state<string[]>([])
   let modsLoading = $state(true)
@@ -616,6 +619,24 @@
       s.memory = [Math.min(s.memory?.[0] ?? effective?.min_ram_mb ?? 512, max), max]
     })
   }
+  // What this PC and the number of mods suggest. Only offered, never set by itself.
+  type MemoryAdvice = { max_mb: number; min_mb: number; reason: string }
+  let advice = $state<MemoryAdvice | null>(null)
+  $effect(() => {
+    if (activeTab !== 'settings') return
+    const id = instance.id
+    invoke<MemoryAdvice>('recommended_java_memory', { id })
+      .then((a) => { if (id === instance.id) advice = a })
+      .catch(() => (advice = null))
+  })
+  function useAdvice() {
+    if (!advice) return
+    const { min_mb, max_mb } = advice
+    ramDraft = max_mb
+    void patchSettings('memory', (s) => {
+      s.memory = [min_mb, max_mb]
+    })
+  }
   const fmtGb = (mb: number) => `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)} GB`
 
   // Java & arguments
@@ -706,6 +727,47 @@
       toast(String(e), 'error')
     } finally {
       exporting = false
+    }
+  }
+  // The last change a crash fix made, so it can be taken back here.
+  type FixUndo = { id: string; at: number; label: string }
+  let lastFix = $state<FixUndo | null>(null)
+  let undoing = $state(false)
+  async function loadLastFix() {
+    const list = await invoke<FixUndo[]>('list_crash_undo', { instanceId: instance.id }).catch(() => [])
+    lastFix = list[0] ?? null
+  }
+  $effect(() => {
+    // Again after the game stopped: a fix may have been applied since.
+    void instance.id
+    void running
+    void loadLastFix()
+  })
+  async function undoFix() {
+    if (!lastFix || undoing) return
+    undoing = true
+    try {
+      toast(await invoke<string>('undo_crash_fix', { instanceId: instance.id, undoId: lastFix.id }), 'success')
+      invalidate(modsKey(instance.id))
+      await Promise.all([loadLastFix(), loadMods(), onChanged?.()])
+    } catch (e) {
+      toast(String(e), 'error')
+    } finally {
+      undoing = false
+    }
+  }
+
+  let makingShortcut = $state(false)
+  async function makeShortcut() {
+    if (makingShortcut) return
+    makingShortcut = true
+    try {
+      await invoke('instance_shortcut_create', { edition: 'java', id: instance.id, name: instance.name })
+      toast('The shortcut is on your desktop.', 'success')
+    } catch (e) {
+      toast(String(e), 'error')
+    } finally {
+      makingShortcut = false
     }
   }
   function openFolder() {
@@ -810,6 +872,14 @@
       </div>
     {/if}
 
+    {#if lastFix}
+      <div class="inst-note">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7H4V2M4 7a9 9 0 1 1-1 8"/></svg>
+        <span>{lastFix.label} to fix a crash.</span>
+        <button type="button" class="btn-sm" disabled={undoing || running} onclick={undoFix}>Undo</button>
+      </div>
+    {/if}
+
     <div class="inst-toolbar">
       <label class="lib-search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -876,7 +946,11 @@
             <span class="inst-mod-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h4v2a2 2 0 1 1 4 0v2h3v4h-2a2 2 0 1 0 0 4h2v4h-4v-2a2 2 0 1 0-4 0v2H5v-4h2a2 2 0 1 0 0-4H5V6h4V4z"/></svg></span>
             <span class="inst-mod-text">
               <span class="inst-mod-name" title={m.name || m.file_name}>{m.name || m.file_name}</span>
-              <span class="inst-mod-file" title={m.file_name}>{m.file_name}</span>
+              {#if m.made_for && !m.disabled}
+                <span class="inst-mod-file is-misfit">Made for Minecraft {m.made_for}</span>
+              {:else}
+                <span class="inst-mod-file" title={m.file_name}>{m.file_name}</span>
+              {/if}
             </span>
             {#if m.loader}
               <span class="lib-loader loader-{m.loader.toLowerCase()}">{m.loader}</span>
@@ -931,6 +1005,8 @@
       <button type="button" class="inst-aside-btn" onclick={() => (editOpen = true)}>Edit instance</button>
       <button type="button" class="inst-aside-btn" onclick={duplicate} disabled={saving === 'duplicate'}>Duplicate</button>
       <button type="button" class="inst-aside-btn" onclick={exportZip} disabled={exporting}>Export as .zip</button>
+      <button type="button" class="inst-aside-btn" onclick={() => onCheckFiles?.(instance.id)} disabled={running}>Check files</button>
+      <button type="button" class="inst-aside-btn" onclick={makeShortcut} disabled={makingShortcut}>Desktop shortcut</button>
       <button type="button" class="inst-aside-btn" onclick={() => onNavigate?.('sync-packs')}>Sync packs</button>
       <button type="button" class="inst-aside-btn is-danger" onclick={() => (confirmDelete = true)} disabled={running}>Delete instance</button>
     </div>
@@ -1048,6 +1124,12 @@
             <span class="inst-range-value">{fmtGb(ramDraft)}</span>
           </div>
         {/if}
+        {#if advice && advice.max_mb !== (memoryOverridden ? ramDraft : effective?.max_ram_mb)}
+          <div class="inst-row">
+            <span class="inst-row-text"><span class="inst-row-hint">{advice.reason}</span></span>
+            <button type="button" class="btn-sm" onclick={useAdvice} disabled={saving === 'memory'}>Use {fmtGb(advice.max_mb)}</button>
+          </div>
+        {/if}
       </section>
 
       <section class="inst-section">
@@ -1142,6 +1224,12 @@
           </button>
           <button type="button" class="btn-sm" onclick={openFolder}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg> Open folder</button>
           <button type="button" class="btn-sm" onclick={() => onNavigate?.('sync-packs')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/></svg> Sync packs</button>
+          <button type="button" class="btn-sm" onclick={() => onCheckFiles?.(instance.id)} disabled={running}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/></svg> Check files
+          </button>
+          <button type="button" class="btn-sm" onclick={makeShortcut} disabled={makingShortcut}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6M12 17v4M10 13l4-4M11 9h3v3"/></svg> Desktop shortcut
+          </button>
           <button type="button" class="btn-sm lib-btn-danger" onclick={() => (confirmDelete = true)} disabled={running}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete instance
           </button>
@@ -1201,8 +1289,8 @@
 <Modal open={confirmDelete} title="Delete instance" onClose={() => { if (!deleting) confirmDelete = false }}>
   <div class="lib-dialog">
     <p class="lib-dialog-text">
-      Delete <strong>{instance.name}</strong>? Its worlds, mods, resource packs, screenshots and settings are removed
-      from disk. This can't be undone.
+      Delete <strong>{instance.name}</strong>? Its worlds, mods, resource packs, screenshots and settings go to
+      the Recycle Bin.
     </p>
     <div class="lib-dialog-actions">
       <button type="button" class="btn-sm" onclick={() => (confirmDelete = false)} disabled={deleting}>{t('common.cancel')}</button>

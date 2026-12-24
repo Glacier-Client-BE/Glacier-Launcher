@@ -13,16 +13,18 @@
    */
   import { invoke } from '@tauri-apps/api/core'
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+  import { open } from '@tauri-apps/plugin-dialog'
   import { onDestroy, onMount } from 'svelte'
   import PanelHeader from './components/PanelHeader.svelte'
   import InlineProgress from './components/InlineProgress.svelte'
   import ViewModeToggle from './components/ViewModeToggle.svelte'
   import { loadViewMode, saveViewMode, type ViewMode } from './viewMode'
   import ListSkeleton from './components/ListSkeleton.svelte'
-  import { swr, peek } from './ui/swr'
+  import { swr, peek, invalidate } from './ui/swr'
   import { once } from './ui/once'
   import { deferDelete } from './ui/undo'
   import Cover from './components/Cover.svelte'
+  import Modal from './components/Modal.svelte'
 
   let {
     onBack,
@@ -192,6 +194,54 @@
     }
   }
 
+  /** Installed mods the catalog has no row for, such as imported ones. */
+  type LocalMod = { name: string; version: string | null; enabled: boolean; folder: string }
+  let localMods = $state<LocalMod[]>([])
+  /** Folders whose removal is still in its Undo window. */
+  let removingLocal = $state<Record<string, boolean>>({})
+  const shownLocal = $derived(
+    localMods.filter(
+      (m) => !removingLocal[m.folder] && m.name.toLowerCase().includes(levModsQuery.trim().toLowerCase()),
+    ),
+  )
+
+  async function loadLocal() {
+    try {
+      localMods = await invoke<LocalMod[]>('list_local_levilamina_mods')
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  }
+
+  async function toggleLocal(m: LocalMod) {
+    await once('lev-local:' + m.folder, async () => {
+      try {
+        await invoke('set_local_levilamina_mod_enabled', { folder: m.folder, enabled: !m.enabled })
+      } catch (e) {
+        onToast?.(String(e), 'error')
+      }
+      await loadLocal()
+    })
+  }
+
+  function removeLocal(m: LocalMod) {
+    confirmRemoveKey = ''
+    deferDelete({
+      label: t('toast.nameRemoved', { name: m.name }),
+      hide: () => {
+        removingLocal[m.folder] = true
+      },
+      restore: () => {
+        delete removingLocal[m.folder]
+      },
+      commit: async () => {
+        await invoke('delete_local_levilamina_mod', { folder: m.folder, enabled: m.enabled })
+        await loadLocal()
+        delete removingLocal[m.folder]
+      },
+    })
+  }
+
   /**
    * Live install progress, replacing the original's `levModsInstallProgress`
    * + `ThrottledProgress`. The queue entry is labelled with the mod's display
@@ -226,12 +276,142 @@
     return `${older} LeviLamina ${m.levilamina}${also}`
   }
 
-  invoke<boolean>('levilamina_client_installed')
-    .then((v) => (loaderInstalled = v))
-    .catch(() => (loaderInstalled = false))
+  function checkLoader() {
+    invoke<boolean>('levilamina_client_installed')
+      .then((v) => (loaderInstalled = v))
+      .catch(() => (loaderInstalled = false))
+  }
+
+  type LevVersion = {
+    version: string
+    published_at: string
+    prerelease: boolean
+    installed: boolean
+    minecraft: string | null
+  }
+
+  let versions = $state<LevVersion[]>([])
+  let versionsLoading = $state(true)
+  let versionsError = $state('')
+  let installedVersion = $state<string | null>(null)
+  let pinned = $state(false)
+  let chosenVersion = $state('')
+  /** The release being downloaded: a tag, or 'newest'. */
+  let loaderBusy = $state('')
+
+  async function loadVersionStatus() {
+    try {
+      const status = await invoke<{ installed: string | null; pinned: boolean }>('levilamina_version_status')
+      installedVersion = status.installed
+      pinned = status.pinned
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  }
+
+  async function loadVersions() {
+    versionsLoading = true
+    versionsError = ''
+    try {
+      versions = await invoke<LevVersion[]>('list_levilamina_versions')
+      const current = versions.find((v) => v.installed) ?? versions.find((v) => !v.prerelease) ?? versions[0]
+      chosenVersion = current?.version ?? ''
+    } catch (e) {
+      versionsError = String(e)
+    } finally {
+      versionsLoading = false
+    }
+  }
+
+  function versionLabel(v: LevVersion): string {
+    const parts = [v.version]
+    if (v.minecraft) parts.push(`Minecraft ${v.minecraft}`)
+    if (v.prerelease) parts.push('prerelease')
+    if (v.installed) parts.push('installed')
+    return parts.join(' · ')
+  }
+
+  const loaderProgress = $derived(
+    queue.find((e) => e.status === 'Downloading' && e.label === 'LeviLamina')?.progress ?? 0,
+  )
+
+  /** `null` installs the newest release and follows updates again. */
+  async function installLoader(version: string | null) {
+    if (loaderBusy) return
+    // Same key as the Clients page, so both never write the folder at once.
+    await once('client-dl:levilamina', async () => {
+      loaderBusy = version ?? 'newest'
+      try {
+        await invoke('download_levilamina_client', { version })
+        onToast?.(t('toast.nameInstalledExcl', { name: version ? `LeviLamina ${version}` : 'LeviLamina' }), 'success')
+      } catch (e) {
+        onToast?.(t('toast.installFailed', { error: String(e) }), 'error')
+      } finally {
+        loaderBusy = ''
+      }
+      invalidate('client-uptodate:levilamina')
+      // Which mods fit depends on the installed loader.
+      invalidate(LEV_KEY)
+      checkLoader()
+      await loadVersionStatus()
+      await loadVersions()
+      await levModsSearchAsync()
+      await loadLocal()
+    })
+  }
+
+  let importOpen = $state(false)
+  let importing = $state(false)
+
+  async function importMod(folder: boolean) {
+    if (importing) return
+    // A pending removal would take a re-imported copy with it.
+    if (Object.keys(removingLocal).length > 0) {
+      onToast?.('Wait until the removed mod is gone, or undo it first.', 'info')
+      return
+    }
+    importing = true
+    try {
+      const path = await open(
+        folder
+          ? { directory: true, multiple: false, title: 'Choose a LeviLamina mod folder' }
+          : { multiple: false, filters: [{ name: 'LeviLamina mod', extensions: ['zip', 'mcmod'] }] },
+      )
+      if (typeof path !== 'string') return
+      importOpen = false
+      const done = await invoke<{ name: string; version: string | null; replaced: boolean }>(
+        'import_levilamina_mod',
+        { path },
+      )
+      const name = done.version ? `${done.name} ${done.version}` : done.name
+      onToast?.(
+        done.replaced ? `${name} imported. The old copy is in the Recycle Bin.` : `${name} imported.`,
+        'success',
+      )
+      await loadStatuses(levModsResults)
+      await loadLocal()
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    } finally {
+      importing = false
+    }
+  }
+
+  async function openModsFolder() {
+    try {
+      await invoke('open_levilamina_mods_folder')
+    } catch (e) {
+      onToast?.(String(e), 'error')
+    }
+  }
+
+  checkLoader()
+  loadVersionStatus()
+  loadVersions()
 
   // Port of `OpenLeviLaminaMods`: search once on open.
   levModsSearchAsync()
+  loadLocal()
 </script>
 
 <style>
@@ -246,6 +426,15 @@
   .lev-search { height: 44px; margin: 16px 0 0 24px; padding: 0 16px; border-radius: 12px; background: var(--bg-panel); border: 1px solid var(--line-strong); display: flex; align-items: center; gap: 10px; }
   .lev-search .panel-search-input { flex: 1; min-width: 0; width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
   .lev-body { padding: 12px 0 16px 24px; gap: 12px; }
+  .lev-loader { margin: 16px 0 0 24px; padding: 12px 16px; border-radius: 16px; background: var(--bg-panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .lev-loader-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
+  .lev-loader-title { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
+  .lev-loader-title strong { font-size: 14px; font-weight: 600; }
+  .lev-loader-note { margin: 0; font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+  .lev-loader .setting-select { flex: 0 1 280px; min-width: 0; height: 36px; border-radius: 10px; }
+  .lev-btn { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+  .lev-modal-text { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+  .lev-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
   .lev-count { margin: 10px 0 0 24px; font-size: 12px; color: var(--text-dim); }
   .lev-install { height: 28px; padding: 0 12px; gap: 6px; background: var(--bg-inset); border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); box-shadow: none; }
   .lev-body .cv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -255,6 +444,9 @@
   .lev-card {
     margin: 0;
   }
+  .lev-local { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .lev-card.lev-local-card { flex-direction: row; align-items: center; }
+  .lev-local-card .client-card-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .lev-avatar-wrap {
     width: 48px; height: 48px; flex: none; padding: 0;
     display: flex; align-items: center; justify-content: center;
@@ -349,8 +541,8 @@
     .lev-layout { grid-template-columns: minmax(0, 1fr); }
     .lev-aside { display: none; }
     .lev-body { padding-right: 24px; }
-    .lev-need, .lev-search { margin-right: 24px; }
-    .lev-body .cv-grid, .lev-list:not(.grid-view) { grid-template-columns: minmax(0, 1fr); }
+    .lev-need, .lev-search, .lev-loader { margin-right: 24px; }
+    .lev-body .cv-grid, .lev-local, .lev-list:not(.grid-view) { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
 
@@ -359,7 +551,10 @@
     type="button"
     class="panel-icon-btn {levModsSearching ? 'spinning' : ''}"
     disabled={levModsSearching}
-    onclick={levModsSearchAsync}
+    onclick={() => {
+      levModsSearchAsync()
+      loadLocal()
+    }}
     onmousedown={(e) => e.stopPropagation()}
     data-tooltip={t('tt.refresh')}
     aria-label={t('tt.refresh')}
@@ -425,6 +620,55 @@
 
 <div class="lev-layout">
 <div class="lev-main">
+<section class="lev-loader" aria-label="LeviLamina version">
+  <div class="lev-loader-row">
+    <div class="lev-loader-title">
+      <strong>LeviLamina</strong>
+      <span class="lev-loader-note">{installedVersion ? `Installed: ${installedVersion}` : 'Not installed'}</span>
+    </div>
+    <select
+      class="setting-select"
+      aria-label="LeviLamina version"
+      bind:value={chosenVersion}
+      disabled={versionsLoading || !!loaderBusy || versions.length === 0}
+    >
+      {#if versions.length === 0}
+        <option value="">{versionsLoading ? 'Loading versions...' : 'No versions to show'}</option>
+      {/if}
+      {#each versions as v (v.version)}
+        <option value={v.version}>{versionLabel(v)}</option>
+      {/each}
+    </select>
+    {#if loaderBusy}
+      <InlineProgress progress={loaderProgress} />
+    {:else}
+      <button
+        type="button"
+        class="btn-sm btn-primary lev-btn"
+        disabled={!chosenVersion || chosenVersion === installedVersion}
+        onclick={() => installLoader(chosenVersion)}
+      >{chosenVersion && chosenVersion === installedVersion ? 'Installed' : 'Install'}</button>
+    {/if}
+    <button
+      type="button"
+      class="btn-sm lev-btn"
+      disabled={importing || loaderInstalled === false}
+      onclick={() => (importOpen = true)}
+    >{importing ? 'Importing...' : 'Import mod'}</button>
+  </div>
+  {#if pinned}
+    <div class="lev-loader-row">
+      <p class="lev-loader-note">You picked this version, so updates leave it alone.</p>
+      <button type="button" class="btn-sm lev-btn" disabled={!!loaderBusy} onclick={() => installLoader(null)}>Use the newest</button>
+    </div>
+  {/if}
+  {#if versionsError}
+    <div class="lev-loader-row">
+      <p class="lev-loader-note">{versionsError}</p>
+      <button type="button" class="btn-sm lev-btn" onclick={loadVersions}>{t('common.retry')}</button>
+    </div>
+  {/if}
+</section>
 <div class="panel-search-wrap lev-search">
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
   <input
@@ -438,7 +682,7 @@
 </div>
 {#if loaderInstalled === false}
   <div class="lev-need" role="status">
-    <span>Mods need LeviLamina. Install it on the Clients page first, then come back here.</span>
+    <span>Mods need LeviLamina. Install a version above or on the Clients page.</span>
     {#if onOpenClients}
       <button type="button" class="btn-sm btn-primary" onclick={onOpenClients}>Open Clients</button>
     {/if}
@@ -453,6 +697,38 @@
 {/if}
 
 <div class="panel-body lev-body">
+  {#if shownLocal.length > 0}
+    <span class="panel-section-label">Imported</span>
+    <div class="lev-local">
+      {#each shownLocal as m (m.folder)}
+        <div class="client-card lev-card lev-local-card">
+          <div class="client-card-meta" title={m.folder}>
+            <span class="client-card-name lev-name">{m.name}</span>
+            <span class="client-card-sub">{m.version ? `Version ${m.version}` : 'No version given'}</span>
+          </div>
+          <button
+            type="button"
+            class="toggle {m.enabled ? 'on' : ''}"
+            role="switch"
+            aria-checked={m.enabled}
+            data-tooltip={m.enabled ? t('tt.disable') : t('tt.enable')}
+            aria-label={`${m.enabled ? t('tt.disable') : t('tt.enable')} ${m.name}`}
+            onclick={() => toggleLocal(m)}
+            onmousedown={(e) => e.stopPropagation()}
+          ></button>
+          {#if confirmRemoveKey === 'local:' + m.folder}
+            <button type="button" class="lib-more is-danger" data-tooltip={t('tt.confirmDelete')} aria-label={t('tt.confirmDelete')} onclick={() => removeLocal(m)} onmousedown={(e) => e.stopPropagation()}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+            </button>
+          {:else}
+            <button type="button" class="lib-more is-danger" data-tooltip={t('tt.remove')} aria-label={`${t('tt.remove')} ${m.name}`} onclick={() => (confirmRemoveKey = 'local:' + m.folder)} onmousedown={(e) => e.stopPropagation()}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+            </button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
   {#if levModsSearching}
     {#if levModsViewMode === 'grid'}
       <div class="cv-grid">
@@ -583,3 +859,15 @@
   </div>
 </aside>
 </div>
+
+<Modal open={importOpen} title="Import mod" onClose={() => (importOpen = false)}>
+  <p class="lev-modal-text">
+    A mod is a .zip file or a folder with a manifest.json. A .dll on its own cannot be loaded.
+    Mods from outside the catalog are listed under Imported.
+  </p>
+  <div class="lev-modal-actions">
+    <button type="button" class="btn-sm lev-btn" onclick={openModsFolder}>Open mods folder</button>
+    <button type="button" class="btn-sm lev-btn" disabled={importing} onclick={() => importMod(true)}>Choose a folder</button>
+    <button type="button" class="btn-sm btn-primary lev-btn" disabled={importing} onclick={() => importMod(false)}>Choose a zip</button>
+  </div>
+</Modal>

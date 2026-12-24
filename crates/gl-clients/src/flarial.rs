@@ -20,6 +20,25 @@ pub const HASHES_URL: &str = "https://cdn.flarial.xyz/dll_hashes.json";
 pub const HASH_KEY: &str = "Release";
 pub const FILE_NAME: &str = "Flarial.Client.Release.dll";
 
+/// The Minecraft versions the current client works with, kept by Flarial.
+pub const SUPPORTED_URL: &str = "https://cdn.flarial.xyz/launcher/Versions.json";
+
+/// `supported` is the list from [`SUPPORTED_URL`], `installed` a package
+/// version such as `1.26.7101.0`. The list goes by tens: `1.26.70` covers
+/// 1.26.71 too. `None` when either can't be read.
+pub fn supports(supported: &str, installed: &str) -> Option<bool> {
+    let list: Vec<String> = serde_json::from_str(supported).ok()?;
+    let tens = |version: &str, packed: bool| {
+        let mut parts = version.split('.').map(|p| p.parse::<u32>().ok());
+        let (major, minor, build) = (parts.next()??, parts.next()??, parts.next()??);
+        let build = if packed { build / 100 } else { build };
+        Some((major, minor, build / 10))
+    };
+    let mine = tens(installed, true)?;
+    let known: Vec<_> = list.iter().filter_map(|v| tens(v, false)).collect();
+    (!known.is_empty()).then(|| known.contains(&mine))
+}
+
 /// Fetches `dll_hashes.json` and extracts the `"Release"` hash. Mirrors
 /// `FlarialService.GetRemoteHashAsync`.
 pub async fn fetch_remote_hash(http: &Client) -> Result<String> {
@@ -65,6 +84,17 @@ mod tests {
             hash,
             "AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899"
         );
+    }
+
+    #[test]
+    fn supported_versions_go_by_tens() {
+        let list = r#"["1.26.50", "1.26.60", "1.26.70"]"#;
+        assert_eq!(supports(list, "1.26.7101.0"), Some(true));
+        assert_eq!(supports(list, "1.26.4002.0"), Some(false));
+        assert_eq!(supports(list, "1.27.7000.0"), Some(false));
+        assert_eq!(supports("[]", "1.26.7101.0"), None);
+        assert_eq!(supports("<html>", "1.26.7101.0"), None);
+        assert_eq!(supports(list, ""), None);
     }
 
     #[test]

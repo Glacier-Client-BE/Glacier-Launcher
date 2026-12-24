@@ -153,12 +153,7 @@ fn copy_dir_recursive(src: &Path, dest: &Path) -> Result<()> {
 /// Deletes a pack (file or folder). Handles both forms like
 /// `worlds::delete_datapack`.
 pub fn delete_pack(path: &Path) -> Result<()> {
-    if path.is_file() {
-        fs::remove_file(path).map_err(|e| JavaError::Other(e.to_string()))?;
-    } else if path.is_dir() {
-        fs::remove_dir_all(path).map_err(|e| JavaError::Other(e.to_string()))?;
-    }
-    Ok(())
+    gl_persistence::recycle(path).map_err(|e| JavaError::Other(e.to_string()))
 }
 
 #[cfg(test)]

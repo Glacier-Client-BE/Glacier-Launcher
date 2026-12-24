@@ -8,6 +8,7 @@
   import SubTabs from './components/SubTabs.svelte'
   import Toggle from './components/Toggle.svelte'
   import Spinner from './components/Spinner.svelte'
+  import Modal from './components/Modal.svelte'
   import HorizonModsBrowser from './horizon/HorizonModsBrowser.svelte'
   import { dropZone, routeHorizonDrops } from './horizon/dropRoute'
   import { createHorizonRunState } from './horizon/runState.svelte'
@@ -130,6 +131,42 @@
     } finally {
       await loadContent(key)
       if (key === 'native') void loadNative()
+    }
+  }
+
+  type JavaModCheck = {
+    name: string
+    id: string
+    verdict: 'works' | 'replaced' | 'no' | 'unknown'
+    reason: string
+    replacement: { id: string; name: string } | null
+  }
+  const VERDICT_TITLE: Record<JavaModCheck['verdict'], string> = {
+    works: 'Works on Horizon',
+    replaced: 'Has a Horizon port',
+    no: "Doesn't load on Horizon by itself",
+    unknown: 'Not sure',
+  }
+  let javaCheck = $state<JavaModCheck | null>(null)
+  let checkingJava = $state(false)
+
+  async function checkJavaMod() {
+    if (checkingJava) return
+    checkingJava = true
+    try {
+      const picked = await openDialog({
+        title: 'Choose a Java mod',
+        multiple: false,
+        directory: false,
+        filters: [{ name: 'Java mods', extensions: ['jar', 'disabled'] }],
+      })
+      if (typeof picked === 'string' && picked) {
+        javaCheck = await invoke<JavaModCheck>('horizon_check_java_mod', { path: picked })
+      }
+    } catch (e) {
+      onToast(String(e), 'error')
+    } finally {
+      checkingJava = false
     }
   }
 
@@ -333,6 +370,7 @@
   <div class="settings-content">
     <div class="panel-body horizon-view">
       {#if section === 'installed'}
+        <div class="hm-top">
         <div class="hm-search">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
           <input
@@ -347,6 +385,10 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
           {/if}
+        </div>
+          <button type="button" class="btn-sm hm-check" onclick={checkJavaMod}>
+            {checkingJava ? 'Checking…' : 'Check a Java mod'}
+          </button>
         </div>
         {#if filter.trim() && CONTENT_SECTIONS.every((d) => shown(d.key).length === 0)}
           <div class="empty-state">
@@ -502,7 +544,46 @@
   </div>
 </div>
 
+<Modal open={javaCheck !== null} title={javaCheck ? VERDICT_TITLE[javaCheck.verdict] : ''} onClose={() => (javaCheck = null)}>
+  {#if javaCheck}
+    <p class="hm-check-name">{javaCheck.name}{javaCheck.id ? ` (${javaCheck.id})` : ''}</p>
+    <p class="hm-check-reason">{javaCheck.reason}</p>
+    {#if javaCheck.replacement}
+      <p class="hm-check-name">Port: {javaCheck.replacement.name} ({javaCheck.replacement.id})</p>
+    {/if}
+  {/if}
+</Modal>
+
 <style>
+  .hm-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .hm-top .hm-search {
+    flex: 1;
+    min-width: 0;
+  }
+  .horizon-view .hm-top .hm-search {
+    margin-bottom: 0;
+  }
+  .hm-check {
+    flex-shrink: 0;
+    height: 36px;
+  }
+  .hm-check-name {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .hm-check-reason {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
   .settings-layout { gap: 20px; padding: 16px 24px; }
   .settings-nav-rail { flex: 0 0 200px; gap: 4px; padding: 0; border: 0; align-self: flex-start; }
   .settings-nav-rail .settings-nav-btn { height: 40px; padding: 0 12px; gap: 8px; border-radius: 10px; font-size: 13px; font-weight: 500; color: var(--text-dim); background: transparent; align-items: center; }

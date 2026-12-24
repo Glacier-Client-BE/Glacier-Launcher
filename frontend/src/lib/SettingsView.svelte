@@ -12,6 +12,8 @@
   import { deferDelete } from './ui/undo'
   import DataFolderSection from './horizon/DataFolderSection.svelte'
   import HorizonSettingsSection from './horizon/HorizonSettingsSection.svelte'
+  import DiscordSection from './DiscordSection.svelte'
+  import StorageSection from './StorageSection.svelte'
 
   // 1:1 port of the `settings` panel — Home.razor lines 1013-1928 plus
   // Pages/Home.Settings.cs. Every label, hint and option string below is
@@ -52,40 +54,12 @@
     onChange({ ...settings, [key]: value })
   }
 
-  // The backend follows this setting by itself.
-  function toggleDiscordRpc() {
-    update('DiscordRichPresence', !settings.DiscordRichPresence)
-  }
-
-  async function connectDiscord() {
-    await once('settings-discord-connect', connectDiscordInner)
-  }
-  async function connectDiscordInner() {
-    discordConnecting = true
-    actionMessage = ''
-    try {
-      const profile = await invoke<{ username: string; avatar: string }>('login_discord')
-      onChange({ ...settings, DiscordLoggedIn: true, DiscordUsername: profile.username, DiscordAvatar: profile.avatar })
-      actionMessage = 'Signed in as ' + profile.username
-    } catch (e) {
-      actionMessage = 'Discord login failed: ' + String(e)
-    } finally {
-      discordConnecting = false
-    }
-  }
-
-  async function disconnectDiscord() {
-    discordConnecting = true
-    actionMessage = ''
-    try {
-      await invoke('logout_discord')
-      onChange({ ...settings, DiscordLoggedIn: false, DiscordUsername: '', DiscordAvatar: '' })
-      actionMessage = 'Discord disconnected'
-    } catch (e) {
-      actionMessage = 'Discord disconnect failed: ' + String(e)
-    } finally {
-      discordConnecting = false
-    }
+  // settings.ts does not list this backend setting yet.
+  const keepWhilePlaying = $derived(
+    !!(settings as LauncherSettings & { TrayKeepRunningWhilePlaying?: boolean }).TrayKeepRunningWhilePlaying,
+  )
+  function toggleKeepWhilePlaying() {
+    onChange({ ...settings, TrayKeepRunningWhilePlaying: !keepWhilePlaying } as LauncherSettings)
   }
 
   let xboxSigningIn = $state(false)
@@ -144,10 +118,10 @@
 
   // QOL: remembers the last-open Settings category across restarts when the
   // caller didn't ask for a specific one (`initialCategory` unset).
-  type SettingsCategory = 'general' | 'appearance' | 'injection' | 'java' | 'account' | 'downloads' | 'storage' | 'updates' | 'about'
+  type SettingsCategory = 'general' | 'appearance' | 'injection' | 'java' | 'account' | 'discord' | 'downloads' | 'storage' | 'updates' | 'about'
   const NAV_CATS: [SettingsCategory, string][] = [
     ['general', 'General'], ['appearance', 'Looks'], ['injection', 'Injection'], ['java', 'Java'],
-    ['account', 'Accounts'], ['downloads', 'Downloads'], ['storage', 'Storage'], ['updates', 'Updates'], ['about', 'About'],
+    ['account', 'Accounts'], ['discord', 'Discord'], ['downloads', 'Downloads'], ['storage', 'Storage'], ['updates', 'Updates'], ['about', 'About'],
   ]
   function normCategory(c: string): SettingsCategory {
     if (c === 'horizon') return 'java'
@@ -224,8 +198,16 @@
 
     ['account', 'Display name', 'username name display account'],
     ['account', 'Profile display', 'profile display footer xbox discord switch which'],
-    ['account', 'Discord Rich Presence', 'discord rpc social'],
-    ['account', 'Discord account', 'discord login account'],
+    ['discord', 'Show what I play on Discord', 'discord rpc rich presence social status'],
+    ['discord', 'How much others see', 'discord privacy presence game only'],
+    ['discord', 'Version and client', 'discord presence version client'],
+    ['discord', 'Server or world name', 'discord presence server world privacy'],
+    ['discord', 'Time played', 'discord presence elapsed time'],
+    ['discord', 'Get Glacier button', 'discord presence button link'],
+    ['discord', 'Own text', 'discord presence custom text'],
+    ['discord', 'Discord account', 'discord login account'],
+    ['storage', 'Safe to clean', 'storage disk space cache clean downloads logs java'],
+    ['storage', 'Largest items', 'storage disk space size remove versions'],
     ['account', 'Xbox profile', 'xbox gamertag account microsoft'],
 
     ['horizon', 'Accent colour', 'horizon accent colour color'],
@@ -235,6 +217,7 @@
     ['general', 'Show launch console', 'console log launch window java bedrock output stdout'],
     ['general', 'Collapse instance groups', 'library instances folders collapse expand sections'],
     ['general', 'Minimize to tray', 'tray minimize system'],
+    ['general', 'Keep running while I play', 'tray close window hide playtime discord game'],
     ['updates', 'Check for updates on startup', 'update auto check startup'],
     ['updates', 'Check for updates now', 'update manual check'],
     ['storage', 'Open launcher folder', 'launcher folder downloads location'],
@@ -321,7 +304,6 @@
         : 'Never checked'
   )
   let actionMessage = $state('')
-  let discordConnecting = $state(false)
 
   // QOL: compact startup-diagnostics summary instead of a whole separate
   // panel — disk space, last update check, and last crash are each already
@@ -1773,43 +1755,9 @@
     </div>
 
     <div class="settings-section">
-      {#if sectionVisible(['Discord Rich Presence', 'discord rpc social'], ['Discord account', 'discord login account'])}
+      {#if sectionVisible(['Xbox profile', 'xbox gamertag account microsoft'])}
         <span class="panel-section-label">{t('settings.section.social', settings.Language)}</span>
       {/if}
-
-      <div
-        class="setting-row clickable {hidden('Discord Rich Presence', 'discord rpc social') ? 'hidden-by-search' : ''}"
-        role="button"
-        tabindex="0"
-        onclick={toggleDiscordRpc}
-        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleDiscordRpc() }}
-      >
-        <span class="setting-label">Discord Rich Presence</span>
-        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-          <Toggle on={settings.DiscordRichPresence} onChanged={() => toggleDiscordRpc()} />
-        </span>
-      </div>
-
-      <div class="setting-row {hidden('Discord account', 'discord login account') ? 'hidden-by-search' : ''}">
-        <div class="setting-meta">
-          <span class="setting-label">Discord account</span>
-          <span class="setting-hint">
-            {#if settings.DiscordLoggedIn}<span class="status-ok"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> Connected as {settings.DiscordUsername}</span>{:else}<span class="status-muted"><svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg> Not connected</span>{/if}
-          </span>
-        </div>
-        <button
-          class="btn-sm"
-          disabled={discordConnecting}
-          onclick={() => (settings.DiscordLoggedIn ? disconnectDiscord() : connectDiscord())}
-        >
-          <svg class="set-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14v10H9l-4 3z"/></svg>
-          {#if discordConnecting}
-            Working...
-          {:else}
-            {settings.DiscordLoggedIn ? 'Manage' : 'Connect'}
-          {/if}
-        </button>
-      </div>
 
       <div class="setting-row {hidden('Xbox profile', 'xbox gamertag account microsoft') ? 'hidden-by-search' : ''}">
         <div class="setting-meta">
@@ -1859,6 +1807,14 @@
     </div>
   {/if}
 
+  {#if categoryVisible('discord') && (!q() || settingDefs.some(([c, l, k]) => c === 'discord' && !hidden(l, k)))}
+    <DiscordSection {settings} {onChange} />
+  {/if}
+
+  {#if categoryVisible('storage') && (!q() || !hidden('Safe to clean', 'storage disk space cache clean downloads logs java'))}
+    <StorageSection />
+  {/if}
+
   {#if categoryVisible('storage') && !q()}
     <div class="settings-section">
       <span class="settings-group-label">Storage</span>
@@ -1867,7 +1823,7 @@
   {/if}
   {#if categoryVisible('general')}
     <div class="settings-section">
-      {#if sectionVisible(['Minimize to tray', 'tray minimize system'])}
+      {#if sectionVisible(['Minimize to tray', 'tray minimize system'], ['Keep running while I play', 'tray close window hide playtime discord game'])}
         <span class="panel-section-label">{t('settings.section.qualityOfLife', settings.Language)}</span>
       {/if}
 
@@ -1918,6 +1874,22 @@
         </div>
         <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
           <Toggle on={settings.MinimizeToTray} onChanged={() => update('MinimizeToTray', !settings.MinimizeToTray)} />
+        </span>
+      </div>
+
+      <div
+        class="setting-row clickable {hidden('Keep running while I play', 'tray close window hide playtime discord game') ? 'hidden-by-search' : ''}"
+        role="button"
+        tabindex="0"
+        onclick={toggleKeepWhilePlaying}
+        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleKeepWhilePlaying() }}
+      >
+        <div class="setting-meta">
+          <span class="setting-label">Keep running while I play</span>
+          <span class="setting-hint">Closing the window hides Glacier until the game ends, so playtime and Discord stay right</span>
+        </div>
+        <span role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <Toggle on={keepWhilePlaying} onChanged={toggleKeepWhilePlaying} />
         </span>
       </div>
 

@@ -51,8 +51,8 @@ impl AppState {
         // `CurseForgeService.ComMojangRoot`). Passing `None` here left the
         // instance system unable to seed a default instance from — or swap
         // folders with — the real game install.
-        let live_root = gl_bedrock::com_mojang_root();
-        let bedrock_instances = BedrockInstanceService::new(root.join("bedrock"), Some(live_root))
+        let live = &gl_bedrock::live_dir_for;
+        let bedrock_instances = BedrockInstanceService::new(root.join("bedrock"), Some(live))
             .map_err(|e| format!("failed to initialize Bedrock instances: {e}"))?;
 
         // Short timeouts here: this client is for API-shaped calls (auth

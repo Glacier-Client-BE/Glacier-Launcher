@@ -108,6 +108,8 @@ fn known_keys(key: &str) -> Option<Meta> {
         "gfx_field_of_view" => m("Field of view", "Video"),
         "gfx_fov" => m("Field of view", "Video"),
         "gfx_gui_scale" => m("GUI scale", "Interface"),
+        "gfx_max_framerate" => mh("FPS limit", "Video", "0 = unlimited."),
+        "gfx_guiscale_offset" => m("GUI scale offset", "Interface"),
         "gui_scale" => m("GUI scale", "Interface"),
         "gfx_gui_scale_offset" => m("GUI scale offset", "Interface"),
         "gui_scale_offset" => m("GUI scale offset", "Interface"),
@@ -797,14 +799,8 @@ pub fn get_live_sample(state: State<'_, AppState>) -> LiveSample {
 // custom client library (the user's own .dll/.exe clients)
 // ---------------------------------------------------------------------
 
-fn user_profile() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-}
-
 fn library_dir() -> PathBuf {
-    cc::library_dir(&user_profile())
+    gl_settings::launcher_root().join("clients")
 }
 
 fn load_entries() -> Result<Vec<CustomClientEntry>, String> {

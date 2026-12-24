@@ -22,14 +22,8 @@ use std::path::{Path, PathBuf};
 use gl_bedrock::shader::ShaderService;
 use serde::Serialize;
 
-fn user_profile() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-}
-
 fn shader_root() -> PathBuf {
-    user_profile().join("Glacier Launcher").join("shaders")
+    gl_settings::launcher_root().join("shaders")
 }
 
 fn service() -> ShaderService {

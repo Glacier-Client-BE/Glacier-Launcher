@@ -12,10 +12,11 @@ pub fn run() {
         // *this* already-running process instead of spawning a duplicate
         // one (which would then fight the first over settings.json, the
         // downloads dir, etc.).
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             // `argv` is the second process's own command line: a glacier:// URL,
             // or a CLI `play <id>` (mapped to a deep link in `cli`).
-            if let Some(url) = cli::deep_link_from_args(argv.get(1..).unwrap_or_default()) {
+            let args = argv.get(1..).unwrap_or_default();
+            if let Some(url) = cli::deep_link_from_args_in(args, cwd.as_ref()) {
                 let _ = app.emit("deep-link-open", url);
             }
             if let Some(window) = app.get_webview_window("main") {
@@ -109,6 +110,9 @@ pub fn run() {
             commands::bedrock::diff_bedrock_backups,
             commands::bedrock::delete_bedrock_backup,
             commands::bedrock::mirror_bedrock_world,
+            commands::bedrock::copy_bedrock_world,
+            commands::bedrock::copy_bedrock_packs,
+            commands::bedrock::duplicate_bedrock_instance,
             commands::bedrock::list_bedrock_screenshots,
             commands::bedrock::delete_bedrock_screenshot,
             commands::bedrock::list_favorite_screenshots,
@@ -144,6 +148,7 @@ pub fn run() {
             commands::java_mods::download_forge_installer,
             commands::java_mods::download_neoforge_installer,
             commands::java_mods::search_modrinth_projects,
+            commands::java_mods::get_modrinth_project,
             commands::java_mods::get_modrinth_project_details,
             commands::java::export_java_modpack,
             commands::java::import_mrpack_file,
@@ -170,6 +175,10 @@ pub fn run() {
             commands::java_packs::list_java_shaderpacks,
             commands::java_packs::import_java_shaderpack,
             commands::java_packs::delete_java_shaderpack,
+            commands::java_packs::install_java_pack,
+            commands::java_packs::latest_java_pack_version,
+            commands::java_packs::list_installed_java_packs,
+            commands::java_packs::list_java_pack_worlds,
             commands::java_packs::search_mods,
             commands::java_packs::resolve_mod_dependencies,
             commands::java_packs::install_resolved_mods,
@@ -217,6 +226,9 @@ pub fn run() {
             commands::integrations::get_announcement,
             commands::integrations::get_news,
             commands::integrations::refresh_discord_profile,
+            commands::integrations::discord_status,
+            commands::integrations::discord_preview,
+            commands::clients::client_support,
             commands::integrations::login_discord,
             commands::integrations::logout_discord,
             commands::update::check_launcher_update,
@@ -235,6 +247,8 @@ pub fn run() {
             commands::versions::list_latite_versions,
             commands::versions::download_latite_version,
             commands::versions::delete_latite_version,
+            commands::versions::recommended_java_memory,
+            commands::versions::latite_client_path,
             commands::versions::latite_version_dll_path,
             commands::versions::list_vanilla_bedrock_versions,
             commands::versions::list_version_release_notes,
@@ -274,10 +288,19 @@ pub fn run() {
             commands::java_process::list_running_instances,
             commands::java_process::kill_instance,
             commands::java_process::get_instance_log_buffer,
-            commands::java_process::analyze_crash,
-            commands::java_process::crash_fix_actions,
-            commands::java_process::apply_crash_fix,
+            commands::crash_fix::diagnose_crash,
+            commands::crash_fix::apply_crash_fix,
+            commands::crash_fix::list_crash_undo,
+            commands::crash_fix::undo_crash_fix,
+            commands::repair::check_game_files,
+            commands::repair::repair_game_files,
+            commands::clients::list_levilamina_versions,
+            commands::clients::levilamina_version_status,
+            commands::levilamina_mods::import_levilamina_mod,
             commands::levilamina_mods::fetch_levilamina_mods,
+            commands::levilamina_mods::list_local_levilamina_mods,
+            commands::levilamina_mods::set_local_levilamina_mod_enabled,
+            commands::levilamina_mods::delete_local_levilamina_mod,
             commands::levilamina_mods::levilamina_mod_installed,
             commands::levilamina_mods::levilamina_mod_statuses,
             commands::levilamina_mods::set_levilamina_mod_enabled,
@@ -328,6 +351,7 @@ pub fn run() {
             commands::horizon_content::horizon_get_launch_options,
             commands::data_move::data_move_status,
             commands::data_move::data_move_start,
+            commands::horizon_registry::horizon_check_java_mod,
             commands::horizon_registry::horizon_registry_search,
             commands::horizon_registry::horizon_registry_install,
             commands::horizon_registry::horizon_registry_installed,
@@ -346,6 +370,7 @@ pub fn run() {
             commands::horizon_appearance::horizon_settings_get,
             commands::horizon_appearance::horizon_settings_set,
             commands::horizon_appearance::horizon_shortcut_create,
+            commands::horizon_appearance::instance_shortcut_create,
             commands::horizon_appearance::horizon_shortcut_remove,
             commands::horizon_datapacks::horizon_datapacks_list,
             commands::horizon_datapacks::horizon_datapack_add,
@@ -371,6 +396,9 @@ pub fn run() {
             commands::skins::get_capes,
             commands::skins::set_cape,
             commands::skins::hide_cape,
+            commands::storage::storage_overview,
+            commands::storage::storage_clean,
+            commands::storage::storage_remove,
             commands::system::export_settings,
             commands::system::auto_export_settings_if_due,
             commands::system::write_text_file,
@@ -472,7 +500,9 @@ pub fn run() {
                 let handle = app.handle().clone();
                 app.deep_link().on_open_url(move |event| {
                     for url in event.urls() {
-                        let _ = handle.emit("deep-link-open", url.to_string());
+                        if cli::may_come_from_outside(url.as_str()) {
+                            let _ = handle.emit("deep-link-open", url.to_string());
+                        }
                     }
                 });
 
@@ -564,12 +594,7 @@ pub fn run() {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         if let Ok(settings) = gl_settings::load() {
                             let game_running = settings.tray_keep_running_while_playing
-                                && !tray_close_window
-                                    .app_handle()
-                                    .state::<state::AppState>()
-                                    .java_processes
-                                    .list()
-                                    .is_empty();
+                                && commands::integrations::a_game_runs();
                             if settings.minimize_to_tray || game_running {
                                 api.prevent_close();
                                 let _ = tray_close_window.hide();

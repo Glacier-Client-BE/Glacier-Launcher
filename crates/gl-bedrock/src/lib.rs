@@ -38,6 +38,7 @@ pub mod screenshot;
 pub mod shader;
 pub mod skin_pack;
 pub mod thumbnail;
+pub mod transfer;
 mod util;
 pub mod world;
 pub mod wu;
@@ -145,7 +146,7 @@ mod tests {
         fs::create_dir_all(&live_world_dir).unwrap();
         fs::write(live_world_dir.join("level.dat"), b"live-data").unwrap();
 
-        let mut svc = BedrockInstanceService::new(&root, Some(&live)).unwrap();
+        let mut svc = BedrockInstanceService::new(&root, Some(&|f| live.join(f))).unwrap();
         // Default instance should have captured the seeded world.
         let default_instance = svc.active_instance().unwrap();
         let captured = std::path::Path::new(&default_instance.directory)
@@ -155,7 +156,7 @@ mod tests {
         assert!(captured.is_file());
 
         let second = svc.create("Second", "").unwrap();
-        assert!(svc.switch_to(&second.id, &live, false).unwrap());
+        assert!(svc.switch_to(&second.id, &|f| live.join(f), false).unwrap());
         assert_eq!(svc.active_instance().unwrap().id, second.id);
 
         // Live root's world folder should now reflect the (empty) second
@@ -164,7 +165,9 @@ mod tests {
         assert!(!live_world_dir.exists());
 
         // Switching back restores it.
-        assert!(svc.switch_to(&default_instance.id, &live, false).unwrap());
+        assert!(svc
+            .switch_to(&default_instance.id, &|f| live.join(f), false)
+            .unwrap());
         assert!(live_world_dir.join("level.dat").is_file());
     }
 

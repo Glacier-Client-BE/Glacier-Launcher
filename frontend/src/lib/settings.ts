@@ -28,6 +28,12 @@ export interface LauncherSettings {
   Edition: string
   SelectedClient: string
   DiscordRichPresence: boolean
+  DiscordPresenceMode: 'all' | 'game' | 'playing'
+  DiscordShowVersion: boolean
+  DiscordShowServer: boolean
+  DiscordShowTime: boolean
+  DiscordShowButton: boolean
+  DiscordCustomText: string
   LastUsedVersion: string
   Username: string
   UserHandle: string
@@ -55,6 +61,7 @@ export interface LauncherSettings {
   WindowHeight: number
   RememberWindowSize: boolean
   MinimizeToTray: boolean
+  TrayKeepRunningWhilePlaying: boolean
   AutoClearDownloadsAfterDays: number
   TooltipDelayMs: number
   MaxConcurrentDownloads: number

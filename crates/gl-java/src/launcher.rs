@@ -671,6 +671,8 @@ pub fn build_jvm_args(
     }
 
     out.extend(opts.extra_jvm_args.iter().cloned());
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    crate::memory::resolve_auto_gc(&mut out, actual_java_major, ram, threads);
 
     Ok(out)
 }

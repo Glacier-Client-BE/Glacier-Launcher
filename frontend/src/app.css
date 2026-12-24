@@ -315,7 +315,7 @@
 }
 
 [data-theme="light"] .toggle {
-    background: rgba(0, 0, 0, 0.18);
+    background: rgba(0, 0, 0, 0.32);
 }
 
 [data-theme="light"] .news-strip {

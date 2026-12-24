@@ -53,6 +53,12 @@ pub const PRESETS: &[JvmPreset] = &[
             "-XX:MaxTenuringThreshold=1",
         ],
     },
+    JvmPreset {
+        id: "auto",
+        label: "Automatic",
+        description: "Picks the garbage collector for your Java version, memory and processor at each launch.",
+        args: &[crate::memory::AUTO_GC_MARKER],
+    },
 ];
 
 /// Look up a preset by id (case-insensitive). Returns `None` for an unknown

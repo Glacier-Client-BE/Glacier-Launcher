@@ -30,6 +30,7 @@
   import Toggle from './components/Toggle.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
   import UtilitySections from './components/UtilitySections.svelte'
+  import Modal from './components/Modal.svelte'
   import { loadFilterPref, saveFilterPref } from './filterMemory'
   import type { LauncherSettings } from './settings'
   import { once, isBusy } from './ui/once'
@@ -271,6 +272,79 @@
         toast(next ? 'V-Sync enabled' : 'V-Sync disabled', 'success')
       } catch (e) {
         if (entry && prevValue !== undefined) entry.value = prevValue
+        toast(String(e), 'error')
+      }
+    })
+  }
+
+  // One-click video presets. Only settings already in options.txt are changed.
+  type Preset = { name: string; vsync: boolean; fps: number; chunks: number }
+  const PRESETS: Preset[] = [
+    { name: 'Smooth', vsync: false, fps: 60, chunks: 8 },
+    { name: 'Balanced', vsync: false, fps: 120, chunks: 12 },
+    { name: 'Pretty', vsync: true, fps: 0, chunks: 16 },
+  ]
+  let presetAsk = $state<Preset | null>(null)
+
+  const onOff = (v: boolean) => (v ? 'On' : 'Off')
+  const fpsText = (n: number) => (n === 0 ? 'Unlimited' : `${n} FPS`)
+
+  function presetChanges(p: Preset) {
+    const out: { arg: 'vsync' | 'fpsCap' | 'renderDistance'; key: string; value: boolean | number; label: string; from: string; to: string }[] = []
+    const find = (key: string) => options.find((o) => o.key.toLowerCase() === key)
+    const vsync = find(VSYNC_KEY)
+    if (vsync) {
+      const on = vsync.value === '1' || vsync.value === 'true'
+      if (on !== p.vsync)
+        out.push({ arg: 'vsync', key: vsync.key, value: p.vsync, label: 'V-Sync', from: onOff(on), to: onOff(p.vsync) })
+    }
+    const fps = find('gfx_max_framerate')
+    if (fps && Number(fps.value) !== p.fps)
+      out.push({ arg: 'fpsCap', key: fps.key, value: p.fps, label: 'FPS limit', from: fpsText(Number(fps.value)), to: fpsText(p.fps) })
+    // options.txt counts the render distance in blocks, 16 to a chunk.
+    const distance = find('gfx_viewdistance')
+    if (distance && Number(distance.value) !== p.chunks * 16)
+      out.push({ arg: 'renderDistance', key: distance.key, value: p.chunks, label: 'Render distance', from: `${Number(distance.value) / 16} chunks`, to: `${p.chunks} chunks` })
+    return out
+  }
+
+  /** Unsaved edits of preset settings would undo the preset on the next save. */
+  function dropPresetEdits(edits: Map<string, string>) {
+    for (const key of [...edits.keys()])
+      if ([VSYNC_KEY, 'gfx_max_framerate', 'gfx_viewdistance'].includes(key.toLowerCase())) edits.delete(key)
+  }
+
+  function closePreset() {
+    if (presetAsk && presetChanges(presetAsk).length === 0) {
+      const kept = new Map(optionEdits)
+      dropPresetEdits(kept)
+      optionEdits = kept
+    }
+    presetAsk = null
+  }
+
+  async function applyPreset() {
+    const preset = presetAsk
+    if (!preset) return
+    presetAsk = null
+    await once('util-preset', async () => {
+      const changes = presetChanges(preset)
+      // Reloading drops unsaved edits, so keep the ones the preset leaves alone.
+      const kept = new Map(optionEdits)
+      dropPresetEdits(kept)
+      try {
+        await invoke('set_bedrock_quick_settings', {
+          instanceDir,
+          vsync: null,
+          fpsCap: null,
+          renderDistance: null,
+          guiScale: null,
+          ...Object.fromEntries(changes.map((c) => [c.arg, c.value])),
+        })
+        await loadGameOptions()
+        optionEdits = kept
+        toast(`${preset.name} preset saved`, 'success')
+      } catch (e) {
         toast(String(e), 'error')
       }
     })
@@ -790,6 +864,14 @@
         </button>
       </div>
     {:else}
+      {#if options.length > 0}
+        <div class="util-preset-row">
+          <span class="setting-label">Video presets</span>
+          {#each PRESETS as p (p.name)}
+            <button type="button" class="btn-sm util-preset-btn" onclick={() => (presetAsk = p)} onmousedown={(e) => e.stopPropagation()}>{p.name}</button>
+          {/each}
+        </div>
+      {/if}
       <div class="util-filter-row">
         <span class="util-filter-box"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input
           class="panel-search-input"
@@ -1202,7 +1284,34 @@
   </div>
 {/if}
 
+<Modal open={!!presetAsk} title={presetAsk ? `${presetAsk.name} preset` : ''} onClose={closePreset}>
+  {#if presetAsk}
+    {@const changes = presetChanges(presetAsk)}
+    {#if changes.length === 0}
+      <p class="util-preset-text">Your settings already match this preset.</p>
+    {:else}
+      <p class="util-preset-text">This will change:</p>
+      <ul class="util-preset-list">
+        {#each changes as c (c.key)}
+          <li>{c.label}: {c.from} → {c.to}</li>
+        {/each}
+      </ul>
+    {/if}
+    <div class="util-preset-actions">
+      <button type="button" class="btn-sm util-preset-btn" onclick={changes.length ? () => (presetAsk = null) : closePreset}>{changes.length ? 'Cancel' : 'Close'}</button>
+      {#if changes.length}
+        <button type="button" class="btn-sm btn-primary util-preset-btn" onclick={applyPreset}>Save changes</button>
+      {/if}
+    </div>
+  {/if}
+</Modal>
+
 <style>
+  .util-preset-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+  .util-preset-btn { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+  .util-preset-text { margin: 0 0 8px; font-size: 13px; color: var(--text-muted); }
+  .util-preset-list { margin: 0 0 16px; padding-left: 18px; font-size: 13px; line-height: 1.8; color: var(--text); }
+  .util-preset-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
   /* Utility cards and rows reuse the shared client-card / setting-row surfaces
      from app.css. This block only sets the spacing and small text roles the
      markup needs; colours come from tokens. */

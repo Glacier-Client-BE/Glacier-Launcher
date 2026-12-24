@@ -55,3 +55,6 @@ gl-launch = { path = "../crates/gl-launch" }
 gl-sync = { path = "../crates/gl-sync" }
 tauri-plugin-deep-link = "2.4.10"
 tauri-plugin-single-instance = "2.4.4"
+
+[dev-dependencies]
+tempfile = "3"

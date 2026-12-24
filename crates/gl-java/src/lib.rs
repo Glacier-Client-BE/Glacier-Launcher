@@ -10,6 +10,7 @@
 //! See each module's doc comment for behavioral deviations from the C#
 //! original.
 
+pub mod crash;
 pub mod download;
 pub mod effective;
 pub mod error;
@@ -19,7 +20,9 @@ pub mod instance_service;
 pub mod java_resolve;
 pub mod launcher;
 pub mod loader;
+pub mod memory;
 pub mod mod_analyzer;
+pub mod mod_fit;
 pub mod mod_loader;
 pub mod mod_provenance;
 pub mod models;
@@ -27,6 +30,7 @@ pub mod modpack_transfer;
 pub mod packs;
 pub mod prelaunch;
 pub mod presets;
+pub mod repair;
 pub mod reuse;
 pub mod runtime_download;
 pub mod util;

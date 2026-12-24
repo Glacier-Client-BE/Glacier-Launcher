@@ -71,6 +71,8 @@
   import { listen } from '@tauri-apps/api/event'
   import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
   import OnboardingModal from './lib/OnboardingModal.svelte'
+  import CrashFixDialog, { type CrashReport } from './lib/CrashFixDialog.svelte'
+  import RepairDialog from './lib/RepairDialog.svelte'
   import UpdateAvailableModal from './lib/components/UpdateAvailableModal.svelte'
   import OnboardingChecklist from './lib/OnboardingChecklist.svelte'
   import { horizonSelection } from './lib/horizon/selection.svelte'
@@ -428,10 +430,20 @@
   async function resolveBedrockDll(): Promise<string | null> {
     if (!settings) return null
     switch (settings.SelectedClient) {
+      case 'Latite Client': {
+        const path = await invoke<string | null>('latite_client_path')
+        if (!path) {
+          showToast('Latite is not downloaded yet, so Minecraft runs without a client.', 'info', {
+            label: 'Get Latite', icon: 'fa-solid fa-download', run: () => openPanel('versions'),
+          })
+        }
+        return path
+      }
       case 'Flarial Client':
         return invoke<string>('flarial_client_path')
       case 'OderSo Client':
         return invoke<string>('oderso_client_path')
+      case 'LeviLamina': // saved by earlier versions
       case 'LeviLamina Client':
         return invoke<string>('levilamina_client_path')
       case 'Custom DLL':
@@ -1265,10 +1277,28 @@
       }
       return
     }
-    // Java modpack imports (.mrpack/.zip) aren't wired to a backend
-    // handler yet — surface that honestly instead of silently discarding
-    // the drop.
-    status = `Importing .${ext || '?'} files isn't wired up yet.`
+    if (ext === 'mrpack' || ext === 'zip') {
+      showToast('Making an instance…', 'info')
+      try {
+        const inst = await invoke<JavaInstance>(ext === 'mrpack' ? 'import_mrpack_file' : 'import_java_instance_zip', { zipPath: path })
+        await ensureEdition('java')
+        showToast(`"${inst.name}" is ready to play.`, 'success', { label: 'Open', icon: 'fa-solid fa-arrow-right', run: () => void openJavaInstance(inst.id) })
+      } catch (e) {
+        showToast(`Import failed: ${e}`, 'error')
+      }
+      return
+    }
+    if (ext === 'png' && currentView === 'skinlibrary') {
+      try {
+        await invoke('add_skin_from_file', { sourcePath: path, slim: false })
+        window.dispatchEvent(new Event('skin-library-changed'))
+        showToast('Skin added.', 'success')
+      } catch (e) {
+        showToast(String(e), 'error')
+      }
+      return
+    }
+    showToast(`Glacier can't import .${ext || '?'} files.`, 'error')
   }
 
   getCurrentWindow().onDragDropEvent((event) => {
@@ -1989,34 +2019,145 @@
   /// `glacier://horizon/play?instance=<id>`, the link Horizon shortcuts open.
   /// A web page can also send this link, and the launch runs the user's own
   /// pre-launch command, so it always asks first.
-  async function playHorizonFromLink(instance: string) {
-    const shown = (instance || 'Horizon’s default folder').slice(0, 60)
-    if (!window.confirm(`A link asks to start Horizon (${shown}). Start it now? Any pre-launch command in your Horizon launch options will run first.`)) return
-    try {
-      await invoke('horizon_launch', { instance: instance || null })
-      showToast('Horizon is starting…', 'success')
-    } catch (e) {
-      showToast(String(e), 'error')
+  /** A question before something a link, a file or a risky launch asked for. */
+  type Ask = { title: string; text: string; label: string; run: () => void; second?: { label: string; run: () => void } }
+  let linkAsk = $state<Ask | null>(null)
+
+  function playHorizonFromLink(instance: string) {
+    const shown = (instance || "Horizon's default folder").slice(0, 60)
+    linkAsk = {
+      title: 'Start Horizon?',
+      text: `A shortcut or link asks to play ${shown}. A pre-launch command in your Horizon launch options runs first.`,
+      label: 'Play',
+      run: async () => {
+        try {
+          await invoke('horizon_launch', { instance: instance || null })
+          showToast('Horizon is starting…', 'success')
+        } catch (e) {
+          showToast(String(e), 'error')
+        }
+      },
     }
   }
 
-  function handleDeepLink(url: string) {
+  /** Shortcuts, links and opened files need settings and instances first. */
+  async function whenLoaded() {
+    for (let i = 0; i < 100 && !settings; i++) await new Promise((r) => setTimeout(r, 100))
+    return !!settings
+  }
+
+  async function ensureEdition(edition: 'java' | 'bedrock') {
+    if (!settings) return
+    const now = settings.Edition === 'bedrock' ? 'bedrock' : 'java'
+    if (now !== edition) await saveSettings({ ...settings, Edition: edition })
+    if (edition === 'bedrock') await loadActiveBedrockInstance()
+    else await loadJavaInstances()
+  }
+
+  async function playJavaFromLink(id: string) {
+    const list = await invoke<JavaInstance[]>('list_java_instances').catch(() => [])
+    const inst = list.find((i) => i.id === id)
+    if (!inst) {
+      showToast('That instance no longer exists. Delete the shortcut.', 'error')
+      return
+    }
+    linkAsk = {
+      title: `Play ${inst.name}?`,
+      text: 'A shortcut or link asks to start this Java instance.',
+      label: 'Play',
+      run: async () => {
+        await ensureEdition('java')
+        await playJavaInstance(id)
+      },
+    }
+  }
+
+  async function playBedrockFromLink(id: string) {
+    const [list, active] = await Promise.all([
+      invoke<BedrockInstance[]>('list_bedrock_instances').catch(() => []),
+      invoke<string | null>('active_bedrock_instance_id').catch(() => null),
+    ])
+    const inst = list.find((i) => i.id === id)
+    if (!inst) {
+      showToast('That instance no longer exists. Delete the shortcut.', 'error')
+      return
+    }
+    const swap = active !== null && active.toLowerCase() !== id.toLowerCase()
+    linkAsk = {
+      title: `Play ${inst.name}?`,
+      text: swap
+        ? 'Your worlds and packs are saved to the current instance first, then this one is loaded.'
+        : 'A shortcut or link asks to start this Bedrock instance.',
+      label: 'Play',
+      run: async () => {
+        try {
+          await ensureEdition('bedrock')
+          if (swap) {
+            const warning = await invoke<string>('switch_bedrock_instance', { id })
+            if (warning) showToast(warning, 'warning')
+          }
+          await loadActiveBedrockInstance()
+          await selectBedrockInstance(id)
+          await handleLaunch()
+        } catch (e) {
+          showToast(String(e), 'error')
+        }
+      },
+    }
+  }
+
+  async function openFileFromWindows(path: string) {
+    const name = path.split(/[\\/]/).pop() ?? path
+    const ext = extensionOf(path)
+    const bedrock = BEDROCK_CONTENT_EXTENSIONS.includes(ext)
+    if (!bedrock && ext !== 'mrpack') return
+    if (bedrock) await ensureEdition('bedrock')
+    const target = bedrock ? activeBedrockInstance?.name : null
+    linkAsk = {
+      title: `Add ${name}?`,
+      text: bedrock
+        ? `It goes into ${target ? `the Bedrock instance ${target}` : 'Minecraft Bedrock'}. Only add files you trust.`
+        : 'Glacier makes a new Java instance from this modpack. Only add files you trust.',
+      label: bedrock ? 'Add' : 'Make instance',
+      run: () => void importDroppedFile(path),
+    }
+  }
+
+  async function handleDeepLink(url: string) {
     let parsed: URL
     try {
       parsed = new URL(url)
     } catch {
       return
     }
-    if (parsed.hostname === 'horizon' && parsed.pathname.replace(/\/+$/, '') === '/play') {
-      void playHorizonFromLink(parsed.searchParams.get('instance') ?? '')
+    if (!(await whenLoaded())) return
+    const path = decodeURIComponent(parsed.pathname).replace(/^\/+|\/+$/g, '')
+    const instance = parsed.searchParams.get('instance') ?? ''
+    if (parsed.hostname === 'horizon' && path === 'play') return playHorizonFromLink(instance)
+    if (parsed.hostname === 'bedrock' && path === 'play') return playBedrockFromLink(instance)
+    if (parsed.hostname === 'play') return playJavaFromLink(path)
+    // The backend only lets files through that were opened in Windows.
+    if (parsed.hostname === 'open-file') return openFileFromWindows(parsed.searchParams.get('path') ?? '')
+    if (parsed.hostname === 'install') {
+      // glacier://install/modrinth/<project>: shows the project, whose own
+      // Install button is the player's yes.
+      const [source, project] = path.split('/')
+      if (source !== 'modrinth' || !/^[\w!@$().+-]{2,64}$/.test(project ?? '')) return
+      await ensureEdition('java')
+      openPanel('java-mods', `project:${project}`)
       return
     }
-    const target = parsed.pathname.replace(/^\/+/, '') || parsed.hostname
+    const target = path || parsed.hostname
     if ((Object.keys(VIEW_LABELS) as string[]).includes(target)) {
       openPanel(target as View)
     }
   }
 
+  if (import.meta.env.DEV) (window as any).__glDialog = (d: { crash?: CrashReport; repair?: string; link?: string }) => {
+    if (d.crash) crashReport = d.crash
+    if (d.repair) repairInstanceId = d.repair
+    if (d.link) void handleDeepLink(d.link)
+  }
   if (import.meta.env.DEV) (window as any).__glOpen = (v: View, tab?: string) => openPanel(v, tab)
   // Read by scripts/reachability.mjs to see where a click led.
   if (import.meta.env.DEV) (window as any).__glView = () => currentView
@@ -2134,6 +2275,46 @@
     return once('launch', launchImpl)
   }
 
+  /** Set by "Launch anyway": the client and game version it was said for. */
+  let supportAccepted = ''
+  const SUPPORT_KEYS: Record<string, string> = { 'Flarial Client': 'flarial', 'LeviLamina Client': 'levilamina', LeviLamina: 'levilamina' }
+
+  /** False when the client's makers don't list the installed Minecraft and the
+   *  player still has to decide. No answer in time counts as fine. */
+  async function clientFitsOrAsk(): Promise<boolean> {
+    const name = settings?.SelectedClient ?? ''
+    const client = SUPPORT_KEYS[name]
+    if (!client) return true
+    type Support = { supported: boolean | null; versions: string[]; installed: string }
+    const answer = await Promise.race([
+      invoke<Support>('client_support', { client }).catch(() => null),
+      new Promise<null>((r) => setTimeout(() => r(null), 4000)),
+    ])
+    if (answer?.supported !== false || supportAccepted === name + answer.installed) return true
+    linkAsk = {
+      title: `${name} is not made for ${answer.installed}`,
+      text: `It works with ${answer.versions.join(', ')}. The game may close or misbehave with it.`,
+      label: 'Play without it',
+      run: async () => {
+        try {
+          await invoke('launch_bedrock_instance', { dllPath: null })
+          mcRunning = true
+          void afterLaunch()
+        } catch (e) {
+          showToast(`Launch failed: ${String(e)}`, 'error')
+        }
+      },
+      second: {
+        label: 'Launch anyway',
+        run: () => {
+          supportAccepted = name + answer.installed
+          void handleLaunch()
+        },
+      },
+    }
+    return false
+  }
+
   async function launchImpl() {
     if (!settings || isLaunching) return
     isLaunching = true
@@ -2154,6 +2335,7 @@
           await Promise.race([updateClientsInBackground(settings.SelectedClient), new Promise((r) => setTimeout(r, 20000))])
         }
         const dllPath = await resolveBedrockDll()
+        if (dllPath && !(await clientFitsOrAsk())) return
         await invoke('launch_bedrock_instance', { dllPath })
         // Launched here, so the Auto inject watcher must not inject again.
         mcRunning = true
@@ -2490,118 +2672,19 @@
     else if (name === 'search') openSearch()
   })
 
-  // --- Phase 4: crash-analysis modal ---------------------------------------
-  // When a launched Java instance's process exits non-zero, checks its
-  // newest crash report with the existing `log_looks_like_crash`/
-  // `latest_java_crash_report` commands, and if it looks like a crash, runs
-  // it through `analyze_crash`'s local pattern matcher and shows this modal.
-  // Scoped to the currently-active instance (the common single-instance
-  // launch case) — a bare version launch (`launch_java_version`, id shaped
-  // like "version:<id>") has no per-instance directory to look a crash
-  // report up in, so it's not covered here.
-  type CrashAnalysis = { category: string; message: string; suggested_fix: string }
-  let crashModalOpen = $state(false)
-  let crashAnalysis = $state<CrashAnalysis | null>(null)
-  let crashLogPath = $state('')
-  let crashSharing = $state(false)
-  let crashShareUrl = $state('')
-  type CrashFixAction = { kind: string; label: string; detail: string; file_name: string | null }
-  let crashFixes = $state<CrashFixAction[]>([])
-  let crashFixInstanceId = $state('')
-  let crashPendingFix = $state<CrashFixAction | null>(null)
-  let crashApplyingFix = $state(false)
+  // A Java game that ended by itself with an error: say why and offer a fix.
+  // The backend tells a crash from a normal end or a Stop.
+  let crashReport = $state<CrashReport | null>(null)
+  let repairInstanceId = $state<string | null>(null)
 
-  let crashJava = $state('')
-  let crashExitCode = $state<number | null>(null)
-
-  async function maybeShowCrashModal(instanceId: string, exitCode: number | null = null) {
-    if (!activeJavaInstance || activeJavaInstance.id !== instanceId) return
-    try {
-      const report = await invoke<{ path: string } | null>('latest_java_crash_report', {
-        minecraftDir: activeJavaInstance.directory,
-      })
-      if (!report) return
-      const text = await invoke<string>('read_log', { path: report.path })
-      const looksLikeCrash = await invoke<boolean>('log_looks_like_crash', { text })
-      if (!looksLikeCrash) return
-      crashLogPath = report.path
-      crashExitCode = exitCode
-      crashJava = /Java Version:\s*([^\r\n,]+)/.exec(text)?.[1]?.trim() ?? ''
-      crashShareUrl = ''
-      crashAnalysis = await invoke<CrashAnalysis>('analyze_crash', { logPath: report.path })
-      crashFixInstanceId = instanceId
-      crashFixes = await invoke<CrashFixAction[]>('crash_fix_actions', {
-        logPath: report.path,
-        instanceId,
-      }).catch((e) => {
-        console.error('Crash fix lookup failed:', e)
-        return []
-      })
-      crashModalOpen = true
-    } catch (e) {
-      console.error('Crash analysis failed:', e)
-    }
-  }
-
-  async function shareCrashLog() {
-    if (!crashLogPath) return
-    crashSharing = true
-    try {
-      const content = await invoke<string>('read_log', { path: crashLogPath })
-      crashShareUrl = await invoke<string>('share_log', { content })
-    } catch (e) {
-      console.error('Share crash log failed:', e)
-    } finally {
-      crashSharing = false
-    }
-  }
-
-  async function openCrashLogFolder() {
-    if (!crashLogPath) return
-    // There's no per-file "reveal in Explorer" command in this app — just the
-    // generic `open_folder(path)` (see commands::system::open_folder), so we
-    // open the crash log's parent directory instead.
-    const parentDir = crashLogPath.replace(/[\\/][^\\/]*$/, '')
-    if (!parentDir || parentDir === crashLogPath) return
-    try {
-      await invoke('open_folder', { path: parentDir })
-    } catch (e) {
-      console.error('Open crash report folder failed:', e)
-    }
-  }
-
-  function closeCrashModal() {
-    crashModalOpen = false
-    crashAnalysis = null
-    crashLogPath = ''
-    crashShareUrl = ''
-    crashFixes = []
-    crashPendingFix = null
-  }
-
-  async function applyCrashFix(fix: CrashFixAction) {
-    if (!crashFixInstanceId || crashApplyingFix) return
-    crashApplyingFix = true
-    try {
-      const message = await invoke<string>('apply_crash_fix', {
-        instanceId: crashFixInstanceId,
-        kind: fix.kind,
-        fileName: fix.file_name,
-      })
-      showToast(message, 'success')
-      crashFixes = crashFixes.filter((f) => f !== fix)
-    } catch (e) {
-      showToast(`Could not apply fix: ${e}`, 'error')
-    } finally {
-      crashApplyingFix = false
-      crashPendingFix = null
-    }
-  }
-
-  listen<{ instance_id: string; status: string; exit_code?: number }>('java-process-changed', (evt) => {
+  listen<{ instance_id: string; status: string; exit_code?: number }>('java-process-changed', async (evt) => {
     const { instance_id, status, exit_code } = evt.payload
-    if (status === 'exited' && typeof exit_code === 'number' && exit_code !== 0) {
-      maybeShowCrashModal(instance_id, exit_code)
+    if (status !== 'exited' || exit_code === 0) return
+    try {
+      const report = await invoke<CrashReport | null>('diagnose_crash', { instanceId: instance_id })
+      if (report) crashReport = report
+    } catch (e) {
+      console.error('Crash check failed:', e)
     }
   })
 
@@ -2699,7 +2782,7 @@
     <span class="dz-title">Drop .mcpack, .mcworld, .jar or .dll</span>
     <span class="dz-sub">Drop it on the window to import it into the selected instance or client</span>
     <div class="dz-exts">
-      {#each ['.mcpack', '.mcworld', '.mctemplate', '.mcaddon', '.jar', '.mrpack', '.zip', '.dll'] as ext (ext)}
+      {#each ['.mcpack', '.mcworld', '.mctemplate', '.mcaddon', '.jar', '.mrpack', '.zip', '.dll', '.png'] as ext (ext)}
         <span class="dz-ext">{ext}</span>
       {/each}
     </div>
@@ -3680,6 +3763,7 @@
             onToast={showToast}
             onPlay={playJavaInstance}
             onNavigate={navigateFromPanel}
+            onCheckFiles={(id: string) => (repairInstanceId = id)}
             onChanged={loadJavaInstances}
             onDeleted={async () => { await loadJavaInstances(); goBack() }}
           />
@@ -3731,69 +3815,35 @@
     </div>
   {/if}
 
+  <CrashFixDialog
+    report={crashReport}
+    onClose={() => (crashReport = null)}
+    onLaunch={(id) => void playJavaInstance(id)}
+    onRepair={(id) => (repairInstanceId = id)}
+    onToast={showToast}
+  />
+  <RepairDialog
+    instanceId={repairInstanceId}
+    onClose={() => (repairInstanceId = null)}
+    onReinstallLoader={(id) => { repairInstanceId = null; void openJavaInstance(id) }}
+    onToast={showToast}
+  />
+
   <Modal
-    open={crashModalOpen && !!crashAnalysis}
-    title={crashAnalysis ? `Game crashed — ${crashAnalysis.category}` : 'Game crashed'}
-    class="dlg dlg-crash"
-    icon="fa-solid fa-skull-crossbones"
-    iconColor="var(--red)"
-    onClose={closeCrashModal}
+    open={!!linkAsk}
+    title={linkAsk?.title ?? ''}
+    class="dlg"
+    onClose={() => (linkAsk = null)}
   >
-    {#if crashAnalysis}
-      <div class="crash-modal-body">
-        <p class="crash-modal-message">{crashAnalysis.message}</p>
-        <p class="crash-modal-fix"><i class="fa-solid fa-wrench"></i> <span>{crashAnalysis.suggested_fix}</span></p>
-        <dl class="crash-modal-details">
-          {#if activeJavaInstance}
-            <dt>Instance</dt><dd>{activeJavaInstance.name}{activeJavaInstance.version_id ? `, ${activeJavaInstance.version_id}` : ''}</dd>
-          {/if}
-          {#if crashJava}<dt>Java</dt><dd class="tabular">{crashJava}</dd>{/if}
-          {#if crashExitCode !== null}<dt>Exit code</dt><dd class="tabular">{crashExitCode}</dd>{/if}
-        </dl>
-        {#if crashFixes.length > 0}
-          <div class="crash-fix-list">
-            {#each crashFixes as fix (fix.kind + (fix.file_name ?? ''))}
-              {#if crashPendingFix === fix}
-                <div class="crash-fix-confirm">
-                  <p><strong>{fix.label}?</strong> {fix.detail}</p>
-                  <div class="crash-fix-confirm-actions">
-                    <button type="button" class="btn-sm" disabled={crashApplyingFix} onclick={() => (crashPendingFix = null)}>Cancel</button>
-                    <button type="button" class="btn-sm" disabled={crashApplyingFix} onclick={() => applyCrashFix(fix)}>
-                      {#if crashApplyingFix}<i class="fa-solid fa-spinner fa-spin"></i>{:else}<i class="fa-solid fa-check"></i>{/if}
-                      Confirm
-                    </button>
-                  </div>
-                </div>
-              {:else}
-                <button type="button" class="btn-sm crash-fix-btn" onclick={() => (crashPendingFix = fix)}>
-                  <i class="fa-solid fa-wand-magic-sparkles"></i> {fix.label}
-                </button>
-              {/if}
-            {/each}
-          </div>
-        {/if}
-        {#if crashShareUrl}
-          <div class="logs-share-url">
-            <i class="fa-solid fa-link"></i>
-            <a href={crashShareUrl} target="_blank" rel="noreferrer">{crashShareUrl}</a>
-          </div>
-        {/if}
-      </div>
-      <div class="crash-modal-actions">
-        <button type="button" class="btn-sm" onclick={openCrashLogFolder}>
-          <i class="fa-solid fa-folder-open"></i> Open log folder
-        </button>
-        <button type="button" class="btn-sm" disabled={crashSharing} onclick={shareCrashLog}>
-          {#if crashSharing}
-            <i class="fa-solid fa-spinner fa-spin"></i>
-          {:else}
-            <i class="fa-solid fa-share-nodes"></i>
-          {/if}
-          Share to mclo.gs
-        </button>
-        <button type="button" class="btn-sm" onclick={closeCrashModal}>Dismiss</button>
-      </div>
-    {/if}
+    <p class="setting-hint">{linkAsk?.text}</p>
+    <div class="crash-modal-actions">
+      <button type="button" class="btn-sm" onclick={() => (linkAsk = null)}>Cancel</button>
+      {#if linkAsk?.second}
+        {@const second = linkAsk.second}
+        <button type="button" class="btn-sm" onclick={() => { linkAsk = null; second.run() }}>{second.label}</button>
+      {/if}
+      <button type="button" class="btn-sm btn-primary" onclick={() => { const run = linkAsk?.run; linkAsk = null; run?.() }}>{linkAsk?.label}</button>
+    </div>
   </Modal>
 
   <UpdateAvailableModal

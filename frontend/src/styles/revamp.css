@@ -724,7 +724,7 @@ select {
     width: 44px;
     height: 26px;
     border-radius: 999px;
-    background: var(--bg-item-hover);
+    background: color-mix(in srgb, var(--text) 28%, transparent);
     box-shadow: none;
 }
 

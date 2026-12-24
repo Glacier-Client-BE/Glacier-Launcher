@@ -142,6 +142,26 @@
     }
   }
 
+  let duplicatingId = $state('')
+
+  async function duplicateBedrockInstance(source: BedrockInstance) {
+    if (duplicatingId) return
+    duplicatingId = source.id
+    try {
+      toast(`Duplicating '${source.name}'…`, 'info')
+      const copy = await invoke<BedrockInstance>('duplicate_bedrock_instance', {
+        id: source.id,
+        name: `${source.name} (copy)`,
+      })
+      await loadInstances()
+      toast(`Created '${copy.name}'.`, 'success')
+    } catch (e) {
+      toast(String(e), 'error')
+    } finally {
+      duplicatingId = ''
+    }
+  }
+
   /** Port of `OnBedrockInstanceVersionChanged`. */
   async function onBedrockInstanceVersionChanged(id: string, versionTag: string) {
     try {
@@ -234,12 +254,27 @@
     }
   }
 
+  let makingShortcut = false
+  async function makeShortcut(instance: BedrockInstance) {
+    if (makingShortcut) return
+    makingShortcut = true
+    try {
+      await invoke('instance_shortcut_create', { edition: 'bedrock', id: instance.id, name: instance.name })
+      toast('The shortcut is on your desktop.', 'success')
+    } catch (e) {
+      toast(String(e), 'error')
+    } finally {
+      makingShortcut = false
+    }
+  }
+
   /** Port of `BackupBedrockInstance`. */
   async function backupBedrockInstance(instance: BedrockInstance) {
     try {
       toast(`Backing up '${instance.name}'…`, 'info')
       await invoke<string>('create_bedrock_backup', {
-        instanceDir: instance.directory,
+        // The active instance's data is in the game folders (''), not its own.
+        instanceDir: instance.id === activeInstanceId ? '' : instance.directory,
         label: instance.name,
       })
       toast('Instance backed up.', 'success')
@@ -330,7 +365,7 @@
                   {/if}
                   <span class="in-name" title={inst.name}>{inst.name}</span>
                 </button>
-                <span class="in-sub">{isActive ? 'Active instance' : 'Click name to switch'}</span>
+                <span class="in-sub">{duplicatingId === inst.id ? 'Duplicating…' : isActive ? 'Active instance' : 'Click name to switch'}</span>
               {/if}
             </div>
             {#if renamingBedrockInstanceId === inst.id}
@@ -375,6 +410,12 @@
                     </button>
                     <button type="button" role="menuitem" onclick={() => { closeCardMenu(); backupBedrockInstance(inst) }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 11a3 3 0 1 0 0 6 3 3 0 1 0 0-6z"/></svg>Back up
+                    </button>
+                    <button type="button" role="menuitem" onclick={() => { closeCardMenu(); makeShortcut(inst) }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg>Desktop shortcut
+                    </button>
+                    <button type="button" role="menuitem" disabled={duplicatingId !== ''} onclick={() => { closeCardMenu(); duplicateBedrockInstance(inst) }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg>Duplicate
                     </button>
                     {#if !isActive}
                       <button type="button" role="menuitem" class="is-danger" onclick={() => { closeCardMenu(); confirmDeleteBedrockInstance(inst.id) }}>

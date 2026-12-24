@@ -723,23 +723,152 @@ pub async fn get_news(state: State<'_, AppState>) -> Result<Option<Vec<NewsPost>
     Ok(gl_integrations::news::get_news(&state.http).await)
 }
 
-/// Shows a running game in Discord until its process ends.
+/// Games a thread already waits for, so starting a running game again doesn't
+/// count its time twice.
+static WATCHED: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether a game that Glacier started still runs, in any edition.
+pub(crate) fn a_game_runs() -> bool {
+    WATCHED.lock().is_ok_and(|w| !w.is_empty())
+}
+
+/// Shows `game` in Discord until `pid` ends. With `play_label` its time is
+/// also added to the play stats under that name; Java instances are counted by
+/// the process registry instead.
 pub(super) fn discord_playing_until_exit(
     app: &tauri::AppHandle,
     key: &str,
     pid: u32,
     game: gl_integrations::discord::Game,
+    play_label: Option<String>,
 ) {
+    use gl_integrations::discord::Edition;
     use tauri::Manager;
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
+    let edition = match game.edition {
+        Edition::Bedrock => "bedrock",
+        Edition::Java => "java",
+        Edition::Horizon => "horizon",
     };
-    state.discord.game_started(key, game);
+    if let Some(state) = app.try_state::<AppState>() {
+        state.discord.game_started(key, game);
+    }
+    if let Ok(mut watched) = WATCHED.lock() {
+        if watched.contains(&pid) {
+            return;
+        }
+        watched.push(pid);
+    }
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let clock = std::time::Instant::now();
     let (app, key) = (app.clone(), key.to_string());
     std::thread::spawn(move || {
         gl_injection::wait_for_process_exit(pid);
+        if let Ok(mut watched) = WATCHED.lock() {
+            watched.retain(|p| *p != pid);
+        }
         if let Some(state) = app.try_state::<AppState>() {
             state.discord.game_stopped(key);
         }
+        if let Some(label) = play_label {
+            let secs = clock.elapsed().as_secs() as i64;
+            let _ = super::logs::record_completed_session(started, secs, edition, label);
+        }
     });
+}
+
+pub(super) fn discord_config(
+    s: &gl_settings::LauncherSettings,
+) -> gl_integrations::discord::Config {
+    gl_integrations::discord::Config {
+        enabled: s.discord_rich_presence,
+        mode: gl_integrations::discord::Mode::from_setting(&s.discord_presence_mode),
+        version: s.discord_show_version,
+        server: s.discord_show_server,
+        time: s.discord_show_time,
+        button: s.discord_show_button,
+        own_text: s.discord_custom_text.clone(),
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct DiscordStatus {
+    connected: bool,
+}
+
+#[tauri::command]
+pub fn discord_status(state: tauri::State<'_, AppState>) -> DiscordStatus {
+    DiscordStatus {
+        connected: state.discord.is_connected(),
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct DiscordPreview {
+    /// The bold first line, which is the app's name in Discord.
+    name: &'static str,
+    details: String,
+    state: String,
+    image: &'static str,
+    image_text: String,
+    shows_time: bool,
+    button: Option<&'static str>,
+}
+
+/// The card friends would see now, made by the code that sends it.
+#[tauri::command(async)]
+pub fn discord_preview(
+    state: tauri::State<'_, AppState>,
+    edition: String,
+) -> Result<Option<DiscordPreview>, String> {
+    use gl_integrations::discord::{self, Edition, Game};
+    let settings = gl_settings::load().map_err(|e| e.to_string())?;
+    let game = match edition.as_str() {
+        "bedrock" => {
+            let installed = gl_launch::bedrock::installed_version().display_version;
+            let version =
+                gl_launch::bedrock::short_version(&installed).unwrap_or_else(|| "1.26.70".into());
+            let client = settings.selected_client.trim_end_matches(" Client");
+            Some(Game {
+                edition: Edition::Bedrock,
+                detail: format!("{version} · {client}"),
+                place: Some("play.example.net".into()),
+            })
+        }
+        "java" => {
+            let instance = state.java_instances.lock().ok().and_then(|svc| {
+                let all = svc.instances();
+                all.iter()
+                    .find(|i| i.id == settings.java_active_instance_id)
+                    .or_else(|| all.first())
+                    .cloned()
+            });
+            let version = instance
+                .and_then(|i| i.loader_profile_id.or(Some(i.version_id)))
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "1.21.11".into());
+            Some(Game {
+                edition: Edition::Java,
+                detail: discord::java_version_label(&version),
+                place: Some("play.example.net".into()),
+            })
+        }
+        "horizon" => Some(Game {
+            edition: Edition::Horizon,
+            detail: String::new(),
+            place: None,
+        }),
+        _ => None,
+    };
+    let card = discord::card(&discord_config(&settings), game.as_ref().map(|g| (g, 1)), 1);
+    Ok(card.map(|c| DiscordPreview {
+        name: "Glacier Launcher",
+        button: c.button_label(),
+        shows_time: c.since.is_some(),
+        details: c.details,
+        state: c.state,
+        image: c.image,
+        image_text: c.image_text,
+    }))
 }
