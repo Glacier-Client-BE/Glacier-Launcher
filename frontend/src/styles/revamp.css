@@ -304,7 +304,7 @@ body {
 .top-bar .setting-select {
     height: 36px;
     border-radius: 10px;
-    background: var(--bg-panel);
+    background-color: var(--bg-panel);
     border: 1px solid var(--line-strong);
 }
 
@@ -711,7 +711,7 @@ select {
 
 .setting-select {
     height: 36px;
-    background: var(--bg-panel);
+    background-color: var(--bg-panel);
     border: 1px solid var(--line-strong);
     color: var(--text);
     font-size: 13px;

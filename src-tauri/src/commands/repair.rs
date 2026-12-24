@@ -210,7 +210,7 @@ pub async fn repair_game_files(
 ) -> Result<RepairReport, String> {
     let _busy = Busy::start()?;
     // Libraries and sounds are shared by all instances.
-    if !app.state::<AppState>().java_processes.list().is_empty() {
+    if super::launch::java_games_run(&app.state::<AppState>()) {
         return Err("Close every running Java game first: they share these files.".into());
     }
     let mut target = target(&app, &instance_id)?;

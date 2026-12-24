@@ -507,7 +507,7 @@
   .wizard-progress-step.current .wizard-progress-label { color: var(--text); font-weight: 600; }
   .wizard-body :global(.setting-input) { height: 40px; border-radius: 10px; background: var(--bg-inset); border: 1px solid var(--line-strong); }
   .wizard-body :global(.inst-row) { background: var(--bg-inset); border: 1px solid var(--line); border-radius: 12px; }
-  .wizard-body :global(.setting-select) { background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 10px; }
+  .wizard-body :global(.setting-select) { background-color: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 10px; }
   .wizard-identity .lib-icon { width: 56px; height: 56px; border-radius: 16px; }
   .wizard-footer .btn-sm:not(.btn-primary) { background: transparent; border: 0; color: var(--text-muted); }
   .wizard-footer .btn-sm { height: 40px; border-radius: 10px; padding: 0 18px; }

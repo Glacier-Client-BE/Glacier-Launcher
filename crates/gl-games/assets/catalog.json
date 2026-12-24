@@ -1,0 +1,485 @@
+[
+  {
+    "schema": 1,
+    "id": "lost-in-the-forest",
+    "name": "Lost in the Forest",
+    "studio": "Glacier Productions",
+    "description": "A small survival story. Your plane is down, the night is long and something in the forest knows it. Find the parts, fix the truck, get out.",
+    "accent": "#E6A23C",
+    "background": {
+      "kind": "panorama",
+      "moods": [
+        "night",
+        "dusk",
+        "day"
+      ],
+      "default": "night"
+    },
+    "release": {
+      "index": ""
+    },
+    "windows": {
+      "exe": "LostInTheForest/LostInTheForest.exe"
+    },
+    "linux": {
+      "exe": "LostInTheForest/LostInTheForest"
+    },
+    "data_dir": "%APPDATA%/LostInTheForest",
+    "supports": [
+      "packs",
+      "mods",
+      "saves",
+      "settings"
+    ],
+    "teaser": "https://youtu.be/tKBh-tC2FaA",
+    "settingsFile": "settings.txt",
+    "saveFiles": [
+      {
+        "file": "save.txt",
+        "label": "Saved run"
+      },
+      {
+        "file": "settings.txt",
+        "label": "Settings"
+      },
+      {
+        "file": "achievements.txt",
+        "label": "Achievements"
+      }
+    ],
+    "achievements": {
+      "file": "achievements.txt",
+      "prefix": "ach.",
+      "total": 32
+    },
+    "settings": [
+      {
+        "key": "lang",
+        "label": "Language",
+        "hint": "",
+        "group": "Game",
+        "kind": "choice",
+        "options": [
+          {
+            "value": "en",
+            "label": "English"
+          },
+          {
+            "value": "de",
+            "label": "Deutsch"
+          },
+          {
+            "value": "fr",
+            "label": "Français"
+          },
+          {
+            "value": "es",
+            "label": "Español"
+          }
+        ],
+        "default": "en"
+      },
+      {
+        "key": "difficulty",
+        "label": "Difficulty",
+        "hint": "A saved run sets its own difficulty when it loads.",
+        "group": "Game",
+        "kind": "choice",
+        "options": [
+          {
+            "value": "story",
+            "label": "Story"
+          },
+          {
+            "value": "easy",
+            "label": "Easy"
+          },
+          {
+            "value": "normal",
+            "label": "Normal"
+          },
+          {
+            "value": "hard",
+            "label": "Hard"
+          },
+          {
+            "value": "nightmare",
+            "label": "Nightmare"
+          }
+        ],
+        "default": "normal"
+      },
+      {
+        "key": "guide",
+        "label": "Guide",
+        "hint": "Shows what to do next.",
+        "group": "Game",
+        "kind": "toggle",
+        "default": "1"
+      },
+      {
+        "key": "volume",
+        "label": "Volume",
+        "hint": "",
+        "group": "Sound",
+        "kind": "range",
+        "min": 0,
+        "max": 10,
+        "step": 1,
+        "default": "7"
+      },
+      {
+        "key": "quality",
+        "label": "Quality",
+        "hint": "",
+        "group": "Picture",
+        "kind": "choice",
+        "options": [
+          {
+            "value": "auto",
+            "label": "Automatic"
+          },
+          {
+            "value": "potato",
+            "label": "Potato"
+          },
+          {
+            "value": "low",
+            "label": "Low"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "high",
+            "label": "High"
+          },
+          {
+            "value": "custom",
+            "label": "Custom"
+          }
+        ],
+        "default": "auto"
+      },
+      {
+        "key": "target_fps",
+        "label": "Target frame rate",
+        "hint": "What automatic quality aims for.",
+        "group": "Picture",
+        "kind": "choice",
+        "options": [
+          {
+            "value": "30",
+            "label": "30"
+          },
+          {
+            "value": "60",
+            "label": "60"
+          },
+          {
+            "value": "90",
+            "label": "90"
+          },
+          {
+            "value": "120",
+            "label": "120"
+          }
+        ],
+        "default": "60"
+      },
+      {
+        "key": "fps_cap",
+        "label": "Frame rate limit",
+        "hint": "",
+        "group": "Picture",
+        "kind": "choice",
+        "options": [
+          {
+            "value": "0",
+            "label": "Off"
+          },
+          {
+            "value": "30",
+            "label": "30"
+          },
+          {
+            "value": "60",
+            "label": "60"
+          }
+        ],
+        "default": "30"
+      },
+      {
+        "key": "hud_scale",
+        "label": "Interface size",
+        "hint": "",
+        "group": "Picture",
+        "kind": "choice",
+        "options": [
+          {
+            "value": "0",
+            "label": "Automatic"
+          },
+          {
+            "value": "70",
+            "label": "70 %"
+          },
+          {
+            "value": "85",
+            "label": "85 %"
+          },
+          {
+            "value": "100",
+            "label": "100 %"
+          },
+          {
+            "value": "115",
+            "label": "115 %"
+          },
+          {
+            "value": "130",
+            "label": "130 %"
+          },
+          {
+            "value": "150",
+            "label": "150 %"
+          }
+        ],
+        "default": "0"
+      },
+      {
+        "key": "fx_overlay",
+        "label": "Screen effects",
+        "hint": "",
+        "group": "Picture",
+        "kind": "toggle",
+        "default": "1"
+      },
+      {
+        "key": "effects",
+        "label": "Extra effects",
+        "hint": "",
+        "group": "Picture",
+        "kind": "toggle",
+        "default": "0"
+      },
+      {
+        "key": "look_speed",
+        "label": "Look speed",
+        "hint": "",
+        "group": "Controls",
+        "kind": "range",
+        "min": 1,
+        "max": 10,
+        "step": 1,
+        "default": "5"
+      },
+      {
+        "key": "invert_look",
+        "label": "Invert look",
+        "hint": "",
+        "group": "Controls",
+        "kind": "toggle",
+        "default": "0"
+      }
+    ],
+    "packs": {
+      "pieces": [
+        {
+          "name": "pack",
+          "label": "Backpack",
+          "w": 960,
+          "h": 1008
+        },
+        {
+          "name": "side",
+          "label": "Side board",
+          "w": 492,
+          "h": 948
+        },
+        {
+          "name": "note",
+          "label": "Note",
+          "w": 576,
+          "h": 456
+        },
+        {
+          "name": "wheel",
+          "label": "Wheel",
+          "w": 544,
+          "h": 544
+        },
+        {
+          "name": "sign",
+          "label": "Sign",
+          "w": 672,
+          "h": 352
+        },
+        {
+          "name": "plank",
+          "label": "Plank",
+          "w": 784,
+          "h": 120
+        },
+        {
+          "name": "plank_on",
+          "label": "Plank, chosen",
+          "w": 784,
+          "h": 120
+        },
+        {
+          "name": "heart_full",
+          "label": "Full heart",
+          "w": 84,
+          "h": 84
+        },
+        {
+          "name": "heart_empty",
+          "label": "Empty heart",
+          "w": 84,
+          "h": 84
+        },
+        {
+          "name": "notch_full",
+          "label": "Full notch",
+          "w": 36,
+          "h": 72
+        },
+        {
+          "name": "notch_empty",
+          "label": "Empty notch",
+          "w": 36,
+          "h": 72
+        },
+        {
+          "name": "label",
+          "label": "Label",
+          "w": 584,
+          "h": 144
+        },
+        {
+          "name": "pick",
+          "label": "Pick marker",
+          "w": 176,
+          "h": 176
+        },
+        {
+          "name": "key",
+          "label": "Key",
+          "w": 192,
+          "h": 192
+        },
+        {
+          "name": "key_on",
+          "label": "Key, pressed",
+          "w": 192,
+          "h": 192
+        },
+        {
+          "name": "slot",
+          "label": "Slot",
+          "w": 126,
+          "h": 126
+        },
+        {
+          "name": "slot_on",
+          "label": "Slot, chosen",
+          "w": 126,
+          "h": 126
+        },
+        {
+          "name": "stick",
+          "label": "Stick",
+          "w": 300,
+          "h": 300
+        }
+      ],
+      "parts": [
+        {
+          "name": "sign",
+          "label": "Sign",
+          "canHide": false
+        },
+        {
+          "name": "guide",
+          "label": "Guide",
+          "canHide": true
+        },
+        {
+          "name": "body",
+          "label": "Hearts and stamina",
+          "canHide": true
+        },
+        {
+          "name": "minimap",
+          "label": "Minimap",
+          "canHide": true
+        },
+        {
+          "name": "calendar",
+          "label": "Calendar",
+          "canHide": true
+        },
+        {
+          "name": "wheel",
+          "label": "Item wheel",
+          "canHide": true
+        },
+        {
+          "name": "prompt",
+          "label": "Action prompt",
+          "canHide": false
+        },
+        {
+          "name": "messages",
+          "label": "Messages",
+          "canHide": true
+        },
+        {
+          "name": "goal",
+          "label": "Goal",
+          "canHide": true
+        }
+      ],
+      "anchors": [
+        "top_left",
+        "top_middle",
+        "top_right",
+        "left_middle",
+        "center",
+        "right_middle",
+        "bottom_left",
+        "bottom_middle",
+        "bottom_right"
+      ],
+      "colors": [
+        {
+          "key": "text",
+          "label": "Text",
+          "default": "#EDE3CF"
+        },
+        {
+          "key": "text_2",
+          "label": "Second text",
+          "default": "#C9BA9E"
+        },
+        {
+          "key": "text_3",
+          "label": "Quiet text",
+          "default": "#A39579"
+        },
+        {
+          "key": "accent",
+          "label": "Accent",
+          "default": "#E6A23C"
+        },
+        {
+          "key": "ink",
+          "label": "Ink on paper",
+          "default": "#2A2015"
+        }
+      ]
+    }
+  }
+]

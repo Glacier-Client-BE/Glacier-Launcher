@@ -60,6 +60,12 @@
     DownloadsView: () => import('./lib/DownloadsView.svelte'),
     NewsView: () => import('./lib/NewsView.svelte'),
     CreditsView: () => import('./lib/CreditsView.svelte'),
+    GamesGridView: () => import('./lib/GamesGridView.svelte'),
+    GamePage: () => import('./lib/GamePage.svelte'),
+    GamesVersionsView: () => import('./lib/GamesVersionsView.svelte'),
+    GamesModsView: () => import('./lib/GamesModsView.svelte'),
+    GamesPacksView: () => import('./lib/GamesPacksView.svelte'),
+    GamesSavesView: () => import('./lib/GamesSavesView.svelte'),
   } as const
   import { registerPrewarm } from './lib/ui/prewarm'
   import { setToastHandler, type ToastOptions } from './lib/ui/toastBus'
@@ -76,6 +82,9 @@
   import UpdateAvailableModal from './lib/components/UpdateAvailableModal.svelte'
   import OnboardingChecklist from './lib/OnboardingChecklist.svelte'
   import { horizonSelection } from './lib/horizon/selection.svelte'
+  import Panorama from './lib/games/Panorama.svelte'
+  import { gameState } from './lib/games/state.svelte'
+  import { look, moodNow } from './lib/games/look.svelte'
   import { systemCheck } from './lib/systemCheck.svelte'
   import ClientUpdateBadge from './lib/ClientUpdateBadge.svelte'
   import { t } from './lib/i18n'
@@ -126,6 +135,11 @@
     | 'system-check'
     | 'sync-packs'
     | 'import-launcher'
+    | 'game'
+    | 'games-versions'
+    | 'games-mods'
+    | 'games-packs'
+    | 'games-saves'
 
 
 
@@ -218,8 +232,11 @@
   let newsItems = $state<NewsItem[]>([])
 
   const isHorizon = $derived(settings?.Edition === 'horizon')
-  const isBedrock = $derived(settings?.Edition !== 'java' && settings?.Edition !== 'horizon')
-  const isJava = $derived(!isBedrock && !isHorizon)
+  /// Glacier's own games: Home is a grid of them, each opens its own page.
+  const isGames = $derived(settings?.Edition === 'glacier')
+  const isBedrock = $derived(settings?.Edition !== 'java' && !isHorizon && !isGames)
+  const isJava = $derived(settings?.Edition === 'java')
+  const editionId = $derived(isGames ? 'glacier' : isHorizon ? 'horizon' : isBedrock ? 'bedrock' : 'java')
 
   /// Horizon's own edition: its instances and the one picked to start.
   let horizonInstances = $state<{ id: string; name: string; exists: boolean }[]>([])
@@ -294,6 +311,49 @@
       if (background && bg) bg.style.backgroundImage = bgBefore
     }
   })
+
+  const isGameView = (v: View) => v === 'game' || v.startsWith('games-')
+
+  $effect(() => {
+    if (isGames || isGameView(currentView)) void gameState.load()
+  })
+
+  /// A game's own accent, on its pages only.
+  $effect(() => {
+    const accent = gameState.game?.accent
+    if (!accent || !isGameView(currentView)) return
+    const root = document.documentElement
+    const own: Record<string, string> = {
+      '--accent': accent,
+      '--accent-hover': `color-mix(in srgb, ${accent} 80%, white)`,
+      '--accent-bg': `color-mix(in srgb, ${accent} 18%, transparent)`,
+      '--on-accent': '#17120a',
+    }
+    const before = Object.keys(own).map((k) => [k, root.style.getPropertyValue(k)] as const)
+    for (const [k, v] of Object.entries(own)) root.style.setProperty(k, v)
+    return () => before.forEach(([k, v]) => (v ? root.style.setProperty(k, v) : root.style.removeProperty(k)))
+  })
+
+  function openGame(id: string) {
+    gameState.choose(id)
+    openPanel('game')
+  }
+
+  async function playGame(noMods = false) {
+    if (isLaunching) return
+    if (!gameState.status?.installed) return openPanel('games-versions')
+    if (gameState.status.running) return showToast(`${gameState.game?.name} is already running.`, 'info')
+    isLaunching = true
+    try {
+      await gameState.launch(noMods)
+      void afterLaunch()
+    } catch (e) {
+      showToast(String(e), 'error')
+    } finally {
+      isLaunching = false
+      void gameState.refresh()
+    }
+  }
 
   function isHorizonView(v: View): boolean {
     return v === 'horizon' || v.startsWith('horizon-')
@@ -393,6 +453,10 @@
   }
 
   async function pollMcRunning() {
+    if (isGames) {
+      mcRunning = false
+      return
+    }
     const watchInject = isBedrock && !!settings?.AutoInject
     // A minimised launcher still watches for the game when Auto inject is on.
     if (document.hidden && !watchInject) return
@@ -729,7 +793,7 @@
     /// so Ctrl+K doesn't feel like it's missing things at random.
     disabled?: boolean
     /// The editions the entry belongs to; every edition when absent.
-    editions?: ('bedrock' | 'java' | 'horizon')[]
+    editions?: ('bedrock' | 'java' | 'horizon' | 'glacier')[]
     /// Unique key for installed-content rows (mods, worlds, ...) whose
     /// labels can repeat within a category. Falls back to `label`.
     key?: string
@@ -754,11 +818,13 @@
   const B: SearchResult['editions'] = ['bedrock']
   const J: SearchResult['editions'] = ['java']
   const H: SearchResult['editions'] = ['horizon']
+  const G: SearchResult['editions'] = ['glacier']
   const BJ: SearchResult['editions'] = ['bedrock', 'java']
   const ALL_EDITIONS: SearchResult['editions'] = ['bedrock', 'java', 'horizon']
 
   /// What Launch starts, for the Launch Game entry's second line.
   const launchTargetLabel = $derived.by(() => {
+    if (isGames) return gameState.game?.name ?? ''
     if (isHorizon) return launchSub || 'Horizon'
     if (isBedrock) return 'with ' + (settings?.SelectedClient ?? '')
     return activeJavaInstance?.name ?? 'Java Edition'
@@ -770,7 +836,9 @@
     closeSearch()
     try {
       let path = ''
-      if (isHorizon) {
+      if (isGames) {
+        path = gameState.status?.dataDir ?? ''
+      } else if (isHorizon) {
         const mods = await invoke<string>('horizon_content_folder', { kind: 'mod' })
         path = mods.replace(/[\\/][^\\/]+[\\/]?$/, '')
       } else if (isBedrock) {
@@ -794,7 +862,7 @@
   const searchIndex = $derived<SearchResult[]>([
     { icon: 'fa-solid fa-play', label: 'Launch Game', category: 'Quick Actions', sub: launchTargetLabel, shortcut: 'Ctrl+L', run: () => { closeSearch(); handleLaunch() } },
     { icon: 'fa-solid fa-gear', label: 'Open Settings', category: 'Quick Actions', sub: 'Every launcher setting', shortcut: 'Ctrl+,', run: () => openSettingsAt('all') },
-    { icon: 'fa-solid fa-folder-open', label: 'Open Game Folder', category: 'Quick Actions', sub: isHorizon ? "Horizon's saves, options and packs" : isBedrock ? 'com.mojang of the selected instance' : 'The selected instance folder', run: () => void openGameFolder() },
+    { icon: 'fa-solid fa-folder-open', label: 'Open Game Folder', category: 'Quick Actions', sub: isGames ? 'Saves, texture packs and mods' : isHorizon ? "Horizon's saves, options and packs" : isBedrock ? 'com.mojang of the selected instance' : 'The selected instance folder', run: () => void openGameFolder() },
     { icon: 'fa-solid fa-download', label: 'Downloads', category: 'Quick Actions', sub: 'Active and recent downloads', run: () => { closeSearch(); openPanel('downloads') } },
     { icon: 'fa-solid fa-expand', label: 'Toggle Fullscreen', category: 'Quick Actions', sub: 'F11 fullscreen mode', shortcut: 'F11', run: () => { closeSearch(); toggleFullscreen() } },
     { icon: 'fa-solid fa-puzzle-piece', label: 'Manage Clients', category: 'Quick Actions', sub: 'Flarial, Latite, OderSo, Custom DLL', shortcut: 'Ctrl+2', editions: B, run: () => { closeSearch(); openPanel('clients') } },
@@ -824,7 +892,7 @@
     { icon: 'fa-solid fa-magnifying-glass', label: 'Browse Mods', category: 'Java', sub: 'Search Modrinth and add mods to an instance', editions: J, run: () => { closeSearch(); openPanel('java-mods') } },
     { icon: 'fa-solid fa-arrows-rotate', label: 'Sync Packs', category: 'Java', sub: 'Keep mods and options the same across instances', editions: J, run: () => { closeSearch(); openPanel('sync-packs') } },
     { icon: 'fa-solid fa-right-to-bracket', label: 'Import from Another Launcher', category: 'Java', sub: 'Bring instances over', editions: J, run: () => { closeSearch(); openPanel('import-launcher') } },
-    { icon: 'fa-solid fa-file-lines', label: 'Logs and Crashes', category: 'Navigation', sub: 'View logs, detect crashes, share to mclo.gs', run: () => { closeSearch(); openPanel('logs') } },
+    { icon: 'fa-solid fa-file-lines', label: 'Logs and Crashes', category: 'Navigation', sub: 'View logs, detect crashes, share to mclo.gs', editions: ALL_EDITIONS, run: () => { closeSearch(); openPanel('logs') } },
     { icon: 'fa-solid fa-clock-rotate-left', label: 'Java Backups', category: 'Java', sub: 'Back up and restore Java worlds', editions: J, run: () => { closeSearch(); openPanel('java-backups') } },
     { icon: 'fa-solid fa-images', label: 'Photos', category: 'Java', sub: 'Java screenshots gallery', editions: J, run: () => { closeSearch(); openPanel('java-screenshots') } },
     { icon: 'fa-solid fa-rocket', label: 'Launchers', category: 'Java', sub: 'Lunar, Badlion and other launchers', editions: J, run: () => { closeSearch(); openPanel('launchers') } },
@@ -837,8 +905,14 @@
     { icon: 'fa-solid fa-server', label: 'Horizon Servers', category: 'Horizon', sub: 'Host a server for friends', editions: H, run: () => { closeSearch(); openPanel('horizon-servers') } },
     { icon: '/images/clients/horizon.svg', label: 'Horizon Settings', category: 'Horizon', sub: 'Accent, Home background, desktop shortcut', editions: H, run: () => openSettingsAt('horizon') },
 
+    { icon: 'fa-solid fa-play', label: gameState.game?.name ?? 'Game', category: 'Glacier Games', sub: 'The page of the game', editions: G, key: 'game', run: () => { closeSearch(); openPanel('game') } },
+    { icon: 'fa-solid fa-box-archive', label: 'Game Versions', category: 'Glacier Games', sub: 'Install, update, check files, go back', editions: G, run: () => { closeSearch(); openPanel('games-versions') } },
+    { icon: 'fa-solid fa-image', label: 'Texture Packs', category: 'Glacier Games', sub: 'Change the look of the interface, or make a pack', editions: G, run: () => { closeSearch(); openPanel('games-packs') } },
+    { icon: 'fa-solid fa-puzzle-piece', label: 'Game Mods', category: 'Glacier Games', sub: 'Texts, sounds and rules', editions: G, run: () => { closeSearch(); openPanel('games-mods') } },
+    { icon: 'fa-solid fa-floppy-disk', label: 'Saves and Game Settings', category: 'Glacier Games', sub: 'Back up, restore, language, graphics', editions: G, run: () => { closeSearch(); openPanel('games-saves') } },
+
     { icon: 'fa-solid fa-chart-simple', label: 'Statistics', category: 'Navigation', sub: 'Playtime, sessions and launch history', run: () => { closeSearch(); openPanel('stats') } },
-    { icon: 'fa-solid fa-cubes', label: 'Instances', category: 'Navigation', sub: 'Manage game instances', run: () => { closeSearch(); openPanel(isBedrock ? 'instances' : isHorizon ? 'horizon-instances' : 'java-instances') } },
+    { icon: 'fa-solid fa-cubes', label: 'Instances', category: 'Navigation', sub: 'Manage game instances', editions: ALL_EDITIONS, run: () => { closeSearch(); openPanel(isBedrock ? 'instances' : isHorizon ? 'horizon-instances' : 'java-instances') } },
     { icon: 'fa-solid fa-user', label: 'Profile', category: 'Account', sub: 'Your account and skin', run: () => { closeSearch(); openPanel('profile') } },
     { icon: 'fa-solid fa-shirt', label: 'Skin Library', category: 'Account', sub: 'Manage and apply your saved skins', run: () => { closeSearch(); openPanel('skinlibrary') } },
     { icon: 'fa-brands fa-xbox', label: 'Xbox Account', category: 'Account', sub: 'Sign in, switch or remove accounts', run: () => openSettingsAt('account') },
@@ -848,7 +922,7 @@
     { icon: 'fa-solid fa-file-import', label: 'Import Settings', category: 'Settings', sub: 'Restore settings from a JSON export', run: () => openSettingsAt('system') },
     { icon: 'fa-solid fa-newspaper', label: 'News and Updates', category: 'About', sub: 'Changelogs and announcements', run: () => { closeSearch(); openPanel('news') } },
     { icon: 'fa-solid fa-heart', label: 'Credits', category: 'About', sub: 'View launcher credits', run: () => { closeSearch(); openPanel('credits') } },
-  ].filter((r) => !r.editions || r.editions.includes(isHorizon ? 'horizon' : isBedrock ? 'bedrock' : 'java')))
+  ].filter((r) => !r.editions || r.editions.includes(editionId)))
 
   /// The category pill row's options, in first-seen order.
   const searchCategories = $derived.by(() => {
@@ -889,7 +963,7 @@
   /// a fresh cache (within the TTL) is reused without any invoke at all.
   function loadContentIndex(): Promise<void> {
     const javaId = settings?.JavaActiveInstanceId ?? ''
-    const scope = isHorizon ? 'horizon' : isBedrock ? 'bedrock' : `java:${javaId}`
+    const scope = isJava ? `java:${javaId}` : editionId
     if (scope !== contentScope) {
       // Another edition's worlds and mods must never show, not even briefly.
       contentScope = scope
@@ -897,7 +971,7 @@
       contentLoadedAt = 0
       contentLoading = null
     }
-    if (isHorizon) return Promise.resolve()
+    if (isHorizon || isGames) return Promise.resolve()
     if (contentLoading) return contentLoading
     if (Date.now() - contentLoadedAt < CONTENT_INDEX_TTL_MS) return Promise.resolve()
     const gen = ++contentLoadGen
@@ -1110,6 +1184,7 @@
     Bedrock: 'fa-solid fa-cube',
     Java: 'fa-solid fa-mug-hot',
     Horizon: 'fa-solid fa-mountain-sun',
+    'Glacier Games': 'fa-solid fa-gamepad',
     Clients: 'fa-solid fa-puzzle-piece',
     Navigation: 'fa-solid fa-compass',
     Account: 'fa-solid fa-user',
@@ -1303,7 +1378,12 @@
 
   getCurrentWindow().onDragDropEvent((event) => {
     // The Horizon panel routes its own drops to the section under the cursor.
-    if (isHorizonView(currentView)) return
+    if (isHorizonView(currentView) || currentView.startsWith('games-')) return
+    if (isGames) {
+      // Only the screens of a game know what a file is for.
+      if (event.payload.type === 'drop') showToast('Drop the file on Texture packs, Mods or Versions.', 'info')
+      return
+    }
     if (event.payload.type === 'enter' || event.payload.type === 'over') {
       window.setDropActive?.(true)
     } else if (event.payload.type === 'drop') {
@@ -1345,7 +1425,7 @@
   let quickSwitchInstances = $state<JavaInstance[]>([])
 
   async function loadJavaInstances() {
-    if (!settings || settings.Edition === 'bedrock') {
+    if (!settings || settings.Edition === 'bedrock' || settings.Edition === 'glacier') {
       quickSwitchInstances = []
       activeJavaInstance = null
       return
@@ -1372,7 +1452,7 @@
   let homeMods = $state<HomeMod[]>([])
   $effect(() => {
     const id = activeJavaInstance?.id
-    if (!id || isBedrock) { homeMods = []; return }
+    if (!id || isBedrock || isGames) { homeMods = []; return }
     let live = true
     invoke<{ mods: HomeMod[] }>('list_java_mods', { instanceId: id })
       .then((r) => { if (live) homeMods = r.mods ?? [] })
@@ -1420,7 +1500,7 @@
   let homeServers = $state<{ name: string; address: string; port: number; icon: string; favorite?: boolean; edition: string }[]>([])
   /** Home "Worlds & servers" mixes both editions, like the board: Bedrock + Java worlds and saved servers. */
   $effect(() => {
-    if (currentView !== 'home') return
+    if (currentView !== 'home' || isGames) return
     const dir = (activeBedrockInstance as any)?.directory ?? ''
     void activeJavaInstance?.id
     let live = true
@@ -1533,7 +1613,7 @@
   // Playtime and "last played" are written when the game exits.
   listen<LauncherSettings>('settings-changed', (e) => adoptSettings(e.payload))
   listen('java-process-changed', () => {
-    if (settings && settings.Edition !== 'bedrock') void loadJavaInstances()
+    if (isJava || isHorizon) void loadJavaInstances()
     if (settings?.Edition === 'horizon') {
       void loadHorizonInstances()
       void loadHorizonLook()
@@ -1548,7 +1628,7 @@
   let prelaunchWarnings = $state<{ level: string; message: string }[]>([])
 
   async function loadPrelaunchWarnings() {
-    if (!settings || isBedrock) {
+    if (!settings || isBedrock || isGames) {
       prelaunchWarnings = []
       return
     }
@@ -1864,6 +1944,11 @@
     'system-check': 'System check',
     'sync-packs': 'Sync Packs',
     'import-launcher': 'Import',
+    game: 'Game',
+    'games-versions': 'Versions',
+    'games-mods': 'Mods',
+    'games-packs': 'Texture packs',
+    'games-saves': 'Saves and settings',
   }
 
   /** The icon rail from the Revamp boards: logo, seven destinations, and
@@ -1872,6 +1957,10 @@
   type RailEntry = { id: string; label: string; d: string; view: View; family: View[] }
 
   const RAIL_PATHS: Record<string, string> = {
+    gamepage: 'M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z',
+    gameversions: 'M32 32H480c17.7 0 32 14.3 32 32V96c0 17.7-14.3 32-32 32H32C14.3 128 0 113.7 0 96V64C0 46.3 14.3 32 32 32zm0 128H480V416c0 35.3-28.7 64-64 64H96c-35.3 0-64-28.7-64-64V160zm128 80c0 8.8 7.2 16 16 16H336c8.8 0 16-7.2 16-16s-7.2-16-16-16H176c-8.8 0-16 7.2-16 16z',
+    gamepacks: 'M0 96C0 60.7 28.7 32 64 32H448c35.3 0 64 28.7 64 64V416c0 35.3-28.7 64-64 64H64c-35.3 0-64-28.7-64-64V96zM323.8 202.5c-4.5-6.6-11.9-10.5-19.8-10.5s-15.4 3.9-19.8 10.5l-87 127.6L170.7 297c-4.6-5.7-11.5-9-18.7-9s-14.2 3.3-18.7 9l-64 80c-5.8 7.2-6.9 17.1-2.9 25.4s12.4 13.6 21.6 13.6h96 32H424c8.9 0 17.1-4.9 21.2-12.8s3.6-17.4-1.4-24.7l-120-176zM112 192a48 48 0 1 0 0-96 48 48 0 1 0 0 96z',
+    gamesaves: 'M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V173.3c0-17-6.7-33.3-18.7-45.3L352 50.7C340 38.7 323.7 32 306.7 32H64zm0 96c0-17.7 14.3-32 32-32H288c17.7 0 32 14.3 32 32v64c0 17.7-14.3 32-32 32H96c-17.7 0-32-14.3-32-32V128zM224 288a64 64 0 1 1 0 128 64 64 0 1 1 0-128z',
     home: 'M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1c-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.1c-1.5 0-3-.1-4.5-.2c-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1c0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z',
     instances: 'M264.5 5.2c14.9-6.9 32.1-6.9 47 0l218.6 101c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L45.9 149.8C37.4 145.8 32 137.3 32 128s5.4-17.9 13.9-21.8L264.5 5.2zM476.9 209.6l53.2 24.6c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L45.9 277.8C37.4 273.8 32 265.3 32 256s5.4-17.9 13.9-21.8l53.2-24.6 152 70.2c23.4 10.8 50.4 10.8 73.8 0l152-70.2zm-152 198.2l152-70.2 53.2 24.6c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L45.9 405.8C37.4 401.8 32 393.3 32 384s5.4-17.9 13.9-21.8l53.2-24.6 152 70.2c23.4 10.8 50.4 10.8 73.8 0z',
     mods: 'M192 104.8c0-9.2-5.8-17.3-13.2-22.8C167.2 73.3 160 61.3 160 48c0-26.5 28.7-48 64-48s64 21.5 64 48c0 13.3-7.2 25.3-18.8 34c-7.4 5.5-13.2 13.6-13.2 22.8c0 12.8 10.4 23.2 23.2 23.2H336c26.5 0 48 21.5 48 48v56.8c0 12.8 10.4 23.2 23.2 23.2c9.2 0 17.3-5.8 22.8-13.2c8.7-11.6 20.7-18.8 34-18.8c26.5 0 48 28.7 48 64s-21.5 64-48 64c-13.3 0-25.3-7.2-34-18.8c-5.5-7.4-13.6-13.2-22.8-13.2c-12.8 0-23.2 10.4-23.2 23.2V464c0 26.5-21.5 48-48 48H279.2c-12.8 0-23.2-10.4-23.2-23.2c0-9.2 5.8-17.3 13.2-22.8c11.6-8.7 18.8-20.7 18.8-34c0-26.5-28.7-48-64-48s-64 21.5-64 48c0 13.3 7.2 25.3 18.8 34c7.4 5.5 13.2 13.6 13.2 22.8c0 12.8-10.4 23.2-23.2 23.2H48c-26.5 0-48-21.5-48-48V343.2C0 330.4 10.4 320 23.2 320c9.2 0 17.3 5.8 22.8 13.2C54.7 344.8 66.7 352 80 352c26.5 0 48-28.7 48-64s-21.5-64-48-64c-13.3 0-25.3 7.2-34 18.8C40.5 250.2 32.4 256 23.2 256C10.4 256 0 245.6 0 232.8V176c0-26.5 21.5-48 48-48H168.8c12.8 0 23.2-10.4 23.2-23.2z',
@@ -1881,6 +1970,10 @@
     settings: 'M495.9 166.6c3.2 8.7 .5 18.4-6.4 24.6l-43.3 39.4c1.1 8.3 1.7 16.8 1.7 25.4s-.6 17.1-1.7 25.4l43.3 39.4c6.9 6.2 9.6 15.9 6.4 24.6c-4.4 11.9-9.7 23.3-15.8 34.3l-4.7 8.1c-6.6 11-14 21.4-22.1 31.2c-5.9 7.2-15.7 9.6-24.5 6.8l-55.7-17.7c-13.4 10.3-28.2 18.9-44 25.4l-12.5 57.1c-2 9.1-9 16.3-18.2 17.8c-13.8 2.3-28 3.5-42.5 3.5s-28.7-1.2-42.5-3.5c-9.2-1.5-16.2-8.7-18.2-17.8l-12.5-57.1c-15.8-6.5-30.6-15.1-44-25.4L83.1 425.9c-8.8 2.8-18.6 .3-24.5-6.8c-8.1-9.8-15.5-20.2-22.1-31.2l-4.7-8.1c-6.1-11-11.4-22.4-15.8-34.3c-3.2-8.7-.5-18.4 6.4-24.6l43.3-39.4C64.6 273.1 64 264.6 64 256s.6-17.1 1.7-25.4L22.4 191.2c-6.9-6.2-9.6-15.9-6.4-24.6c4.4-11.9 9.7-23.3 15.8-34.3l4.7-8.1c6.6-11 14-21.4 22.1-31.2c5.9-7.2 15.7-9.6 24.5-6.8l55.7 17.7c13.4-10.3 28.2-18.9 44-25.4l12.5-57.1c2-9.1 9-16.3 18.2-17.8C227.3 1.2 241.5 0 256 0s28.7 1.2 42.5 3.5c9.2 1.5 16.2 8.7 18.2 17.8l12.5 57.1c15.8 6.5 30.6 15.1 44 25.4l55.7-17.7c8.8-2.8 18.6-.3 24.5 6.8c8.1 9.8 15.5 20.2 22.1 31.2l4.7 8.1c6.1 11 11.4 22.4 15.8 34.3zM256 336a80 80 0 1 0 0-160 80 80 0 1 0 0 160z',
   }
   const RAIL_VB: Record<string, string> = {
+    gamepage: '0 0 384 512',
+    gameversions: '0 0 512 512',
+    gamepacks: '0 0 512 512',
+    gamesaves: '0 0 448 512',
     home: '0 0 576 512',
     instances: '0 0 576 512',
     mods: '0 0 512 512',
@@ -1891,6 +1984,19 @@
   }
 
   const railItems = $derived.by<RailEntry[]>(() => {
+    if (isGames) {
+      const rail = (id: string, label: string, view: View, family: View[] = []) => ({ id, label, d: RAIL_PATHS[id], view, family })
+      return [
+        rail('home', 'All games', 'home', ['news']),
+        rail('gamepage', gameState.game?.name ?? 'Game', 'game'),
+        rail('gameversions', 'Versions', 'games-versions'),
+        rail('mods', 'Mods', 'games-mods'),
+        rail('gamepacks', 'Texture packs', 'games-packs'),
+        rail('gamesaves', 'Saves and settings', 'games-saves'),
+        rail('downloads', 'Downloads', 'downloads'),
+        rail('settings', 'Settings', 'settings', ['utilities', 'system-check', 'logs', 'credits']),
+      ]
+    }
     const instancesView: View = isJava ? 'java-instances' : isHorizon ? 'horizon-instances' : 'instances'
     const modsView: View = isJava ? 'java-mods' : isHorizon ? 'horizon-mods' : 'bedrockpacks'
     const clientsView: View = isJava ? 'launchers' : isHorizon ? 'horizon' : 'clients'
@@ -1927,7 +2033,7 @@
   }
 
   /** Title + count shown in the 60px header, matching the boards. */
-  const viewTitle = $derived(currentView === 'home' ? (moreOpen ? 'All panels' : 'Home') : (VIEW_LABELS[currentView] ?? 'Home'))
+  const viewTitle = $derived(currentView === 'home' ? (moreOpen ? 'All panels' : 'Home') : currentView === 'game' ? (gameState.game?.name ?? 'Game') : (VIEW_LABELS[currentView] ?? 'Home'))
 
   // Dev builds only: lets tooling open a panel by its key for screenshots.
   if (import.meta.env.DEV) {
@@ -2048,7 +2154,7 @@
 
   async function ensureEdition(edition: 'java' | 'bedrock') {
     if (!settings) return
-    const now = settings.Edition === 'bedrock' ? 'bedrock' : 'java'
+    const now = isBedrock ? 'bedrock' : isGames ? '' : 'java'
     if (now !== edition) await saveSettings({ ...settings, Edition: edition })
     if (edition === 'bedrock') await loadActiveBedrockInstance()
     else await loadJavaInstances()
@@ -2149,6 +2255,7 @@
     }
     const target = path || parsed.hostname
     if ((Object.keys(VIEW_LABELS) as string[]).includes(target)) {
+      if (isGameView(target as View) && !isGames) setEdition('glacier')
       openPanel(target as View)
     }
   }
@@ -2273,7 +2380,7 @@
 
   /// Double-click / Ctrl+L spam guard: re-entry while a launch is in flight is ignored.
   function handleLaunch() {
-    return once('launch', launchImpl)
+    return once('launch', () => (isGames ? playGame() : launchImpl()))
   }
 
   /** Set by "Launch anyway": the client and game version it was said for. */
@@ -2661,9 +2768,9 @@
       else goBack()
     }
     else if (name === 'settings') openPanel('settings')
-    else if (name === 'clients' || name === 'addons') railGo(railItems.find((r) => r.id === (name === 'clients' ? 'clients' : 'mods'))!)
-    else if (name === 'versions') openPanel(isBedrock ? 'bedrock-versions' : isHorizon ? 'horizon' : 'mc-versions')
-    else if (name === 'servers') openPanel(isHorizon ? 'horizon-servers' : 'servers')
+    else if (name === 'clients' || name === 'addons') railGo(railItems.find((r) => r.id === (name === 'addons' ? 'mods' : isGames ? 'gamepacks' : 'clients'))!)
+    else if (name === 'versions') openPanel(isGames ? 'games-versions' : isBedrock ? 'bedrock-versions' : isHorizon ? 'horizon' : 'mc-versions')
+    else if (name === 'servers') openPanel(isGames ? 'games-saves' : isHorizon ? 'horizon-servers' : 'servers')
     else if (name === 'cycle' || name === 'cycleback') {
       const at = railItems.findIndex(railActive)
       railGo(railItems[(Math.max(at, 0) + (name === 'cycle' ? 1 : railItems.length - 1)) % railItems.length])
@@ -2680,7 +2787,7 @@
 
   listen<{ instance_id: string; status: string; exit_code?: number }>('java-process-changed', async (evt) => {
     const { instance_id, status, exit_code } = evt.payload
-    if (status !== 'exited' || exit_code === 0) return
+    if (status !== 'exited' || exit_code === 0 || instance_id.startsWith('game:')) return
     try {
       const report = await invoke<CrashReport | null>('diagnose_crash', { instanceId: instance_id })
       if (report) crashReport = report
@@ -2734,7 +2841,15 @@
   ondragover={onWindowDragOver}
   ondrop={onWindowDrop}
 >
-  <div class="window-bg" class:off={currentView !== 'home' || moreOpen} style="background-image: url('/images/bg.jpg');"></div>
+  {#if currentView === 'game' && gameState.game}
+    <Panorama
+      game={gameState.game.id}
+      mood={moodNow(gameState.game.background.moods, gameState.game.background.default)}
+      turn={look.turn}
+      paused={isLaunching || !!gameState.status?.running || searchOpen || moreOpen}
+    />
+  {/if}
+  <div class="window-bg" class:off={currentView !== 'home' || moreOpen || isGames} style="background-image: url('/images/bg.jpg');"></div>
   <div class="drag-zone" role="presentation" onmousedown={onDragStart}></div>
 
   <!-- Icon rail (Revamp boards): logo, the seven destinations, Downloads
@@ -3034,13 +3149,13 @@
     {/if}
   {/snippet}
 
-  <div class="top-bar" class:on-home={currentView === 'home'}>
+  <div class="top-bar" class:on-home={currentView === 'home'} class:on-game={currentView === 'game'}>
     <div class="tb-left">
       <div id="tb-back" class="tb-slot"></div>
       <div class="view-title-block">
         <span class="view-title">{viewTitle}</span>
         {#if currentView === 'home' && settings}
-          <span class="view-title-meta">{isBedrock ? 'Bedrock' : isJava ? 'Java' : 'Horizon'}</span>
+          <span class="view-title-meta">{isBedrock ? 'Bedrock' : isJava ? 'Java' : isGames ? 'Glacier Games' : 'Horizon'}</span>
         {/if}
       </div>
       <div id="tb-lead"></div>
@@ -3057,6 +3172,9 @@
         </button>
         <button class="edition-tab" class:active={isHorizon} aria-label="Horizon" aria-pressed={isHorizon} onclick={() => setEdition('horizon')}>
           <img class="chip-icon" src="images/clients/horizon.svg" alt="" style="width:14px;height:14px;object-fit:contain;"><span>Horizon</span>
+        </button>
+        <button class="edition-tab" class:active={isGames} aria-label="Glacier Games" aria-pressed={isGames} onclick={() => setEdition('glacier')}>
+          <img class="chip-icon" src="images/icon.svg" alt="" style="width:14px;height:14px;object-fit:contain;"><span>Glacier Games</span>
         </button>
       </div>
     {/if}
@@ -3195,7 +3313,9 @@
 
   <div class="main-content" class:panel-open={currentView !== 'home'}>
     {#if settings}
-      {#if currentView === 'home'}
+      {#if currentView === 'home' && isGames}
+        <LazyView loader={views.GamesGridView} onOpen={openGame} />
+      {:else if currentView === 'home'}
         <div class="home-grid">
           <div class="home-main">
             <h1 class="home-h1">Your world is still waiting</h1>
@@ -3508,7 +3628,17 @@
     </div>
   </div>
 
-  {#if currentView !== 'home' && settings}
+  {#if currentView === 'game'}
+    <main class="game-stage">
+      <LazyView loader={views.GamePage}
+        launching={isLaunching}
+        onBack={goBack}
+        onNavigate={(v: string) => openPanel(v as View)}
+        onPlay={playGame}
+        onToast={showToast}
+      />
+    </main>
+  {:else if currentView !== 'home' && settings}
     <button
       class="panel-expand-btn"
       onclick={togglePanelExpand}
@@ -3805,6 +3935,16 @@
         <LazyView loader={views.DownloadsView} onBack={goBack} onOpenSettings={() => openPanel('settings')} onOpenCredits={() => openPanel('credits')} />
       {:else if currentView === 'news'}
         <LazyView loader={views.NewsView} initialSection={newsSection} onBack={goBack} onOpenSettings={() => openPanel('settings')} onOpenCredits={() => openPanel('credits')} />
+      {:else if currentView.startsWith('games-')}
+        {#if gameState.game}{#key currentView}
+          <LazyView
+            loader={currentView === 'games-versions' ? views.GamesVersionsView : currentView === 'games-mods' ? views.GamesModsView : currentView === 'games-packs' ? views.GamesPacksView : views.GamesSavesView}
+            game={gameState.game}
+            onBack={goBack}
+            onNavigate={(v: string) => openPanel(v as View)}
+            onToast={showToast}
+          />
+        {/key}{/if}
       {:else if currentView === 'credits'}
         <LazyView loader={views.CreditsView}
           edition={isBedrock ? 'bedrock' : 'java'}
@@ -4197,5 +4337,26 @@
   .home-board-update {
     margin-left: auto;
     font-weight: 600;
+  }
+  .game-stage {
+    position: absolute;
+    inset: var(--view-header-h) 0 0 var(--nav-rail-w);
+    z-index: 20;
+  }
+  /* Its back button and title live in the bar above. */
+  .game-stage :global(.panel-header) {
+    display: none;
+  }
+  /* The game's page is dark in every theme, and so is the bar above it. */
+  .top-bar.on-game {
+    border-bottom-color: transparent;
+  }
+  .top-bar.on-game :global(.view-title) {
+    color: #ede3cf;
+  }
+  @font-face {
+    font-family: 'Laterne';
+    src: url('/games/lost-in-the-forest/fonts/laterne-regular.ttf');
+    font-display: swap;
   }
 </style>

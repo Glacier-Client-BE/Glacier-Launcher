@@ -12,6 +12,7 @@ pub mod console;
 pub mod crash_fix;
 pub mod data_move;
 pub mod downloads;
+pub mod games;
 pub mod glacier_client;
 pub mod horizon_appearance;
 pub mod horizon_content;

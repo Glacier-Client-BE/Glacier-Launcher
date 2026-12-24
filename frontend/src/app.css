@@ -294,7 +294,7 @@
 [data-theme="light"] .modal-input,
 [data-theme="light"] .setting-input,
 [data-theme="light"] .setting-select {
-    background: rgba(0, 0, 0, 0.03);
+    background-color: rgba(0, 0, 0, 0.03);
     border-color: rgba(0, 0, 0, 0.10);
     color: var(--text);
 }

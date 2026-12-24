@@ -27,6 +27,8 @@ pub enum Edition {
     Bedrock,
     Java,
     Horizon,
+    /// One of our own games, by its name.
+    Glacier(&'static str),
 }
 
 /// A running game.
@@ -171,11 +173,16 @@ pub fn card(config: &Config, game: Option<(&Game, i64)>, launcher_since: i64) ->
         });
     };
     if only_game {
+        // Our own games are no Minecraft, so their card says which one it is.
+        let (name, image) = match game.edition {
+            Edition::Glacier(name) => (name, "glacier_logo"),
+            _ => ("Minecraft", "minecraft_icon"),
+        };
         return Some(Card {
-            details: "Playing Minecraft".into(),
+            details: format!("Playing {name}"),
             state: String::new(),
-            image: "minecraft_icon",
-            image_text: "Minecraft".into(),
+            image,
+            image_text: name.into(),
             since: None,
             button: false,
         });
@@ -184,6 +191,7 @@ pub fn card(config: &Config, game: Option<(&Game, i64)>, launcher_since: i64) ->
         Edition::Bedrock => ("Minecraft Bedrock", "minecraft_icon"),
         Edition::Java => ("Minecraft Java", "minecraft_java"),
         Edition::Horizon => ("Minecraft on Horizon", "minecraft_java"),
+        Edition::Glacier(name) => (name, "glacier_logo"),
     };
     let detail = config.version.then_some(game.detail.as_str());
     let place = game.place.as_deref().filter(|_| config.server);
@@ -462,6 +470,31 @@ mod tests {
         assert_eq!(card(&playing, None, 1), None);
         assert_eq!(show(&playing), show(&all));
         assert_eq!(Mode::from_setting("something new"), Mode::GameOnly);
+    }
+
+    #[test]
+    fn our_own_games_are_named_even_when_only_the_game_is_shown() {
+        let game = Game {
+            edition: Edition::Glacier("Lost in the Forest"),
+            detail: "0.6.0".into(),
+            place: None,
+        };
+        for mode in [Mode::All, Mode::GameOnly, Mode::WhilePlaying] {
+            let c = card(
+                &Config {
+                    mode,
+                    ..everything()
+                },
+                Some((&game, 10)),
+                1,
+            )
+            .unwrap();
+            assert_eq!(
+                (c.details.as_str(), c.image),
+                ("Playing Lost in the Forest", "glacier_logo")
+            );
+            assert_eq!(c.state.is_empty(), mode == Mode::GameOnly);
+        }
     }
 
     #[test]

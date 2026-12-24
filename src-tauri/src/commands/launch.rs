@@ -1291,7 +1291,13 @@ pub fn is_bedrock_game_running() -> bool {
 /// UWP-scoped by package family.
 #[tauri::command(async)]
 pub fn is_java_game_running(state: State<'_, AppState>) -> bool {
-    !state.java_processes.list().is_empty()
+    java_games_run(&state)
+}
+
+/// Whether a Java game runs. The registry also holds our own games (`game:`).
+pub(super) fn java_games_run(state: &AppState) -> bool {
+    let running = state.java_processes.list();
+    running.iter().any(|p| !p.instance_id.starts_with("game:"))
 }
 
 /// Port of `GameConsoleWindow.SaveBtn_Click`: writes the console's full text

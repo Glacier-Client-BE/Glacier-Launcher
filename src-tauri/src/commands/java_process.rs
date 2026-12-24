@@ -21,6 +21,10 @@ pub fn list_running_instances(state: State<'_, AppState>) -> Vec<RunningProcess>
 pub async fn kill_instance(state: State<'_, AppState>, instance_id: String) -> Result<(), String> {
     crate::commands::console::note_stop_requested();
     if let Some(finished) = state.java_processes.kill(&instance_id)? {
+        // Horizon and our own games count their time themselves.
+        if instance_id == gl_clients::horizon::PROCESS_KEY || instance_id.starts_with("game:") {
+            return Ok(());
+        }
         super::launch::record_instance_playtime(&state, &instance_id, finished);
     }
     Ok(())

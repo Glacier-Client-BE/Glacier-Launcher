@@ -1615,6 +1615,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gl-games"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "gl-persistence",
+ "png",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "uuid 1.29.0",
+ "zip",
+]
+
+[[package]]
 name = "gl-injection"
 version = "0.1.0"
 dependencies = [
@@ -1773,6 +1788,7 @@ dependencies = [
  "gl-bedrock",
  "gl-clients",
  "gl-download",
+ "gl-games",
  "gl-injection",
  "gl-integrations",
  "gl-java",

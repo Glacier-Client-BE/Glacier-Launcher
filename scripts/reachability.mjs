@@ -28,6 +28,8 @@ const EXPECTED = {
   horizon: [
     'horizon', 'horizon-instances', 'horizon-mods', 'horizon-worlds', 'horizon-servers', 'horizon-launch', ...SHARED,
   ],
+  // Minecraft's own tools (skins, accounts, system check) belong to the other editions.
+  glacier: ['game', 'games-versions', 'games-mods', 'games-packs', 'games-saves', 'downloads', 'settings', 'credits'],
 }
 
 const READ_ONLY = /^(get|list|fetch|search|is|has|installed|read|ping|detect|check|peek|analyze|diff|preview|find)_|^(active_bedrock_instance_id|active_oderso_dll|bedrock_(auto_backup_interval|backups_dir|log_dirs|marketplace_reminder_dismissed|options_exist|options_has_backup|screenshots_dir|worlds_dir)|client_library_(site_url|versions)|client_support|console_snapshot|data_move_status|discord_(preview|status)|flarial_client_(installed|path)|glacier_installed_size_bytes|horizon_(content_folder|game_version|content_list|datapacks_list|get_launch_options|instances_list|native_status|registry_installed|registry_search|releases|server_console|servers_list|settings_get|status|tailscale_status|worlds)|image_thumb|java_instance_covers|java_prelaunch_check|latest_java_crash_report|latite_(client_path|version_(dll_path|installed))|launcher_(changelog|changelog_history|version)|levilamina_(client_installed|client_path|mod_statuses)|levilamina_version_status|load_config_profile|log_looks_like_crash|notification_unread_count|oderso_(client_installed|client_path|dll_installed)|pack_tools_textures?|path_exists|resolve_com_mojang_folder|resolve_mod_dependencies|shaders_unavailable_reason|storage_overview|theme_css_vars|theme_presets|tweaks_java_versions|vanilla_bedrock_version_installed)$/
@@ -230,7 +232,7 @@ function install() {
       return layer.length > 0
     },
     async edition(name) {
-      const art = { bedrock: 'mc-logo', java: 'mc-java-logo', horizon: 'horizon' }[name]
+      const art = { bedrock: 'mc-logo', java: 'mc-java-logo', horizon: 'horizon', glacier: 'images/icon' }[name]
       const tab = [...document.querySelectorAll('.edition-tab')].find((b) => b.querySelector('img')?.src.includes(art))
       if (!tab || !onScreen(tab)) return false
       tab.click()

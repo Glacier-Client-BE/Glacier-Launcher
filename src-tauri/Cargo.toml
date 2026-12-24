@@ -53,6 +53,7 @@ gl-settings = { path = "../crates/gl-settings" }
 gl-update = { path = "../crates/gl-update" }
 gl-launch = { path = "../crates/gl-launch" }
 gl-sync = { path = "../crates/gl-sync" }
+gl-games = { path = "../crates/gl-games" }
 tauri-plugin-deep-link = "2.4.10"
 tauri-plugin-single-instance = "2.4.4"
 

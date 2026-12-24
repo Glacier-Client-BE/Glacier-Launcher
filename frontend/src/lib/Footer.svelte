@@ -236,6 +236,7 @@
   }
 
   function displayName(instanceId: string): string {
+    if (instanceId.startsWith('game:')) return instanceId.slice(5).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())
     return instanceId.startsWith('version:') ? instanceId.slice('version:'.length) : instanceId
   }
 
@@ -472,7 +473,7 @@
         {/if}
       </div>
     {/if}
-    {#if settings.Edition !== 'horizon'}
+    {#if settings.Edition !== 'horizon' && settings.Edition !== 'glacier'}
     <div class="fcl" role="presentation">
     <button
       type="button"

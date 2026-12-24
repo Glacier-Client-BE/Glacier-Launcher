@@ -15,7 +15,7 @@
     DiscordShowButton?: boolean
     DiscordCustomText?: string
   }
-  type Tab = 'launcher' | 'bedrock' | 'java' | 'horizon'
+  type Tab = 'launcher' | 'bedrock' | 'java' | 'horizon' | 'glacier'
   type Preview = {
     name: string
     details: string
@@ -57,6 +57,7 @@
     { id: 'bedrock', label: 'Bedrock' },
     { id: 'java', label: 'Java' },
     { id: 'horizon', label: 'Horizon' },
+    { id: 'glacier', label: 'Glacier Games' },
   ]
 
   /** Toggle has no label prop, so name its switch from here. */

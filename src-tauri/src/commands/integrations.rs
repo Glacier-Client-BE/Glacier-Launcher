@@ -748,6 +748,7 @@ pub(super) fn discord_playing_until_exit(
         Edition::Bedrock => "bedrock",
         Edition::Java => "java",
         Edition::Horizon => "horizon",
+        Edition::Glacier(_) => "glacier",
     };
     if let Some(state) = app.try_state::<AppState>() {
         state.discord.game_started(key, game);
@@ -856,6 +857,11 @@ pub fn discord_preview(
         }
         "horizon" => Some(Game {
             edition: Edition::Horizon,
+            detail: String::new(),
+            place: None,
+        }),
+        "glacier" => gl_games::catalog::builtin().first().map(|g| Game {
+            edition: Edition::Glacier(&g.name),
             detail: String::new(),
             place: None,
         }),

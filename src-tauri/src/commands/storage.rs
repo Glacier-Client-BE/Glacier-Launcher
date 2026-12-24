@@ -123,10 +123,15 @@ struct Snapshot {
     now: SystemTime,
 }
 
+/// Horizon and our own games share the process list but not Java's files.
+fn is_java(process: &str) -> bool {
+    process != hz::PROCESS_KEY && !process.starts_with("game:")
+}
+
 fn running_now(state: &AppState) -> Running {
     let processes = state.java_processes.list();
     Running {
-        java: processes.iter().any(|p| p.instance_id != hz::PROCESS_KEY),
+        java: processes.iter().any(|p| is_java(&p.instance_id)),
         horizon: processes.iter().any(|p| p.instance_id == hz::PROCESS_KEY),
         bedrock: gl_launch::bedrock::find_game_process().is_some(),
     }
@@ -700,16 +705,18 @@ enum Group {
     Java,
     Horizon,
     Bedrock,
+    Games,
     Backups,
     Safe,
     Clients,
     Other,
 }
 
-const GROUPS: [(Group, &str, &str); 7] = [
+const GROUPS: [(Group, &str, &str); 8] = [
     (Group::Java, "java", "Java games"),
     (Group::Horizon, "horizon", "Horizon"),
     (Group::Bedrock, "bedrock", "Bedrock versions"),
+    (Group::Games, "games", "Glacier games"),
     (Group::Backups, "backups", "Backups"),
     (Group::Safe, "safe", "Safe to clean"),
     (Group::Clients, "clients", "Clients"),
@@ -894,6 +901,10 @@ fn marks(s: &Snapshot, p: &Plan) -> HashMap<String, Mark> {
         None,
     );
     mark(s.root.join("clients"), Some(G::Clients), None, None);
+    mark(s.root.join("games"), Some(G::Games), None, None);
+    for (_, game) in subdirs(&s.root.join("games")) {
+        mark(game.join("backups"), Some(G::Backups), None, None);
+    }
 
     let h = &s.horizon;
     mark(h.clone(), Some(G::Horizon), None, Some(Game::Horizon));
@@ -1093,7 +1104,7 @@ fn overview(s: &Snapshot, free_bytes: u64) -> StorageOverview {
             label,
             bytes: bytes_of(group),
         })
-        .filter(|g| g.bytes > 0 || !matches!(g.id, "clients" | "other"))
+        .filter(|g| g.bytes > 0 || !matches!(g.id, "clients" | "games" | "other"))
         .collect();
 
     let safe = SAFE_IDS
@@ -1576,6 +1587,18 @@ mod tests {
             (4, 2, 3, 1)
         );
         assert_eq!(o.largest[0].bytes, 6);
+    }
+
+    #[test]
+    fn our_games_have_their_own_group_and_are_not_java() {
+        let t = Scratch::new("games");
+        t.write("games/g/versions/1.0/game.exe", "12345");
+        t.write("games/g/backups/1/save.txt", "12");
+        let o = overview(&t.snapshot(0), 0);
+        let of = |id: &str| o.groups.iter().find(|g| g.id == id).map_or(0, |g| g.bytes);
+        assert_eq!((of("games"), of("backups"), of("other")), (5, 2, 0));
+        assert!(!is_java("game:lost-in-the-forest") && !is_java(hz::PROCESS_KEY));
+        assert!(is_java("1234"));
     }
 
     #[cfg(windows)]

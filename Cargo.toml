@@ -17,6 +17,7 @@ members = [
     "crates/gl-update",
     "crates/gl-launch",
     "crates/gl-sync",
+    "crates/gl-games",
 ]
 
 [workspace.package]

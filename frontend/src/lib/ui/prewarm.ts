@@ -57,6 +57,11 @@ const PANEL_TO_VIEW: Record<string, string> = {
   downloads: 'DownloadsView',
   news: 'NewsView',
   credits: 'CreditsView',
+  game: 'GamePage',
+  'games-versions': 'GamesVersionsView',
+  'games-mods': 'GamesModsView',
+  'games-packs': 'GamesPacksView',
+  'games-saves': 'GamesSavesView',
 }
 
 export function registerPrewarm(map: Record<string, Loader>) {
