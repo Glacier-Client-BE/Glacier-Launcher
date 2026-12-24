@@ -29,12 +29,14 @@
   function handleKeydown(e: KeyboardEvent) {
     if (open && e.key === 'Escape' && onClose) {
       e.preventDefault()
+      e.stopImmediatePropagation()
       onClose()
     }
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<!-- Before the app's own Escape, which would leave the screen behind the dialog. -->
+<svelte:window onkeydowncapture={handleKeydown} />
 
 {#if open}
   <div class="modal-overlay" role="presentation" onclick={handleBackdropClick}>

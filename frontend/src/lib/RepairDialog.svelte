@@ -217,7 +217,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     {#if working !== 'repair'}
-      <div class="footer">
+      <div class="dlg-foot">
         <button type="button" class="btn btn-ghost" onclick={close} data-autofocus>Close</button>
         {#if !working && !report && instanceId}
           <button type="button" class="btn btn-primary" onclick={() => instanceId && run(instanceId, 'check_game_files')}>Try again</button>
@@ -360,7 +360,7 @@
   .error {
     color: var(--red);
   }
-  .footer {
+  .dlg-foot {
     display: flex;
     justify-content: flex-end;
     gap: 8px;

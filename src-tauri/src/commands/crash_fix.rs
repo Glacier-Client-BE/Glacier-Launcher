@@ -34,6 +34,10 @@ pub enum FixAction {
         file: Option<String>,
         project_id: String,
         version: Box<MrVersion>,
+        /// The mod id the file must have. Set for a missing mod, whose project
+        /// is only found by name.
+        #[serde(default)]
+        must_be: Option<String>,
     },
     TurnModOff {
         file: String,
@@ -166,6 +170,7 @@ async fn find_fixes(
                             file: old.map(|m| m.file_name.clone()),
                             project_id: id.clone(),
                             version: Box::new(version),
+                            must_be: Some(id.clone()),
                         },
                     });
                 }
@@ -196,6 +201,7 @@ async fn find_fixes(
                             file: Some(m.file_name.clone()),
                             project_id,
                             version: Box::new(version),
+                            must_be: None,
                         },
                     });
                 }
@@ -380,6 +386,7 @@ pub async fn apply_crash_fix(
             file,
             project_id,
             version,
+            must_be,
         } => {
             let new = super::safe_file_name(&version.file_name)?.to_string();
             let old = file.map(|f| existing_jar(&mods_dir, &f)).transpose()?;
@@ -397,6 +404,16 @@ pub async fn apply_crash_fix(
             if let Err(e) = done {
                 let _ = std::fs::remove_dir_all(&store);
                 return Err(format!("Couldn't download {new}: {e}"));
+            }
+            if let Some(wanted) = must_be {
+                let jar = store.join(&new);
+                let is_it = std::fs::rename(&fresh, &jar).is_ok() && is_mod(&jar, &wanted);
+                if !is_it || std::fs::rename(&jar, &fresh).is_err() {
+                    let _ = std::fs::remove_dir_all(&store);
+                    return Err(format!(
+                        "{new} is another mod than the \"{wanted}\" the game asked for, so nothing was changed. Look for it in Mods."
+                    ));
+                }
             }
             let old_source = old
                 .as_ref()
@@ -484,6 +501,19 @@ fn change_settings(
         },
     )?;
     Ok(format!("{label}."))
+}
+
+/// Whether the jar is, or provides, the mod `id`.
+fn is_mod(jar: &Path, id: &str) -> bool {
+    mod_analyzer::analyze(&[jar.to_path_buf()])
+        .mods
+        .iter()
+        .any(|m| {
+            m.mod_id.eq_ignore_ascii_case(id)
+                || m.provides.iter().any(|p| p.eq_ignore_ascii_case(id))
+                // Fabric API is asked for by the names of its parts too.
+                || (m.mod_id == "fabric-api" && id.starts_with("fabric-"))
+        })
 }
 
 /// Puts `fresh` into the mods folder as `new` and keeps `old` in `store`. On

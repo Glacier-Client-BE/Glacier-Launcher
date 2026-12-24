@@ -270,7 +270,7 @@
 
       {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-      <div class="footer">
+      <div class="dlg-foot">
         {#if report.log_path}
           <button type="button" class="btn btn-ghost" disabled={share !== 'idle'} onclick={() => (share = 'confirm')}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5" /></svg>
@@ -439,13 +439,13 @@
   .error {
     color: var(--red);
   }
-  .footer {
+  .dlg-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
-  .footer .main {
+  .dlg-foot .main {
     margin-left: auto;
   }
 </style>

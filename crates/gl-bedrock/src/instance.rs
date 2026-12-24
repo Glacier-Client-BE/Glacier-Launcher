@@ -12,6 +12,7 @@
 //!   `switch_to` returns; the command layer performs it, see `switch_to`'s
 //!   doc comment.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,10 @@ struct IndexFile {
     instances: Vec<BedrockInstance>,
     #[serde(default)]
     active_id: Option<String>,
+    /// Where each live folder lay when it last had content. Switching to an
+    /// empty instance leaves nothing to find it by.
+    #[serde(default)]
+    live_dirs: BTreeMap<String, PathBuf>,
 }
 
 /// Manages a set of independent Bedrock "instances" — each a self-contained
@@ -74,6 +79,10 @@ impl BedrockInstanceService {
 
     pub fn instances(&self) -> Vec<BedrockInstance> {
         self.index.instances.clone()
+    }
+
+    pub fn live_dirs(&self) -> &BTreeMap<String, PathBuf> {
+        &self.index.live_dirs
     }
 
     pub fn active_instance_id(&self) -> Option<&str> {
@@ -311,12 +320,12 @@ impl BedrockInstanceService {
 
         // Found once: where a folder lies is judged by what is in it, which
         // changes below.
-        let found: Vec<(&str, PathBuf)> = MANAGED_FOLDERS.iter().map(|f| (*f, live(f))).collect();
+        let found: BTreeMap<String, PathBuf> = MANAGED_FOLDERS
+            .iter()
+            .map(|f| (f.to_string(), self.live_dir(f, live)))
+            .collect();
         let live = |folder: &str| -> PathBuf {
-            found
-                .iter()
-                .find(|(f, _)| *f == folder)
-                .map_or_else(|| live(folder), |(_, dir)| dir.clone())
+            found.get(folder).cloned().unwrap_or_else(|| live(folder))
         };
 
         // 1. Snapshot the live state into the current instance. Live is not
@@ -329,18 +338,31 @@ impl BedrockInstanceService {
 
         // 3. Commit the new active id. If that write fails, undo the swap so
         //    disk and index agree again.
+        let previous_dirs = std::mem::replace(&mut self.index.live_dirs, found.clone());
         self.index.active_id = Some(target.id.clone());
         if let Some(stored) = self.find_mut(&target.id) {
             stored.updated_at = now_iso();
         }
         if let Err(err) = self.save_index() {
             self.index.active_id = previous_active;
+            self.index.live_dirs = previous_dirs;
             if let Some(current) = &current {
                 let _ = apply_folder_set(&in_folder(&current.directory), &live);
             }
             return Err(err);
         }
         Ok(true)
+    }
+
+    /// The live folder: where it has content, else where it had some last.
+    fn live_dir(&self, folder: &str, live: LiveDirs<'_>) -> PathBuf {
+        let now = live(folder);
+        let has_content = std::fs::read_dir(&now).is_ok_and(|mut d| d.next().is_some());
+        let before = self.index.live_dirs.get(folder);
+        match before.filter(|_| !has_content) {
+            Some(dir) if dir.parent().is_some_and(Path::is_dir) => dir.clone(),
+            _ => now,
+        }
     }
 
     /// Archives the live com.mojang state into the active instance's
@@ -569,11 +591,15 @@ mod swap_tests {
         assert!(svc.switch_to(&b.id, &live, false).unwrap());
         assert!(!pack.exists(), "A's pack must not stay behind");
         assert_eq!(world_data(&account, "W"), None);
+        // The launcher is restarted in between.
+        let mut svc = BedrockInstanceService::new(tmp.path().join("store"), None).unwrap();
 
         assert!(svc.switch_to(&a.id, &live, false).unwrap());
         assert_eq!(fs::read_to_string(&pack).unwrap(), "a");
-        let world = live("minecraftWorlds").join("W").join("level.dat");
-        assert_eq!(fs::read_to_string(world).unwrap(), "w");
+        // Back under the account, not in the shared folder the lookup falls
+        // back to while there are no worlds: the game would not show it there.
+        assert_eq!(world_data(&account, "W").as_deref(), Some("w"));
+        assert!(!shared.join("minecraftWorlds").exists());
     }
 
     #[test]

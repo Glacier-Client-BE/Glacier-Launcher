@@ -201,7 +201,10 @@ pub fn deep_link_from_args(args: &[String]) -> Option<String> {
 /// Any website can open a `glacier://` link. Opening a file is only for files
 /// the player opened in Windows, which arrive as a path.
 pub fn may_come_from_outside(url: &str) -> bool {
-    !url.to_ascii_lowercase().starts_with("glacier://open-file")
+    url::Url::parse(url).is_ok_and(|u| {
+        !u.host_str()
+            .is_some_and(|h| h.eq_ignore_ascii_case("open-file"))
+    })
 }
 
 /// [`deep_link_from_args`] for a second launch, whose relative paths start at
@@ -477,6 +480,21 @@ mod tests {
 
     fn args(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_website_cannot_open_files() {
+        for bad in [
+            "glacier://open-file?path=C%3A%5Cx.mcpack",
+            "GLACIER://Open-File/?path=x",
+            "glacier://x@open-file?path=x",
+            "glacier://open-file:1/?path=x",
+            "not a link",
+        ] {
+            assert!(!may_come_from_outside(bad), "{bad}");
+        }
+        assert!(may_come_from_outside("glacier://play/default"));
+        assert!(may_come_from_outside("glacier://install/modrinth/sodium"));
     }
 
     #[test]

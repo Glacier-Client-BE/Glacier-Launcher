@@ -63,6 +63,8 @@ struct ProcessEntry {
     /// Monotonic start time, used for accurate play-duration accounting.
     started: Instant,
     log_buffer: Arc<Mutex<VecDeque<String>>>,
+    /// The player pressed Stop. The game can be gone before the kill returns.
+    stopping: bool,
 }
 
 /// Shared, cloneable handle to the process table. Cheap to clone (an `Arc`
@@ -132,6 +134,7 @@ impl ProcessRegistry {
                     started_at,
                     started: Instant::now(),
                     log_buffer: log_buffer.clone(),
+                    stopping: false,
                 },
             );
         }
@@ -206,8 +209,11 @@ impl ProcessRegistry {
             .inner
             .lock()
             .map_err(|_| "process registry lock poisoned".to_string())?
-            .get(instance_id)
-            .map(|e| (e.pid, e.started_at))
+            .get_mut(instance_id)
+            .map(|e| {
+                e.stopping = true;
+                (e.pid, e.started_at)
+            })
             .ok_or_else(|| format!("No running process tracked for instance '{instance_id}'."))?;
 
         // A few seconds' tolerance: `started_at` was captured via
@@ -265,11 +271,18 @@ impl ProcessRegistry {
     }
 
     /// Like [`Self::mark_exited`] for a game that ended by itself: also keeps
-    /// how it ended and what it printed. A game that was stopped is already
-    /// gone from the table, so it leaves nothing behind that looks like a crash.
+    /// how it ended and what it printed. A game that was stopped leaves nothing
+    /// behind that looks like a crash.
     pub fn mark_ended(&self, instance_id: &str, exit_code: Option<i32>) -> Option<FinishedProcess> {
+        let stopped = self
+            .inner
+            .lock()
+            .is_ok_and(|g| g.get(instance_id).is_some_and(|e| e.stopping));
         let log = self.get_log_buffer(instance_id);
         let finished = self.mark_exited(instance_id)?;
+        if stopped {
+            return Some(finished);
+        }
         if let Ok(mut runs) = self.last_runs.lock() {
             runs.insert(
                 instance_id.to_string(),
@@ -361,7 +374,17 @@ mod tests {
         reg.register("a", 2);
         assert!(reg.last_run("a").is_none());
 
-        // Stopped by the player: the entry goes first, then the exit arrives.
+        // Stopped by the player, and the exit is noticed before the kill
+        // returns. The time still counts, once.
+        if let Some(e) = reg.inner.lock().unwrap().get_mut("a") {
+            e.stopping = true;
+        }
+        assert!(reg.mark_ended("a", Some(1)).is_some());
+        assert!(reg.last_run("a").is_none());
+        assert!(reg.mark_exited("a").is_none());
+
+        // The other order.
+        reg.register("a", 3);
         reg.mark_exited("a");
         assert!(reg.mark_ended("a", Some(1)).is_none());
         assert!(reg.last_run("a").is_none());

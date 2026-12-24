@@ -56,8 +56,8 @@ pub use model::{
 pub use options::BedrockOptionsService;
 pub use pack::{BedrockPackService, PackDirs};
 pub use paths::{
-    com_mojang_root, live_dir_for, live_root_for, resolve_best_root_for, resolve_best_root_in,
-    screenshots_dir, users_root, worlds_dir,
+    com_mojang_root, live_dir_for, live_root_for, remember_live_dirs, resolve_best_root_for,
+    resolve_best_root_in, screenshots_dir, users_root, worlds_dir,
 };
 pub use screenshot::BedrockScreenshotService;
 pub use shader::ShaderService;

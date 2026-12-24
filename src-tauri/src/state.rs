@@ -54,6 +54,7 @@ impl AppState {
         let live = &gl_bedrock::live_dir_for;
         let bedrock_instances = BedrockInstanceService::new(root.join("bedrock"), Some(live))
             .map_err(|e| format!("failed to initialize Bedrock instances: {e}"))?;
+        gl_bedrock::remember_live_dirs(bedrock_instances.live_dirs());
 
         // Short timeouts here: this client is for API-shaped calls (auth
         // exchanges, CurseForge/Modrinth/GitHub lookups, Discord OAuth) that

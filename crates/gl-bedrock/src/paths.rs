@@ -22,8 +22,9 @@
 //! parameters (so they stay testable against temp dirs); this module is what
 //! supplies those roots for the *live* game install.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 /// `%APPDATA%\Minecraft Bedrock\Users` — the parent of the per-account
 /// folders. Mirrors the C# `UsersRoot` property, which builds the same path
@@ -62,11 +63,11 @@ pub fn shared_root_in(users_root: &Path) -> PathBuf {
 /// sorting is what actually reproduces the C# tie-breaking behaviour
 /// deterministically instead of leaving it to the filesystem.
 pub fn resolve_best_root_in(users_root: &Path, sub_folder_name: &str) -> PathBuf {
-    let shared = shared_root_in(users_root);
+    populated_root_in(users_root, sub_folder_name).unwrap_or_else(|| shared_root_in(users_root))
+}
 
-    let Ok(entries) = std::fs::read_dir(users_root) else {
-        return shared;
-    };
+fn populated_root_in(users_root: &Path, sub_folder_name: &str) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(users_root).ok()?;
 
     let mut user_dirs: Vec<PathBuf> = entries
         .filter_map(|e| e.ok())
@@ -96,13 +97,36 @@ pub fn resolve_best_root_in(users_root: &Path, sub_folder_name: &str) -> PathBuf
         }
     }
 
-    best.unwrap_or(shared)
+    best
 }
 
 /// Resolves the best `com.mojang` root for `sub_folder_name` under the real
 /// `%APPDATA%` users root. Port of C# `ResolveBestRootFor`.
+///
+/// When no account holds anything in it, for example right after switching to an
+/// empty instance, it is where it was before: see [`remember_live_dirs`].
 pub fn resolve_best_root_for(sub_folder_name: &str) -> PathBuf {
-    resolve_best_root_in(&users_root(), sub_folder_name)
+    let users = users_root();
+    populated_root_in(&users, sub_folder_name)
+        .or_else(|| remembered_root(sub_folder_name))
+        .unwrap_or_else(|| shared_root_in(&users))
+}
+
+static REMEMBERED: RwLock<BTreeMap<String, PathBuf>> = RwLock::new(BTreeMap::new());
+
+/// Tells the lookup where each live folder lay when it last had content. Call
+/// it before the first lookup and after every instance switch.
+pub fn remember_live_dirs(dirs: &BTreeMap<String, PathBuf>) {
+    if let Ok(mut known) = REMEMBERED.write() {
+        known.clone_from(dirs);
+    }
+}
+
+fn remembered_root(folder: &str) -> Option<PathBuf> {
+    let known = REMEMBERED.read().ok()?;
+    // The account may be gone by now.
+    let root = known.get(folder)?.parent()?;
+    root.is_dir().then(|| root.to_path_buf())
 }
 
 /// The primary `com.mojang` root, resolved via the `minecraftWorlds`

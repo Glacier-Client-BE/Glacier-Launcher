@@ -60,8 +60,15 @@ fn to_bin(path: &Path) -> io::Result<()> {
         .map_err(|e| {
             tracing::warn!("recycle {} failed: {e}", path.display());
             let name = path.file_name().unwrap_or(path.as_os_str());
+            let why = if e.contains("too large") || e.contains("too deep") {
+                "It is too big for the bin, so nothing was deleted. Remove it in Explorer instead."
+            } else if e.contains("not available") || e.contains("could not be found") {
+                "This drive has no Recycle Bin, so nothing was deleted. Remove it in Explorer instead."
+            } else {
+                "Close programs that use it and try again."
+            };
             io::Error::other(format!(
-                "Windows could not move \"{}\" to the Recycle Bin. Close programs that use it and try again.",
+                "Windows could not move \"{}\" to the Recycle Bin. {why}",
                 name.to_string_lossy()
             ))
         })
@@ -92,15 +99,34 @@ mod tests {
         recycle(&dir).unwrap();
     }
 
-    /// `cargo test -p gl-persistence -- --ignored real_bin`: leaves one small
-    /// file in the Recycle Bin.
+    /// `cargo test -p gl-persistence -- --ignored real_bin`: puts a small file
+    /// and a folder into the Recycle Bin, finds them there and removes them.
+    #[cfg(windows)]
     #[test]
     #[ignore = "uses the real Recycle Bin"]
-    fn real_bin_takes_a_file() {
-        let file = Path::new(&std::env::var("USERPROFILE").unwrap())
-            .join(format!("glacier-recycle-test-{}.txt", std::process::id()));
+    fn real_bin_takes_files_and_folders() {
+        const PREFIX: &str = "glacier-recycle-test-";
+        let home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
+        let (file, folder) = (
+            home.join(format!("{PREFIX}file")),
+            home.join(format!("{PREFIX}folder")),
+        );
         std::fs::write(&file, "test").unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("x"), "test").unwrap();
         recycle(&file).unwrap();
-        assert!(!file.exists());
+        recycle(&folder).unwrap();
+        assert!(!file.exists() && !folder.exists());
+        let ours: Vec<_> = trash::os_limited::list()
+            .unwrap()
+            .into_iter()
+            .filter(|i| i.name.to_string_lossy().starts_with(PREFIX))
+            .collect();
+        let has = |kind: &str| {
+            ours.iter()
+                .any(|i| i.name.to_string_lossy().ends_with(kind))
+        };
+        assert!(has("file") && has("folder"), "{ours:?}");
+        trash::os_limited::purge_all(ours).unwrap();
     }
 }

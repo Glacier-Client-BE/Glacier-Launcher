@@ -618,6 +618,7 @@ pub async fn switch_bedrock_instance(
         {
             return Ok(String::new());
         }
+        gl_bedrock::remember_live_dirs(svc.live_dirs());
         svc.instances()
             .into_iter()
             .find(|i| i.id.eq_ignore_ascii_case(&id))

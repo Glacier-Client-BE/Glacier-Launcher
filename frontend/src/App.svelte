@@ -2153,7 +2153,8 @@
     }
   }
 
-  if (import.meta.env.DEV) (window as any).__glDialog = (d: { crash?: CrashReport; repair?: string; link?: string }) => {
+  if (import.meta.env.DEV) (window as any).__glDialog = (d: { crash?: CrashReport; repair?: string; link?: string; ask?: Ask }) => {
+    if (d.ask) linkAsk = d.ask
     if (d.crash) crashReport = d.crash
     if (d.repair) repairInstanceId = d.repair
     if (d.link) void handleDeepLink(d.link)
@@ -3839,8 +3840,7 @@
     <div class="crash-modal-actions">
       <button type="button" class="btn-sm" onclick={() => (linkAsk = null)}>Cancel</button>
       {#if linkAsk?.second}
-        {@const second = linkAsk.second}
-        <button type="button" class="btn-sm" onclick={() => { linkAsk = null; second.run() }}>{second.label}</button>
+        <button type="button" class="btn-sm" onclick={() => { const run = linkAsk?.second?.run; linkAsk = null; run?.() }}>{linkAsk.second.label}</button>
       {/if}
       <button type="button" class="btn-sm btn-primary" onclick={() => { const run = linkAsk?.run; linkAsk = null; run?.() }}>{linkAsk?.label}</button>
     </div>

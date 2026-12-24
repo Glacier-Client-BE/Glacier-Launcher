@@ -54,11 +54,13 @@
   /** Mirrors App.svelte's `handleLaunch` client-DLL resolution. */
   async function resolveDllPath(): Promise<string | null> {
     const settings = await invoke<LauncherSettings>('get_settings')
-    if (settings.SelectedClient === 'Flarial Client') {
+    if (settings.SelectedClient === 'Latite Client') {
+      return await invoke<string | null>('latite_client_path')
+    } else if (settings.SelectedClient === 'Flarial Client') {
       return await invoke<string>('flarial_client_path')
     } else if (settings.SelectedClient === 'OderSo Client') {
       return await invoke<string>('oderso_client_path')
-    } else if (settings.SelectedClient === 'LeviLamina Client') {
+    } else if (settings.SelectedClient === 'LeviLamina Client' || settings.SelectedClient === 'LeviLamina') {
       return await invoke<string>('levilamina_client_path')
     } else if (settings.SelectedClient === 'Custom DLL') {
       return settings.CustomDllPath || null

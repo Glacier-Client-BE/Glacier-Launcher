@@ -174,6 +174,10 @@ Not built, with the reason:
 - **Signed Horizon list.** Horizon publishes no signature for its list; the files in it are already checked.
 - **"Fastest address" for Bedrock.** Built and tested, but today only MSIXVC versions have more than one address.
 
+Checked: 685 Rust tests, lint, UI types and tests; a real repair of a library in a temporary folder; the real Recycle Bin; the new pages and dialogs at
+1280x800 and 720x480 in Forest, and in Light. Reachability: Java 23/23 and Horizon 15/15 at both sizes, Bedrock 24/25: the script misses Credits
+there, which opens by hand (Settings > About > View).
+
 **Not tested for real: no game was started in this phase.** That covers crash detection on a real crash, the menu signal with a real client, playtime, Discord with the real app, LeviLamina in the game, switching or duplicating real Bedrock instances, "Open with" (needs the installer to run) and installing a shader in the game.
 
 ## 1. Where things stand (before Phase 1)
