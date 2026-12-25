@@ -339,6 +339,10 @@ fn remove_junction(path: &Path) -> Result<()> {
     // `remove_dir` (not `remove_dir_all`) on a junction removes only the
     // reparse point, leaving the real target directory's contents intact —
     // exactly what an already-materialized detach needs.
+    // A symlink is removed like a file; its target stays as well.
+    #[cfg(unix)]
+    return std::fs::remove_file(path).map_err(io_err(path));
+    #[cfg(not(unix))]
     std::fs::remove_dir(path).map_err(io_err(path))
 }
 
