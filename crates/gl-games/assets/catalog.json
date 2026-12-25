@@ -16,7 +16,7 @@
       "default": "night"
     },
     "release": {
-      "index": ""
+      "index": "https://github.com/PepeOnGithub/Lost-In-The-Forest-Releases/releases/download/latest/release.json"
     },
     "windows": {
       "exe": "LostInTheForest/LostInTheForest.exe"

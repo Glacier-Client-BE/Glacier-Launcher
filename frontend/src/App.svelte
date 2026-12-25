@@ -3189,7 +3189,7 @@
           <img class="chip-icon" src="images/clients/horizon.svg" alt="" style="width:14px;height:14px;object-fit:contain;"><span>Horizon</span>
         </button>
         <button class="edition-tab" class:active={isGames} aria-label="Glacier Games" aria-pressed={isGames} onclick={() => setEdition('glacier')}>
-          <img class="chip-icon" src="images/icon.svg" alt="" style="width:14px;height:14px;object-fit:contain;"><span>Glacier Games</span>
+          <i class="chip-icon fa-solid fa-gamepad" aria-hidden="true" style="font-size:13px;"></i><span>Glacier Games</span>
         </button>
       </div>
     {/if}

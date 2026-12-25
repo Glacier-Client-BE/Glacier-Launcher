@@ -19,7 +19,9 @@ pub struct Release {
     pub sha256: String,
 }
 
-pub const PLATFORM: &str = if cfg!(target_os = "linux") {
+pub const PLATFORM: &str = if cfg!(target_os = "android") {
+    "android-arm64"
+} else if cfg!(target_os = "linux") {
     "linux-x64"
 } else {
     "windows-x64"
@@ -40,7 +42,7 @@ pub fn parse(text: &str, game: &str) -> Result<Release, String> {
         return Err("This release has no download for this computer.".into());
     }
     let text_of = |v: &Value| v.as_str().map(str::to_string);
-    let release = Release {
+    let mut release = Release {
         version: text_of(&v["version"]).ok_or_else(damaged)?,
         date: text_of(&v["date"]),
         notes: notes(&v["notes"]),
@@ -50,6 +52,13 @@ pub fn parse(text: &str, game: &str) -> Result<Release, String> {
         size: file["size"].as_u64().ok_or_else(damaged)?,
         sha256: text_of(&file["sha256"]).ok_or_else(damaged)?,
     };
+    // The newest build is only called "latest": its day and contents tell one
+    // from the next, so an update is noticed and gets its own folder.
+    if release.version == "latest" {
+        let day = release.date.as_deref().unwrap_or("build");
+        let build = release.sha256.get(..6).unwrap_or_default().to_lowercase();
+        release.version = format!("{day}-{build}");
+    }
     // All of these end up in paths or decide what is run.
     let hex = release.sha256.len() == 64 && release.sha256.bytes().all(|b| b.is_ascii_hexdigit());
     if !safe_version(&release.version) || !safe_part(&release.name) || release.size == 0 || !hex {
@@ -59,7 +68,10 @@ pub fn parse(text: &str, game: &str) -> Result<Release, String> {
 }
 
 pub(crate) fn number(v: &Value) -> Option<u32> {
-    v.as_u64().and_then(|n| u32::try_from(n).ok())
+    // 0 stands for a build that reads none.
+    v.as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n > 0)
 }
 
 pub(crate) fn notes(v: &Value) -> Vec<String> {
@@ -137,6 +149,16 @@ mod tests {
             assert!(parse(&bad, "g").is_err(), "{bad}");
         }
         assert!(parse(&json("", "1"), "other").is_err());
+    }
+
+    #[test]
+    fn each_latest_build_has_its_own_version() {
+        let dated = r#""date":"2026-12-25","mod_api":0,"pack_format":1,"#;
+        let first = parse(&json(dated, "latest"), "g").unwrap();
+        assert_eq!(first.version, "2026-12-25-aaaaaa");
+        assert_eq!((first.mod_api, first.pack_format), (None, Some(1)));
+        let second = json(dated, "latest").replace(&"a".repeat(64), &"b".repeat(64));
+        assert_ne!(parse(&second, "g").unwrap().version, first.version);
     }
 
     #[test]
