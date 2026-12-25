@@ -282,9 +282,9 @@
     "semantic_hash": "0cf324c3844d9e38fa84cb62f6c93f7c"
   },
   "crates/gl-integrations/src/discord.rs": {
-    "mtime": 1798135998.282877,
-    "seen": 1798140230.8156598,
-    "ast_hash": "d31c1b193a57a5b3f86f0992c8278af8",
+    "mtime": 1798143579.9134648,
+    "seen": 1798144474.3335438,
+    "ast_hash": "7e5f97fc5e8cb5a51dd807282b58b038",
     "semantic_hash": ""
   },
   "crates/gl-integrations/src/error.rs": {
@@ -624,9 +624,9 @@
     "semantic_hash": ""
   },
   "frontend/src/App.svelte": {
-    "mtime": 1798139079.1628127,
-    "seen": 1798140230.9297216,
-    "ast_hash": "c099d299cc0c432ba21151fcda4133a9",
+    "mtime": 1798185610.3909433,
+    "seen": 1798186273.4860096,
+    "ast_hash": "0266dd06915ee4e82862f1a10ef9421e",
     "semantic_hash": ""
   },
   "frontend/src/GameConsoleApp.svelte": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/Footer.svelte": {
-    "mtime": 1798056385.2517822,
-    "seen": 1798058496.2998154,
-    "ast_hash": "276db054a1949ad98aeb026d985b6aa9",
+    "mtime": 1798184033.790186,
+    "seen": 1798186273.555696,
+    "ast_hash": "3789dafca051c50f92ebbad12c3df8f2",
     "semantic_hash": ""
   },
   "frontend/src/lib/InstancesView.svelte": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/ProfileView.svelte": {
-    "mtime": 1798056385.6702063,
-    "seen": 1798058496.311292,
-    "ast_hash": "2970e0e009fc5c49df63f1c51da96e76",
+    "mtime": 1798185610.3977454,
+    "seen": 1798186273.6198819,
+    "ast_hash": "8b5e012e430c255fe5e646a3c8b5c90e",
     "semantic_hash": ""
   },
   "frontend/src/lib/ServersView.svelte": {
@@ -1020,9 +1020,9 @@
     "semantic_hash": "6853538a3c3b510e37b88b2e20c5573b"
   },
   "src-tauri/Cargo.toml": {
-    "mtime": 1798132730.7462626,
-    "seen": 1798140231.0477002,
-    "ast_hash": "2a2f6cc420b8971d54c187ba73b603f3",
+    "mtime": 1798142891.5733852,
+    "seen": 1798144474.4879897,
+    "ast_hash": "6ded6f76d19394fc74cdca4ec8a310e7",
     "semantic_hash": ""
   },
   "src-tauri/build.rs": {
@@ -1086,9 +1086,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/integrations.rs": {
-    "mtime": 1798137170.472928,
-    "seen": 1798140231.0666966,
-    "ast_hash": "aa73aaf2d971132f0bd210a17b5ecdee",
+    "mtime": 1798143580.1310494,
+    "seen": 1798144474.501985,
+    "ast_hash": "be8ff4eca606b429283f90a56bb6829f",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java.rs": {
@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launch.rs": {
-    "mtime": 1798137170.8730972,
-    "seen": 1798140231.0686994,
-    "ast_hash": "25933234f7bf1f8019d524bd1ae4c0e2",
+    "mtime": 1798145177.8648508,
+    "seen": 1798186274.011241,
+    "ast_hash": "23c2ab65e76c4a08d71623362844cc5b",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launchers.rs": {
@@ -1146,9 +1146,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/mod.rs": {
-    "mtime": 1798134682.7360559,
-    "seen": 1798140231.0706973,
-    "ast_hash": "8ddecd55e5706c028e3afd7ed1e7cfd4",
+    "mtime": 1798143581.503057,
+    "seen": 1798144474.5113077,
+    "ast_hash": "c7e87b3cda2a09d1790a3ca359beb8e7",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/modpack.rs": {
@@ -1224,9 +1224,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1798135833.1685395,
-    "seen": 1798140231.0807354,
-    "ast_hash": "e580a55bb6a5d673fc268f6d686a45e3",
+    "mtime": 1798143594.736384,
+    "seen": 1798144474.520338,
+    "ast_hash": "dc2608d0f457bbf1be97adf275aca24f",
     "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
@@ -1764,9 +1764,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/InstanceWizard.svelte": {
-    "mtime": 1798056215.68716,
-    "seen": 1798058496.3044226,
-    "ast_hash": "d3861a217ef0f5bc8aec2dbdfc845f3e",
+    "mtime": 1798147072.0246284,
+    "seen": 1798186273.579644,
+    "ast_hash": "0b0ddd4e41e1bf29ce13229c042346d4",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_loaders.rs": {
@@ -1776,9 +1776,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/java_process.rs": {
-    "mtime": 1798132730.4781706,
-    "seen": 1798140231.0676963,
-    "ast_hash": "064927ff31b0cc5f12502a134a8b056d",
+    "mtime": 1798145225.046408,
+    "seen": 1798186274.0045118,
+    "ast_hash": "8b9fe92ac5d4b5c3190a8f27b92e4ed0",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/launcher_import.rs": {
@@ -2490,9 +2490,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/ui/prewarm.ts": {
-    "mtime": 1798054735.4379764,
-    "seen": 1798058496.4570262,
-    "ast_hash": "ac76b41ec55559cfe8111d62c482d599",
+    "mtime": 1798142825.436228,
+    "seen": 1798144474.4768991,
+    "ast_hash": "f05d894ccf54b8e68ddd14772a5929aa",
     "semantic_hash": ""
   },
   "frontend/src/lib/ui/safeTriangle.ts": {
@@ -4494,9 +4494,9 @@
     "semantic_hash": ""
   },
   "scripts/reachability.mjs": {
-    "mtime": 1798134889.588541,
-    "seen": 1798140231.0466998,
-    "ast_hash": "99268185ef49a0d05d5a8389aa66b4b7",
+    "mtime": 1798142825.4504068,
+    "seen": 1798144474.4868953,
+    "ast_hash": "d7cf8939bdbf5bbce2b2f6939efeafca",
     "semantic_hash": ""
   },
   "src-tauri/src/cli.rs": {
@@ -4512,9 +4512,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN-2.1.md": {
-    "mtime": 1798140044.0179415,
-    "seen": 1798140231.2845345,
-    "ast_hash": "93d015c6124f512460ae864f59f29cc2",
+    "mtime": 1798185699.024861,
+    "seen": 1798186274.468356,
+    "ast_hash": "76f4bdf5ff4a2d4797d135d830fb15de",
     "semantic_hash": ""
   },
   "crates/gl-java/src/java_resolve.rs": {
@@ -4608,9 +4608,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/DiscordSection.svelte": {
-    "mtime": 1798133985.5283768,
-    "seen": 1798140230.9446993,
-    "ast_hash": "d3e88c960a94bd864713ce3cd11c05c3",
+    "mtime": 1798142849.6020355,
+    "seen": 1798144474.420892,
+    "ast_hash": "9a74cbe9e841237df046c7e4f7cbd901",
     "semantic_hash": ""
   },
   "frontend/src/lib/RepairDialog.svelte": {
@@ -4632,15 +4632,429 @@
     "semantic_hash": ""
   },
   "src-tauri/src/commands/repair.rs": {
-    "mtime": 1798135637.9527643,
-    "seen": 1798140231.0737262,
-    "ast_hash": "5eb01a10f32c42137ef2da42ffd07b5f",
+    "mtime": 1798145177.8699903,
+    "seen": 1798186274.031203,
+    "ast_hash": "118bcf6e2d9ece6230d3cb03c49b2ab1",
     "semantic_hash": ""
   },
   "src-tauri/src/commands/storage.rs": {
-    "mtime": 1798136751.433863,
-    "seen": 1798140231.0747278,
-    "ast_hash": "bdf6c773c903adff56cdb8d8e0dab86f",
+    "mtime": 1798143581.4940386,
+    "seen": 1798144474.515306,
+    "ast_hash": "f06f419af197197bf40dfdfd750f0c54",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/Cargo.toml": {
+    "mtime": 1798142748.3719473,
+    "seen": 1798144474.3305433,
+    "ast_hash": "88444d5699e18a965553a96ba3eda5c5",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/assets/catalog.json": {
+    "mtime": 1798143094.293586,
+    "seen": 1798144474.3305433,
+    "ast_hash": "702d9bac4c45518188f0a608ee46c3dc",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/catalog.rs": {
+    "mtime": 1798143831.596068,
+    "seen": 1798144474.3305433,
+    "ast_hash": "2d3fe355fdb769fb584509c3d9b73aec",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/lib.rs": {
+    "mtime": 1798143831.6131706,
+    "seen": 1798144474.3305433,
+    "ast_hash": "d09d9adb978bdf392e6a861224a79401",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/mods.rs": {
+    "mtime": 1798145358.5051436,
+    "seen": 1798186272.7839656,
+    "ast_hash": "7a60efc98635ce5908eadbdba66b490a",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/originals.rs": {
+    "mtime": 1798142748.6854885,
+    "seen": 1798144474.3305433,
+    "ast_hash": "98921e7cb06f8f43cb88e74d0345f8f7",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/packs.rs": {
+    "mtime": 1798144590.6372263,
+    "seen": 1798145006.4962914,
+    "ast_hash": "014c26f5d9858f2df28fc6e09aaea28f",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/release.rs": {
+    "mtime": 1798143831.7843425,
+    "seen": 1798144474.3305433,
+    "ast_hash": "313c94529f84e70c445da409132a6b00",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/saves.rs": {
+    "mtime": 1798143831.807667,
+    "seen": 1798144474.3305433,
+    "ast_hash": "a667f027c57f208ba5dac7893a329f59",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/settings_file.rs": {
+    "mtime": 1798144651.8695765,
+    "seen": 1798145006.4985387,
+    "ast_hash": "9747e19aacb7e318c5ac179885daf8be",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/store.rs": {
+    "mtime": 1798146859.9214394,
+    "seen": 1798186272.805942,
+    "ast_hash": "79f6c037d80657cfc00b134a90ea1e6b",
+    "semantic_hash": ""
+  },
+  "crates/gl-games/src/zipsafe.rs": {
+    "mtime": 1798144590.6382074,
+    "seen": 1798145006.4985387,
+    "ast_hash": "371edf58394ea004da63f5375a3ee7bb",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/GamePage.svelte": {
+    "mtime": 1798147589.1110454,
+    "seen": 1798186273.555696,
+    "ast_hash": "f9e352a5e2d365f1833a519a1d9d5aab",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/GamesGridView.svelte": {
+    "mtime": 1798146811.8684826,
+    "seen": 1798186273.5596724,
+    "ast_hash": "86c5a9c7fbae8f793fbc3171e594686d",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/GamesModsView.svelte": {
+    "mtime": 1798183878.5576012,
+    "seen": 1798186273.5596724,
+    "ast_hash": "dae0d22d161e22f3bf1be91f66ae09c4",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/GamesPacksView.svelte": {
+    "mtime": 1798184021.4454849,
+    "seen": 1798186273.5596724,
+    "ast_hash": "3de59d158e115ebac4b59fca4a69a899",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/GamesSavesView.svelte": {
+    "mtime": 1798184205.207085,
+    "seen": 1798186273.5596724,
+    "ast_hash": "d5eb8f7ed56be9e9c9760601472d18ad",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/GamesVersionsView.svelte": {
+    "mtime": 1798146859.9254475,
+    "seen": 1798186273.5596724,
+    "ast_hash": "0045e2876cdbf69d0ed3e56db7f8fe2c",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/games/GameHudPreview.svelte": {
+    "mtime": 1798143289.556653,
+    "seen": 1798144474.4638977,
+    "ast_hash": "cd1f1764f7d25fea8f02562d34ba2dcb",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/games/GamePackEditor.svelte": {
+    "mtime": 1798184248.4677217,
+    "seen": 1798186273.7404857,
+    "ast_hash": "756dd1094e0fd590d528e48cc297808d",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/games/Panorama.svelte": {
+    "mtime": 1798147589.113049,
+    "seen": 1798186273.7404857,
+    "ast_hash": "3ec5e439dda7596ff3a0b9bc9af5d5f0",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/games/api.ts": {
+    "mtime": 1798146811.839745,
+    "seen": 1798186273.7404857,
+    "ast_hash": "95d88cfee6b4dbebba17dde4a05f4a64",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/games/look.svelte.ts": {
+    "mtime": 1798147589.1090374,
+    "seen": 1798186273.7404857,
+    "ast_hash": "0eace225672682e4b85767b95dfd70fe",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/games/state.svelte.ts": {
+    "mtime": 1798142664.2645247,
+    "seen": 1798144474.4638977,
+    "ast_hash": "3ec2586f8dbcbe16ce258f7e63ca1be3",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/commands/games.rs": {
+    "mtime": 1798144651.8935773,
+    "seen": 1798145007.1860769,
+    "ast_hash": "2e9e2a5b09fdfaf7d18603d66cae7a81",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/cover.webp": {
+    "mtime": 1798142764.189606,
+    "seen": 1798144474.6979246,
+    "ast_hash": "7e90692dacb13a09cd7180ae80c67135",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/emblem.svg": {
+    "mtime": 1798142140.2054484,
+    "seen": 1798144474.6979246,
+    "ast_hash": "e3d6f56902c3f447d329a55e77396b74",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/icon_256.png": {
+    "mtime": 1798142140.434786,
+    "seen": 1798144474.6979246,
+    "ast_hash": "2be0efab2cf1f562c7a1aade495bdecf",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/day/panorama_0.webp": {
+    "mtime": 1798142138.6213224,
+    "seen": 1798144474.6979246,
+    "ast_hash": "93209ed0484ff634db8cc21ee3ad7c2e",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/day/panorama_1.webp": {
+    "mtime": 1798142138.6996138,
+    "seen": 1798144474.6979246,
+    "ast_hash": "7ef3c6e08a0999517e257541e29868c9",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/day/panorama_2.webp": {
+    "mtime": 1798142138.760623,
+    "seen": 1798144474.6979246,
+    "ast_hash": "ffb296594f605f952ea1ce2d9b5c75de",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/day/panorama_3.webp": {
+    "mtime": 1798142138.872388,
+    "seen": 1798144474.6979246,
+    "ast_hash": "5c00663ebec93cdcf99480fcf9bca46a",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/day/panorama_4.webp": {
+    "mtime": 1798142139.1496751,
+    "seen": 1798144474.6979246,
+    "ast_hash": "5157fe52503acd89536b9799de868c3a",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/day/panorama_5.webp": {
+    "mtime": 1798142139.227183,
+    "seen": 1798144474.6979246,
+    "ast_hash": "6036590ca5bc780c9d6147c1287e3ed4",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/day/still.webp": {
+    "mtime": 1798142139.366123,
+    "seen": 1798144474.6979246,
+    "ast_hash": "c96ae83d25707780679b1ab13bcf4508",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/dusk/panorama_0.webp": {
+    "mtime": 1798142137.1951993,
+    "seen": 1798144474.6979246,
+    "ast_hash": "0fd2849a027b9f4067a5e14831a59237",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/dusk/panorama_1.webp": {
+    "mtime": 1798142137.3031552,
+    "seen": 1798144474.6979246,
+    "ast_hash": "d2f95d21a9730d1a753ce851fcc12a29",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/dusk/panorama_2.webp": {
+    "mtime": 1798142137.4151137,
+    "seen": 1798144474.6979246,
+    "ast_hash": "268ee2eb6dbffac4549e18cc8528707f",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/dusk/panorama_3.webp": {
+    "mtime": 1798142137.4951987,
+    "seen": 1798144474.6979246,
+    "ast_hash": "b54ba67a7d3504c16151d60f3f3fccbb",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/dusk/panorama_4.webp": {
+    "mtime": 1798142137.6035364,
+    "seen": 1798144474.6979246,
+    "ast_hash": "0b25893a551bd08d67e4423c7f53e896",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/dusk/panorama_5.webp": {
+    "mtime": 1798142137.720551,
+    "seen": 1798144474.6979246,
+    "ast_hash": "123f6c8667af81168ed029ff56e4e65c",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/dusk/still.webp": {
+    "mtime": 1798142137.8534842,
+    "seen": 1798144474.6979246,
+    "ast_hash": "354e343e478979a087987f01098d41a4",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/night/panorama_0.webp": {
+    "mtime": 1798142136.1343331,
+    "seen": 1798144474.6979246,
+    "ast_hash": "b026600028783745442bff108cd64816",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/night/panorama_1.webp": {
+    "mtime": 1798142136.2342942,
+    "seen": 1798144474.6979246,
+    "ast_hash": "d94a27228e1925fc2490ba381f3dea67",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/night/panorama_2.webp": {
+    "mtime": 1798142136.2997422,
+    "seen": 1798144474.6979246,
+    "ast_hash": "b0cfa8610cbb0e80ffccd26a83ff46fc",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/night/panorama_3.webp": {
+    "mtime": 1798142136.3725016,
+    "seen": 1798144474.6979246,
+    "ast_hash": "1991f5533ca0957ba20b2f6db54ca294",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/night/panorama_4.webp": {
+    "mtime": 1798142136.4666214,
+    "seen": 1798144474.6979246,
+    "ast_hash": "7643122d386b114b924a07de5d535434",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/night/panorama_5.webp": {
+    "mtime": 1798142136.5564706,
+    "seen": 1798144474.6979246,
+    "ast_hash": "869a38ece9a8cdf7897156244b877253",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/panorama/night/still.webp": {
+    "mtime": 1798142136.6204705,
+    "seen": 1798144474.6979246,
+    "ast_hash": "6d2ad975e23b1ef672d36e35879d08c5",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/heart_empty.png": {
+    "mtime": 1798142209.5393317,
+    "seen": 1798144474.6979246,
+    "ast_hash": "4582d7d20885016459e72b9286e758d6",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/heart_full.png": {
+    "mtime": 1798142209.5123363,
+    "seen": 1798144474.6979246,
+    "ast_hash": "1012032e351d917a58c0f4fc1dab1482",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/key.png": {
+    "mtime": 1798142210.0194552,
+    "seen": 1798144474.6979246,
+    "ast_hash": "2849364147ef51e9ea306a906411ae0e",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/key_on.png": {
+    "mtime": 1798142210.1560895,
+    "seen": 1798144474.6979246,
+    "ast_hash": "ceeb95d0dce87628ad63207318d85a26",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/label.png": {
+    "mtime": 1798142209.7442017,
+    "seen": 1798144474.6979246,
+    "ast_hash": "022be685fad7fd5d094812e83d78a66b",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/notch_empty.png": {
+    "mtime": 1798142209.5533354,
+    "seen": 1798144474.6979246,
+    "ast_hash": "5d7c586be5b8ffdf182cec5b2342a425",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/notch_full.png": {
+    "mtime": 1798142209.5463328,
+    "seen": 1798144474.6979246,
+    "ast_hash": "db2164f170a79cacc27745b54053f121",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/note.png": {
+    "mtime": 1798142206.8034356,
+    "seen": 1798144474.6979246,
+    "ast_hash": "766d872a164ce7a2b3f770b64d5db865",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/pack.png": {
+    "mtime": 1798142204.3124835,
+    "seen": 1798144474.6979246,
+    "ast_hash": "d516a1930063a8023df91ae3e2756808",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/pick.png": {
+    "mtime": 1798142209.8673348,
+    "seen": 1798144474.6979246,
+    "ast_hash": "16cd24402b47efa3d8671d612ef68a69",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/plank.png": {
+    "mtime": 1798142209.1235607,
+    "seen": 1798144474.6979246,
+    "ast_hash": "0a5990ce7e9402ee5d033a0037c14be0",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/plank_on.png": {
+    "mtime": 1798142209.4813237,
+    "seen": 1798144474.6979246,
+    "ast_hash": "6c3bd1565a2ae0b018473d285c0f2614",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/side.png": {
+    "mtime": 1798142206.1705787,
+    "seen": 1798144474.6979246,
+    "ast_hash": "a8ff09d5b17351c86628f8aa54690ec3",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/sign.png": {
+    "mtime": 1798142208.742994,
+    "seen": 1798144474.6979246,
+    "ast_hash": "d289d45121f03f2c1ee26965736d9e08",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/slot.png": {
+    "mtime": 1798142210.2070098,
+    "seen": 1798144474.6979246,
+    "ast_hash": "e5b54cf36d478d77a1f13765862bb4ec",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/slot_on.png": {
+    "mtime": 1798142210.2548435,
+    "seen": 1798144474.6979246,
+    "ast_hash": "0ea38e892bb17c8d0cc23aa883dae512",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/stick.png": {
+    "mtime": 1798142210.7409983,
+    "seen": 1798144474.6979246,
+    "ast_hash": "c7341af5516d6704abc5a9b77658fc5a",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/ui/wheel.png": {
+    "mtime": 1798142207.8840282,
+    "seen": 1798144474.6979246,
+    "ast_hash": "53d89d7f4fb9832da8b9ee51689e9669",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/wordmark.webp": {
+    "mtime": 1798142210.8750362,
+    "seen": 1798144474.6979246,
+    "ast_hash": "17dea06dfc8c06ac607ffb38e050d3bf",
+    "semantic_hash": ""
+  },
+  "frontend/public/games/lost-in-the-forest/title.m4a": {
+    "mtime": 1798142679.010531,
+    "seen": 1798144474.737928,
+    "ast_hash": "04629335f231060c98e640545de2bf85",
     "semantic_hash": ""
   }
 }
