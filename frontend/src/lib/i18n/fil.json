@@ -11,7 +11,7 @@
  "; the Microsoft Store option below does not.": "; hindi ganoon ang opsyong Microsoft Store sa ibaba.",
  "? Its worlds, mods, resource packs, screenshots and settings go to the Recycle Bin.": "? Mapupunta sa Recycle Bin ang mga world, mod, resource pack, screenshot at setting nito.",
  "A .zip or a folder. The game turns it on when this world opens. You can also drop packs here.": "Isang .zip o folder. Binubuksan ito ng laro kapag binuksan ang world na ito. Puwede ka ring mag-drop ng pack dito.",
- "A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures in use share that much room. The folder \"originals\" holds the ones to paint over.": "PNG na kapareho ang hugis, hanggang 1024 x 800. Panatilihing malapit sa laki ng original: pinaghahatian ng lahat ng ginagamit na larawan ang espasyong iyon. Nasa folder na \"originals\" ang mga puwedeng pintahan.",
+ "A PNG with the same shape, at most 4096 x 4096. The game shrinks what it needs. The folder \"originals\" holds the ones to paint over.": "PNG na kapareho ang hugis, hanggang 4096 x 4096. Pinaliliit ng laro ang kailangan. Nasa folder na \"originals\" ang mga larawang puwedeng pinturahan.",
  "A backup is made automatically before every save.": "Awtomatikong gumagawa ng backup bago ang bawat save.",
  "A backup is made every {v}.": "May backup kada {v}.",
  "A custom theme is active, so it overrides the colors/blur/font/wallpaper below — edit it in Custom Themes instead.": "May aktibong custom na tema, kaya pinapatungan nito ang kulay/blur/font/wallpaper sa ibaba. Sa Custom Themes ito i-edit.",

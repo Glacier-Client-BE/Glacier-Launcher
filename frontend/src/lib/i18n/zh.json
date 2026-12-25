@@ -13,7 +13,7 @@
  "; the Microsoft Store option below does not.": "；下面的 Microsoft Store 选项不会。",
  "? Its worlds, mods, resource packs, screenshots and settings go to the Recycle Bin.": "？它的世界、模组、资源包、截图和设置会移到回收站。",
  "A .zip or a folder. The game turns it on when this world opens. You can also drop packs here.": "一个 .zip 或文件夹。打开这个世界时游戏会启用它。也可以把包拖到这里。",
- "A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures in use share that much room. The folder \"originals\" holds the ones to paint over.": "形状相同的 PNG，最大 1024 x 800。尺寸尽量接近原图：所有使用中的图片共享这些空间。\"originals\" 文件夹里是可供覆盖绘制的原图。",
+ "A PNG with the same shape, at most 4096 x 4096. The game shrinks what it needs. The folder \"originals\" holds the ones to paint over.": "形状相同的 PNG，最大 4096 x 4096。游戏会按需缩小。“originals”文件夹里是可以在上面绘制的原图。",
  "A backup is made automatically before every save.": "每次保存前都会自动备份。",
  "A backup is made every {v}.": "每 {v} 备份一次。",
  "A custom theme is active, so it overrides the colors/blur/font/wallpaper below — edit it in Custom Themes instead.": "自定义主题已启用，它会覆盖下面的颜色、模糊、字体和壁纸。请在“自定义主题”里编辑。",

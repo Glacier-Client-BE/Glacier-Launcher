@@ -20,8 +20,8 @@ const ORIGINALS_DIR: &str = "originals";
 /// The part of `ui/more.css` that the editor writes. What stands outside stays.
 const CSS_START: &str = "/* Glacier editor ";
 const CSS_END: &str = "/* end of the Glacier editor */";
-/// The room the game has for all pictures of the packs in use.
-const ROOM: (u32, u32) = (1024, 800);
+/// The largest picture the game takes; it shrinks what it needs smaller.
+const PICTURE_MAX: u32 = 4096;
 const TEXT_MAX: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
@@ -230,27 +230,17 @@ fn read_pack(path: &Path, cache: &Path, pack_format: Option<u32>) -> Pack {
         pack.warnings
             .push("Made for a newer version of the game. Parts of it may not show.".into());
     }
-    let mut area = 0;
     for file in pack.files.iter().filter(|f| f.ends_with(".png")) {
         let size = bundle.read(file, PACKS.bytes).and_then(|b| png_size(&b));
         match size {
-            Some((w, h)) if w <= ROOM.0 && h <= ROOM.1 => {
-                if file.starts_with("ui/") {
-                    area += u64::from(w) * u64::from(h);
-                }
-            }
-            Some(_) => pack.warnings.push(format!(
-                "{file} is larger than {} x {}, so the game skips it.",
-                ROOM.0, ROOM.1
-            )),
+            Some((w, h)) if w.max(h) <= PICTURE_MAX => {}
+            Some(_) => pack
+                .warnings
+                .push(format!("{file} is larger than 4096, so the game skips it.")),
             None => pack
                 .warnings
                 .push(format!("{file} is not a readable picture.")),
         }
-    }
-    if area > u64::from(ROOM.0) * u64::from(ROOM.1) {
-        pack.warnings
-            .push("Its pictures are larger than the game has room for. Some may not show.".into());
     }
     pack
 }
@@ -773,8 +763,10 @@ fn check_picture(bytes: &[u8], piece: &Piece) -> Result<(), String> {
         .read_info()
         .map_err(|_| bad())?;
     let (w, h) = (reader.info().width, reader.info().height);
-    if w > ROOM.0 || h > ROOM.1 {
-        return Err(format!("It is too large: at most {} x {}.", ROOM.0, ROOM.1));
+    if w > PICTURE_MAX || h > PICTURE_MAX {
+        return Err(format!(
+            "It is too large: at most {PICTURE_MAX} x {PICTURE_MAX}."
+        ));
     }
     let (w, h) = (u64::from(w), u64::from(h));
     let (a, b) = (w * u64::from(piece.h), h * u64::from(piece.w));
@@ -885,7 +877,7 @@ mod tests {
         assert!(err.contains("shape"), "{err}");
         write(&wrong, png(504, 504));
         assert!(set_piece(&e.data, &pack.folder, "slot", Some(&wrong), spec()).is_ok());
-        write(&wrong, png(810, 810));
+        write(&wrong, png(5000, 1));
         assert!(set_piece(&e.data, &pack.folder, "slot", Some(&wrong), spec()).is_err());
         write(&wrong, &png(126, 126)[..40]);
         assert!(set_piece(&e.data, &pack.folder, "slot", Some(&wrong), spec()).is_err());

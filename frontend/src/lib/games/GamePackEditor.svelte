@@ -416,8 +416,7 @@
                 {/if}
               </div>
               <p class="dim">
-                A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures
-                in use share that much room. The folder "originals" holds the ones to paint over.
+                A PNG with the same shape, at most 4096 x 4096. The game shrinks what it needs. The folder "originals" holds the ones to paint over.
               </p>
             </section>
           {/if}

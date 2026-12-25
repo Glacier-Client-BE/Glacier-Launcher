@@ -12,7 +12,7 @@
  "; the Microsoft Store option below does not.": "; opsi Microsoft Store di bawah tidak.",
  "? Its worlds, mods, resource packs, screenshots and settings go to the Recycle Bin.": "? Dunia, mod, paket sumber daya, tangkapan layar, dan pengaturannya dipindahkan ke Recycle Bin.",
  "A .zip or a folder. The game turns it on when this world opens. You can also drop packs here.": ".zip atau folder. Game mengaktifkannya saat dunia ini dibuka. Kamu juga bisa menaruh paket di sini.",
- "A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures in use share that much room. The folder \"originals\" holds the ones to paint over.": "PNG dengan bentuk yang sama, maksimal 1024 x 800. Jaga ukurannya dekat dengan aslinya: semua gambar yang dipakai berbagi ruang itu. Folder \"originals\" berisi gambar untuk dilukis ulang.",
+ "A PNG with the same shape, at most 4096 x 4096. The game shrinks what it needs. The folder \"originals\" holds the ones to paint over.": "PNG dengan bentuk yang sama, maksimal 4096 x 4096. Game mengecilkan sesuai kebutuhan. Folder \"originals\" berisi gambar untuk dilukis ulang.",
  "A backup is made automatically before every save.": "Cadangan dibuat otomatis sebelum setiap penyimpanan.",
  "A backup is made every {v}.": "Cadangan dibuat setiap {v}.",
  "A custom theme is active, so it overrides the colors/blur/font/wallpaper below — edit it in Custom Themes instead.": "Tema kustom aktif, jadi menimpa warna/blur/font/wallpaper di bawah. Edit di Tema Kustom.",

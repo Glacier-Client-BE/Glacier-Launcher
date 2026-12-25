@@ -13,7 +13,7 @@
  "; the Microsoft Store option below does not.": "。下の Microsoft Store の項目はそうではありません。",
  "? Its worlds, mods, resource packs, screenshots and settings go to the Recycle Bin.": "？ワールド、MOD、リソースパック、スクリーンショット、設定はごみ箱に移動します。",
  "A .zip or a folder. The game turns it on when this world opens. You can also drop packs here.": ".zip かフォルダーです。このワールドを開くとゲームが有効にします。ここにパックをドロップすることもできます。",
- "A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures in use share that much room. The folder \"originals\" holds the ones to paint over.": "同じ形の PNG（最大 1024 x 800）。元の画像に近いサイズにしてください。使用中の画像すべてでこの容量を共有します。\"originals\" フォルダーに上描き用の画像があります。",
+ "A PNG with the same shape, at most 4096 x 4096. The game shrinks what it needs. The folder \"originals\" holds the ones to paint over.": "同じ形の PNG、最大 4096 x 4096。必要に応じてゲームが縮小します。「originals」フォルダーに上描き用の元画像があります。",
  "A backup is made automatically before every save.": "保存のたびに自動でバックアップを作成します。",
  "A backup is made every {v}.": "{v} ごとにバックアップします。",
  "A custom theme is active, so it overrides the colors/blur/font/wallpaper below — edit it in Custom Themes instead.": "カスタムテーマが有効なため、下の色、ぼかし、フォント、壁紙は上書きされます。編集は「カスタムテーマ」で行ってください。",

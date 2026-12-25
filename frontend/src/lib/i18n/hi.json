@@ -13,7 +13,7 @@
  "; the Microsoft Store option below does not.": "; नीचे वाला Microsoft Store विकल्प ऐसा नहीं करता।",
  "? Its worlds, mods, resource packs, screenshots and settings go to the Recycle Bin.": "? इसके वर्ल्ड, मॉड्स, संसाधन पैक, स्क्रीनशॉट और सेटिंग्स रीसायकल बिन में जाएँगे।",
  "A .zip or a folder. The game turns it on when this world opens. You can also drop packs here.": ".zip या फ़ोल्डर। यह वर्ल्ड खुलने पर गेम इसे चालू करता है। आप पैक यहाँ भी छोड़ सकते हैं।",
- "A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures in use share that much room. The folder \"originals\" holds the ones to paint over.": "उसी आकार-अनुपात की PNG, अधिकतम 1024 x 800। इसे मूल के साइज़ के आस-पास रखें: इस्तेमाल हो रही सभी तस्वीरें यही जगह बांटती हैं। \"originals\" फ़ोल्डर में वे तस्वीरें हैं जिन पर आप पेंट कर सकते हैं।",
+ "A PNG with the same shape, at most 4096 x 4096. The game shrinks what it needs. The folder \"originals\" holds the ones to paint over.": "उसी आकार का PNG, अधिकतम 4096 x 4096। गेम ज़रूरत के अनुसार छोटा कर देता है। \"originals\" फ़ोल्डर में ऊपर पेंट करने के लिए मूल चित्र हैं।",
  "A backup is made automatically before every save.": "हर बार सहेजने से पहले अपने-आप बैकअप बनता है।",
  "A backup is made every {v}.": "हर {v} पर बैकअप बनता है।",
  "A custom theme is active, so it overrides the colors/blur/font/wallpaper below — edit it in Custom Themes instead.": "कस्टम थीम चालू है, इसलिए नीचे के रंग, ब्लर, फ़ॉन्ट और वॉलपेपर लागू नहीं होते। इसे कस्टम थीम्स में बदलें।",

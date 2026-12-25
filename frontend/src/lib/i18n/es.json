@@ -12,7 +12,7 @@
  "; the Microsoft Store option below does not.": "; la opción de Microsoft Store de abajo no lo necesita.",
  "? Its worlds, mods, resource packs, screenshots and settings go to the Recycle Bin.": "? Sus mundos, mods, paquetes de recursos, capturas y ajustes van a la Papelera.",
  "A .zip or a folder. The game turns it on when this world opens. You can also drop packs here.": "Un .zip o una carpeta. El juego lo activa al abrir este mundo. También puedes soltar paquetes aquí.",
- "A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures in use share that much room. The folder \"originals\" holds the ones to paint over.": "Un PNG con la misma forma, de 1024 x 800 como máximo. Mantenlo cerca del tamaño del original: todas las imágenes en uso comparten ese espacio. La carpeta \"originals\" contiene las que puedes repintar.",
+ "A PNG with the same shape, at most 4096 x 4096. The game shrinks what it needs. The folder \"originals\" holds the ones to paint over.": "Un PNG con la misma forma, como máximo 4096 x 4096. El juego reduce lo que necesita. La carpeta \"originals\" tiene las imágenes para pintar encima.",
  "A backup is made automatically before every save.": "Se hace una copia automática antes de cada guardado.",
  "A backup is made every {v}.": "Se hace una copia cada {v}.",
  "A custom theme is active, so it overrides the colors/blur/font/wallpaper below — edit it in Custom Themes instead.": "Hay un tema propio activo, así que sustituye colores, desenfoque, fuente y fondo de abajo. Edítalo en Temas propios.",
