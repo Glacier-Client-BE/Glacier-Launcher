@@ -23,6 +23,11 @@ use std::path::{Path, PathBuf};
 /// result *before* deleting it (see `apply()` below) — this function does
 /// not fall back to a parent directory.
 pub fn same_volume(a: &Path, b: &Path) -> bool {
+    // A symlink, unlike a junction, may point to another drive.
+    if cfg!(unix) {
+        return a.exists() && b.exists();
+    }
+
     fn drive_letter(p: &Path) -> Option<char> {
         let s = p.to_string_lossy();
         // `Path::canonicalize()` on Windows returns a "verbatim" path

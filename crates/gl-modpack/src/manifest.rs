@@ -66,6 +66,8 @@ pub fn extract_mrpack_overrides(zip_path: &Path, dest: &Path) -> Result<usize> {
 /// `..`, and reads `a:b` as a hidden stream of `a`, so both are refused too.
 pub fn is_plain_relative(rel: &Path) -> bool {
     !rel.as_os_str().is_empty()
+        // A pack made for Windows may use `\`, which elsewhere is only a letter.
+        && (cfg!(windows) || !rel.to_string_lossy().contains('\\'))
         && rel.components().all(|c| match c {
             Component::Normal(name) => {
                 let name = name.to_string_lossy();
