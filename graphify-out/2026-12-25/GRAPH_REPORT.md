@@ -1,16 +1,16 @@
-# Graph Report - MinecraftLauncher  (2026-12-24)
+# Graph Report - MinecraftLauncher  (2026-12-25)
 
 ## Corpus Check
-- 437 files · ~1,914,679 words
+- 452 files · ~1,922,930 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 6761 nodes · 18181 edges · 262 communities (238 shown, 15 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 391 edges (avg confidence: 0.85)
+- 6830 nodes · 18311 edges · 262 communities (240 shown, 13 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 408 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `87b13d88`
+- Built from commit: `92e5d4d0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,8 +23,8 @@
 - gl-auth/src/lib.rs
 - utilities.rs
 - gl-nbt/src/lib.rs
-- java_loaders.rs
-- lunar_badlion.rs
+- Result
+- BedrockScreenshotsView.svelte
 - backup.rs
 - themes.rs
 - GitHubApiCache
@@ -38,21 +38,21 @@
 - levilamina.rs
 - versions.rs
 - mod_analyzer.rs
-- @tauri-apps/plugin-dialog
+- DataFolderSection.svelte
 - horizon_instances.rs
 - CLAUDE.md
 - server_ping.rs
 - thumbnail.rs
-- ShaderService
+- commands/horizon_content.rs
 - releases.rs
 - frontend/package.json
-- AppState
+- clients.rs
 - mmc.rs
 - src/notifications.rs
 - tauri.conf.json
 - options.rs
 - gl-settings/src/lib.rs
-- gl-modpack/src/hash.rs
+- zipsafe.rs
 - logs.rs
 - PARITY.md (parity ledger)
 - skin_library.rs
@@ -60,7 +60,7 @@
 - horizon.rs
 - Footer.svelte
 - src/pack_tools.rs
-- Path
+- list_official_builds
 - LoaderClient
 - games.rs
 - flarial.rs
@@ -69,7 +69,7 @@
 - video/package.json
 - src/horizon_content.rs
 - src/tweaks.rs
-- processors.rs
+- ShaderService
 - BedrockInstanceService
 - ServersView.svelte
 - collector
@@ -99,9 +99,9 @@
 - tooltip.ts
 - discord.rs
 - mod_provenance.rs
-- SyncEngine
+- shaders.rs
 - compilerOptions
-- ModpacksView.svelte
+- saves.rs
 - integrations.rs
 - io_err
 - SyncPack
@@ -109,13 +109,13 @@
 - throwaway_host.rs
 - src/levilamina_mods.rs
 - commands/levilamina_mods.rs
-- downloads.rs
+- AppState
 - assetMap
-- Option
+- .new
 - SyncRegistry
 - compilerOptions
 - glacier-launcher
-- GamesModsView.svelte
+- api.ts
 - gl-java/src/lib.rs
 - commands/glacier_client.rs
 - gl-games/src/packs.rs
@@ -125,7 +125,7 @@
 - interop.js
 - commands/skins.rs
 - oderso.rs
-- InstallProfile
+- Option
 - .parse
 - DownloadError
 - modrinth_app.rs
@@ -179,7 +179,7 @@
 - HorizonLayout
 - Speed.tsx
 - Intro.tsx
-- ImportLauncherView.svelte
+- GamesModsView.svelte
 - music.py
 - settings.ts
 - auth.rs
@@ -211,7 +211,7 @@
 - Glacier Launcher — competitive improvement plan (2026-11-15)
 - SystemCheckView.svelte
 - HorizonModsView.svelte
-- bench.mjs
+- translate
 - src/repair.rs
 - Glacier Launcher — Revamp design contract
 - bisect.cjs
@@ -232,22 +232,22 @@
 - settingsStore.test.mjs
 - store.rs
 - check
-- zipsafe.rs
+- safety.rs
 - catalog.rs
 - java_packs.rs
 - gl-clients/src/hash.rs
-- find
-- shaders.rs
+- Diagnosis
+- .list_packs
 - .export_world
 - ScreenshotFile
-- commands/notifications.rs
-- mod_fit.rs
+- pipeline.rs
+- detach
 - gl-bedrock/src/model.rs
 - src/mods.rs
-- collect_args
+- ModpacksView.svelte
 - java_screenshots.rs
 - safe_join
-- .new
+- commands/mod.rs
 - CrashFixDialog.svelte
 - pull
 - JavaError
@@ -256,42 +256,42 @@
 - OtherHasher
 - loader_map.rs
 - flash
-- patcher.rs
-- settingsStore.ts
-- download_to_file
+- i18n.mjs
+- DiscordSection.svelte
+- BedrockPacksView.svelte
 - SyncReport
-- vite.config.ts
+- i18n-plugin.mjs
 - release.rs
-- .parse
+- look.svelte.ts
+- preview
 - settings_file.rs
-- parse_sha256sums
-- Result
+- Path
 - ClientDownloadState
 - pump
 
 ## God Nodes (most connected - your core abstractions)
-1. `AppState` - 454 edges
+1. `AppState` - 444 edges
 2. `[]` - 55 edges
 3. `InstanceService` - 47 edges
 4. `DownloadQueue` - 39 edges
 5. `Paths` - 36 edges
-6. `BedrockInstanceService` - 33 edges
+6. `BedrockInstanceService` - 32 edges
 7. `DownloadRequest` - 30 edges
-8. `io_err()` - 30 edges
+8. `io_err()` - 29 edges
 9. `horizon_registry_install()` - 29 edges
-10. `SyncReport` - 28 edges
+10. `ProcessRegistry` - 27 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `frontend/README.md (Svelte+Vite template doc)` --semantically_similar_to--> `Glacier Launcher (product)`  [INFERRED] [semantically similar]
   frontend/README.md → README.md
+- `ensure_direct_child()` --calls--> `refuse()`  [INFERRED]
+  src-tauri/src/commands/mod.rs → crates/gl-bedrock/src/transfer.rs
 - `ensure_server_jar()` --calls--> `hashes_equal()`  [INFERRED]
   src-tauri/src/commands/launchers.rs → crates/gl-clients/src/hash.rs
 - `parse_new_server()` --calls--> `text()`  [INFERRED]
   src-tauri/src/commands/horizon_servers.rs → crates/gl-games/src/packs.rs
 - `check_edit()` --calls--> `within()`  [INFERRED]
   crates/gl-games/src/packs.rs → src-tauri/src/commands/storage.rs
-- `zip_folder()` --calls--> `fail()`  [INFERRED]
-  crates/gl-games/src/zipsafe.rs → src-tauri/src/cli.rs
 
 ## Import Cycles
 - 2-file cycle: `crates/gl-bedrock/src/instance.rs -> crates/gl-bedrock/src/transfer.rs -> crates/gl-bedrock/src/instance.rs`
@@ -301,11 +301,11 @@
 - **CI/build verification gates for the cutover commit** — github_workflows_ci, github_workflows_build, concept_cutover_commit [EXTRACTED 1.00]
 - **Transcription ledger and its supporting line-range inventories** — parity, docs_inventory_shell, docs_inventory_bedrock_panels, docs_inventory_bedrock_services [EXTRACTED 1.00]
 
-## Communities (262 total, 15 thin omitted)
+## Communities (262 total, 13 thin omitted)
 
 ### Community 0 - "InstanceService"
-Cohesion: 0.08
-Nodes (43): count_files_with_ext(), count_mods(), count_worlds(), dir_size_bytes(), Path, copy_dir_recursive(), import_many(), import_one() (+35 more)
+Cohesion: 0.16
+Nodes (14): copy_dir_recursive(), ensure_layout(), InstanceService, load_index(), migrate_legacy_loader_ids(), JavaInstance, ModLoaderKind, Mutex (+6 more)
 
 ### Community 1 - "CurseForgeClient"
 Cohesion: 0.17
@@ -320,28 +320,28 @@ Cohesion: 0.12
 Nodes (34): copy_dir_recursive(), extract_to_temp(), import_content(), import_packs(), import_world(), ImportOutcome, imports_mcaddon_bundle_routes_by_module_type(), imports_mcpack_by_resource_module_type() (+26 more)
 
 ### Community 4 - "crash_fix.rs"
-Cohesion: 0.08
-Nodes (71): a_failing_mod_is_found_by_entrypoint_mixin_or_stack_trace(), a_missing_mod_is_named(), a_mod_that_is_only_listed_is_never_blamed(), a_silent_crash_points_at_a_mod_for_another_version(), Cause, damaged_files_memory_and_java(), diagnose(), Diagnosis (+63 more)
+Cohesion: 0.13
+Nodes (50): Change, a_failed_swap_leaves_the_mods_folder_as_it_was(), a_replaced_mod_comes_back_with_undo(), apply_crash_fix(), Change, change_settings(), CrashReport, current_max() (+42 more)
 
 ### Community 5 - "gl-auth/src/lib.rs"
 Cohesion: 0.06
 Nodes (56): B, authenticate_with_minecraft(), AuthError, DisplayClaims, exchange_code(), exchange_code_against_live_endpoint(), exchange_code_for_live_token(), exchange_for_xbl_token() (+48 more)
 
 ### Community 6 - "utilities.rs"
-Cohesion: 0.06
-Nodes (81): blank_entry(), decide_update(), decide_update_detects_matching_and_changed_hash(), hash_and_size(), head_matches_recorded_size(), index_path(), kind_for_extension(), library_dir() (+73 more)
+Cohesion: 0.07
+Nodes (76): blank_entry(), decide_update(), decide_update_detects_matching_and_changed_hash(), hash_and_size(), head_matches_recorded_size(), index_path(), kind_for_extension(), library_dir() (+68 more)
 
 ### Community 7 - "gl-nbt/src/lib.rs"
 Cohesion: 0.06
 Nodes (50): apply_summary_to_root(), find_byte(), find_int(), gzip_compress(), gzip_decompress(), gzip_helpers_round_trip(), level_dat_rejects_bad_header(), level_dat_round_trip_with_header() (+42 more)
 
-### Community 8 - "java_loaders.rs"
-Cohesion: 0.27
-Nodes (19): get_instance_loader(), install_loader(), InstanceLoaderDto, java_root_dir(), list_loader_versions(), LoaderInstallProgress, meta_loader_versions(), parse_loader() (+11 more)
+### Community 8 - "Result"
+Cohesion: 0.29
+Nodes (7): format_unix_secs(), now_iso(), InstanceSettings, Option, Result, String, save_index()
 
-### Community 9 - "lunar_badlion.rs"
-Cohesion: 0.21
-Nodes (19): detect(), detects_lunar_exe_at_known_path(), DirectLaunchFiles, find_badlion(), find_lunar(), find_lunar_jre(), list_version_dirs(), lists_offline_versions_sorted_descending() (+11 more)
+### Community 9 - "BedrockScreenshotsView.svelte"
+Cohesion: 0.12
+Nodes (13): closeLightbox(), copyScreenshotToClipboard(), doExportSelected(), exportSelected(), lightboxKeydown(), lightboxNext(), lightboxPrev(), screenshotUrl() (+5 more)
 
 ### Community 10 - "backup.rs"
 Cohesion: 0.15
@@ -349,15 +349,15 @@ Nodes (24): BackupDiff, BedrockBackupService, BedrockRoot, fake_auto_backup(), i
 
 ### Community 11 - "themes.rs"
 Cohesion: 0.07
-Nodes (48): css_vars_cover_every_variable_the_original_emits(), duplicated_gets_a_fresh_id(), exports_dir(), fmt3(), light_text_uses_subtler_item_overlays(), lighten(), new_id(), overlay_strength_scales_the_overlay_alphas() (+40 more)
+Nodes (47): css_vars_cover_every_variable_the_original_emits(), duplicated_gets_a_fresh_id(), exports_dir(), fmt3(), light_text_uses_subtler_item_overlays(), lighten(), new_id(), overlay_strength_scales_the_overlay_alphas() (+39 more)
 
 ### Community 12 - "GitHubApiCache"
 Cohesion: 0.22
 Nodes (13): CachedResponse, Entry, expires_after_ttl(), GitHubApiCache, hit_after_store(), miss_when_empty(), HashMap, Instant (+5 more)
 
 ### Community 13 - "sync_packs.rs"
-Cohesion: 0.35
-Nodes (19): apply_sync_pack(), clear_sync_conflict_override(), create_sync_pack(), delete_sync_pack(), detach_sync_pack(), get_sync_report(), instance_dir(), instance_dirs() (+11 more)
+Cohesion: 0.36
+Nodes (18): apply_sync_pack(), clear_sync_conflict_override(), create_sync_pack(), delete_sync_pack(), detach_sync_pack(), instance_dir(), instance_dirs(), list_sync_packs() (+10 more)
 
 ### Community 14 - "gl-injection/src/lib.rs"
 Cohesion: 0.06
@@ -365,15 +365,15 @@ Nodes (51): c_void, activate_application(), enable_debug_privilege(), find_proce
 
 ### Community 15 - "wu.rs"
 Cohesion: 0.15
-Nodes (28): client(), describe_send_error(), extract_appx(), fetch_updates(), find_text(), generic_version(), get_auth_cookie(), get_download_url() (+20 more)
+Nodes (27): client(), describe_send_error(), extract_appx(), fetch_updates(), find_text(), generic_version(), get_auth_cookie(), get_download_url() (+19 more)
 
 ### Community 16 - "cli.rs"
-Cohesion: 0.08
-Nodes (65): AchievementCount, achievements(), Backup, backup_then_restore_round_trips_with_a_safety_backup(), delete(), find(), list(), only_ten_automatic_backups_stay_and_damaged_ones_are_skipped() (+57 more)
+Cohesion: 0.11
+Nodes (42): absolute_in(), args(), attach_console(), backup(), backup_bedrock(), Cli, created(), current_dir() (+34 more)
 
 ### Community 17 - "App.svelte"
-Cohesion: 0.07
-Nodes (13): i(), [], lang, resetFilters(), setShowUnfit(), busyKeys, Entry, inflight (+5 more)
+Cohesion: 0.06
+Nodes (19): async(), loadJavaInstances(), i(), [], catch(), world(), catalogues, lang (+11 more)
 
 ### Community 18 - "worlds.rs"
 Cohesion: 0.08
@@ -395,9 +395,9 @@ Nodes (41): an_unpackable_mirror_entry_does_not_hide_an_installable_build(), ava
 Cohesion: 0.16
 Nodes (30): analyze(), analyze_dir(), analyzes_fabric_mod_json(), analyzes_forge_mods_toml(), built_ins(), capture(), delete_mod(), is_disabled_jar() (+22 more)
 
-### Community 23 - "@tauri-apps/plugin-dialog"
-Cohesion: 0.07
-Nodes (20): busy, formatBytes(), loadError, message, messageIsError, move(), pickDestination(), refresh() (+12 more)
+### Community 23 - "DataFolderSection.svelte"
+Cohesion: 0.05
+Nodes (27): busy, formatBytes(), loadError, message, messageIsError, move(), pickDestination(), refresh() (+19 more)
 
 ### Community 24 - "horizon_instances.rs"
 Cohesion: 0.07
@@ -411,9 +411,9 @@ Nodes (51): extract_between(), LanGame, parse_lan_packet(), parses_well_formed_l
 Cohesion: 0.17
 Nodes (18): corrupt_source_is_an_error_not_a_panic(), different_edge_or_changed_source_gets_new_key(), generates_small_jpeg_and_reuses_it(), Into, Path, PathBuf, Result, Self (+10 more)
 
-### Community 28 - "ShaderService"
+### Community 28 - "commands/horizon_content.rs"
 Cohesion: 0.25
-Nodes (9): AppliedShader, Into, Path, PathBuf, Result, Self, String, Vec (+1 more)
+Nodes (25): ContentKind, cached_pack_png(), fill_icons(), game_dir(), horizon_backup_world(), horizon_content_folder(), horizon_content_import(), horizon_content_list() (+17 more)
 
 ### Community 29 - "releases.rs"
 Cohesion: 0.15
@@ -423,9 +423,9 @@ Nodes (21): asset_prefers_exe_over_other_files(), fixture(), no_update_when_curr
 Cohesion: 0.13
 Nodes (14): typescript, name, private, type, version, @fortawesome/fontawesome-free, skinview3d, svelte-check (+6 more)
 
-### Community 31 - "AppState"
+### Community 31 - "clients.rs"
 Cohesion: 0.13
-Nodes (60): LeviLaminaRelease, JavaInstanceService, JavaVersionService, OderSoDllEntry, active_oderso_dll(), check_client_updates(), check_flarial_dll_up_to_date(), check_levilamina_up_to_date() (+52 more)
+Nodes (54): LeviLaminaRelease, OderSoDllEntry, active_oderso_dll(), check_client_updates(), check_flarial_dll_up_to_date(), check_levilamina_up_to_date(), check_oderso_up_to_date(), client_support() (+46 more)
 
 ### Community 32 - "mmc.rs"
 Cohesion: 0.38
@@ -447,9 +447,9 @@ Nodes (22): append_ext(), BedrockOptionsService, find_meta(), infer_kind(), know
 Cohesion: 0.10
 Nodes (51): a_corrupt_file_is_replaced_by_the_last_good_copy(), a_malformed_patch_fails_instead_of_resetting_anything(), a_patch_changes_only_the_keys_it_names(), a_reset_keeps_accounts_and_servers_and_resets_preferences(), backup_path(), cache_dir(), default_backup_keep_last(), default_settings_round_trip_through_persistence() (+43 more)
 
-### Community 37 - "gl-modpack/src/hash.rs"
-Cohesion: 0.09
-Nodes (43): add_dir_to_zip(), add_file_to_zip(), export_curseforge(), loader_id(), Path, PathBuf, Result, SimpleFileOptions (+35 more)
+### Community 37 - "zipsafe.rs"
+Cohesion: 0.06
+Nodes (76): a_zip_round_trips_and_its_wrapper_is_found(), Bundle, clean_name(), clean_stem(), copy_folder(), discard(), entries(), Entry (+68 more)
 
 ### Community 38 - "logs.rs"
 Cohesion: 0.14
@@ -469,19 +469,19 @@ Nodes (49): Command, activate_via_com(), BedrockPackageInfo, connect_external_se
 
 ### Community 42 - "horizon.rs"
 Cohesion: 0.11
-Nodes (24): build_commit(), build_id(), build_id_is_slugged_and_digest_suffixed(), commit_of_release(), HorizonRelease, is_game_release(), is_short_sha(), missing_windows_zip_is_an_error() (+16 more)
+Nodes (17): expected_sha256(), missing_windows_zip_is_an_error(), not_found_payload_is_reported(), parse_release(), parse_sha256sums(), parses_sha256sums_in_both_formats(), picks_exact_windows_zip_not_other_platforms(), picks_sums_asset() (+9 more)
 
 ### Community 43 - "Footer.svelte"
 Cohesion: 0.06
-Nodes (31): avatarSrc, clientIconClass, clientImage, clientLabel, discordSignedIn, displayName(), effectiveProfile, errorText() (+23 more)
+Nodes (30): avatarSrc, clientIconClass, clientImage, clientLabel, discordSignedIn, displayName(), effectiveProfile, errorText() (+22 more)
 
 ### Community 44 - "src/pack_tools.rs"
 Cohesion: 0.05
 Nodes (101): ColorType, bedrock_back_to_java_round_trips_the_textures(), bedrock_name(), ConvertReport, file_names(), file_stem(), has(), invalid() (+93 more)
 
-### Community 45 - "Path"
-Cohesion: 0.22
-Nodes (18): find_client_root(), find_official_install(), find_official_install_with(), has_prepared_sounds(), has_size(), has_sound_objects(), has_vanilla(), is_built() (+10 more)
+### Community 45 - "list_official_builds"
+Cohesion: 0.29
+Nodes (10): find_client_root(), find_official_install(), find_official_install_with(), is_built(), is_playable(), list_official_builds(), official_install_prefers_selected_playable_build(), official_versions_dir() (+2 more)
 
 ### Community 46 - "LoaderClient"
 Cohesion: 0.18
@@ -489,7 +489,7 @@ Nodes (13): extract_xml_tag_values(), extracts_xml_versions(), is_pre_release(),
 
 ### Community 47 - "games.rs"
 Cohesion: 0.10
-Nodes (74): Detail, Installed, blocking(), Busy, cache(), current(), download(), edit_data() (+66 more)
+Nodes (73): Detail, Installed, blocking(), Busy, cache(), current(), download(), edit_data() (+65 more)
 
 ### Community 48 - "flarial.rs"
 Cohesion: 0.19
@@ -497,35 +497,35 @@ Nodes (11): fetch_remote_hash(), local_hash(), local_hash_matches_known_file_con
 
 ### Community 49 - "bedrock_addons.rs"
 Cohesion: 0.24
-Nodes (28): BedrockAddonInstallResult, check_bedrock_pack_conflicts(), copy_dir_recursive(), default_dir_name_for_class(), extract_to_temp(), find_pack_conflicts(), install_bedrock_addon(), install_into_class_dir() (+20 more)
+Nodes (27): BedrockAddonInstallResult, copy_dir_recursive(), default_dir_name_for_class(), extract_to_temp(), find_pack_conflicts(), install_bedrock_addon(), install_into_class_dir(), install_one_pack() (+19 more)
 
 ### Community 50 - "mod_loader.rs"
-Cohesion: 0.25
-Nodes (29): get_string(), String, download_forge_installer(), download_install_libraries(), download_neoforge_installer(), download_via_queue(), install_fabric(), install_forge() (+21 more)
+Cohesion: 0.06
+Nodes (61): download_to_file(), get_string(), Client, Path, Result, String, DataSides, DataValue (+53 more)
 
 ### Community 51 - "video/package.json"
 Cohesion: 0.09
 Nodes (22): react-dom, @remotion/cli, @remotion/google-fonts, @remotion/transitions, @types/react, dependencies, react, react-dom (+14 more)
 
 ### Community 52 - "src/horizon_content.rs"
-Cohesion: 0.08
-Nodes (63): ContentKind, browser_projects(), browser_records(), ContentEntry, ContentKind, copy_dir(), display_name(), ensure_kind_dir() (+55 more)
+Cohesion: 0.11
+Nodes (38): browser_projects(), browser_records(), ContentEntry, ContentKind, copy_dir(), display_name(), ensure_kind_dir(), env_lines_parse_and_reject_bad_names() (+30 more)
 
 ### Community 53 - "src/tweaks.rs"
 Cohesion: 0.17
 Nodes (25): Vec, TweakCategory, TweakPack, BedrockManifest, BedrockManifestHeader, BedrockManifestModule, BedrockTweaksIndex, build_bedrock_manifest() (+17 more)
 
-### Community 54 - "processors.rs"
-Cohesion: 0.20
-Nodes (14): make_jar_with_manifest(), parse_main_class(), ProcessorContext, read_main_class(), reads_main_class_from_manifest(), resolve_token_extracts_installer_relative_data_file(), Option, Path (+6 more)
+### Community 54 - "ShaderService"
+Cohesion: 0.25
+Nodes (9): AppliedShader, Into, Path, PathBuf, Result, Self, String, Vec (+1 more)
 
 ### Community 55 - "BedrockInstanceService"
 Cohesion: 0.14
-Nodes (26): apply_folder_set(), BedrockInstanceService, duplicating_copies_all_data_and_keeps_both_instances_listed(), failed_duplicate_leaves_no_folder_and_no_entry(), failed_index_write_restores_live_and_active_instance(), folder_set_swap_rolls_back_earlier_folders_when_a_later_one_fails(), in_folder(), IndexFile (+18 more)
+Nodes (27): apply_folder_set(), BedrockInstanceService, duplicating_copies_all_data_and_keeps_both_instances_listed(), failed_duplicate_leaves_no_folder_and_no_entry(), failed_index_write_restores_live_and_active_instance(), folder_set_swap_rolls_back_earlier_folders_when_a_later_one_fails(), in_folder(), IndexFile (+19 more)
 
 ### Community 56 - "ServersView.svelte"
-Cohesion: 0.06
-Nodes (30): deleteSelected(), applyScreenshots(), closeLightbox(), copyScreenshotToClipboard(), doExportSelected(), exportSelected(), lightboxKeydown(), lightboxNext() (+22 more)
+Cohesion: 0.13
+Nodes (15): formatRelativeTime(), formatSize(), #each(), launchAndConnect(), launchAndConnectInner(), n0(), playersLabel(), serverKey() (+7 more)
 
 ### Community 57 - "collector"
 Cohesion: 0.18
@@ -569,7 +569,7 @@ Nodes (27): append_extension(), Envelope, load(), no_leftover_temp_file_after_wr
 
 ### Community 67 - "commands/bedrock.rs"
 Cohesion: 0.12
-Nodes (56): ImportOutcome, active_bedrock_instance_id(), apply_bedrock_skin(), backups_dir(), bedrock_auto_backup_interval(), bedrock_backups_dir(), bedrock_marketplace_reminder_dismissed(), bedrock_root() (+48 more)
+Nodes (54): ImportOutcome, active_bedrock_instance_id(), apply_bedrock_skin(), backups_dir(), bedrock_auto_backup_interval(), bedrock_backups_dir(), bedrock_marketplace_reminder_dismissed(), bedrock_root() (+46 more)
 
 ### Community 68 - "gdk.rs"
 Cohesion: 0.15
@@ -577,19 +577,19 @@ Nodes (27): a_missing_or_odd_digest_yields_no_hash_rather_than_a_bad_one(), an_e
 
 ### Community 69 - "java_resolve.rs"
 Cohesion: 0.17
-Nodes (28): a_runtime_in_the_old_location_is_still_found(), a_wrong_java_is_never_picked_so_the_right_one_gets_downloaded(), bundled_javaw(), component_major(), ensure_java(), is_compatible(), java_8_games_need_exactly_8_and_newer_ones_prefer_exact(), JavaSearch (+20 more)
+Nodes (27): a_runtime_in_the_old_location_is_still_found(), a_wrong_java_is_never_picked_so_the_right_one_gets_downloaded(), bundled_javaw(), component_major(), ensure_java(), is_compatible(), java_8_games_need_exactly_8_and_newer_ones_prefer_exact(), JavaSearch (+19 more)
 
 ### Community 70 - "OnboardingModal.svelte"
-Cohesion: 0.14
-Nodes (10): LanguageOption, LANGUAGES, t(), Table, toggle(), finish(), handleKeydown(), on (+2 more)
+Cohesion: 0.11
+Nodes (12): LanguageOption, LANGUAGES, t(), Table, toggle(), finish(), handleKeydown(), on (+4 more)
 
 ### Community 71 - "gl-clients/src/models.rs"
 Cohesion: 0.23
 Nodes (10): ClientInfo, ClientLibraryDownload, ClientLibraryPack, ClientType, default_kind(), GlacierLauncherMeta, GlacierManifest, Option (+2 more)
 
 ### Community 72 - "java_mods.rs"
-Cohesion: 0.16
-Nodes (49): check_java_mod_updates(), client_mod_prefix(), delete_java_mod(), diff_java_instances(), download_forge_installer(), download_neoforge_installer(), ensure_client_mod_installed(), game_in_version_id() (+41 more)
+Cohesion: 0.17
+Nodes (42): check_java_mod_updates(), client_mod_prefix(), delete_java_mod(), diff_java_instances(), ensure_client_mod_installed(), game_in_version_id(), game_version(), get_modrinth_project() (+34 more)
 
 ### Community 73 - "TextCache"
 Cohesion: 0.19
@@ -604,24 +604,24 @@ Cohesion: 0.10
 Nodes (44): loader_from_value(), PackPreview, preview_pack(), previews_mrpack_without_extracting(), Option, Path, Result, String (+36 more)
 
 ### Community 76 - "Glacier Launcher 2.1: master plan"
-Cohesion: 0.10
-Nodes (20): 0. Progress, 1. Where things stand (before Phase 1), 2. What is broken, 3. What looks wrong, screen by screen, 3b. Every screen must be reachable, 3c. Backend work that has no button yet, 4. New features, taken from the competition, 5. Phases (+12 more)
+Cohesion: 0.09
+Nodes (21): 0. Progress, 1. Where things stand (before Phase 1), 2. What is broken, 3. What looks wrong, screen by screen, 3b. Every screen must be reachable, 3c. Backend work that has no button yet, 4. New features, taken from the competition, 5. Phases (+13 more)
 
 ### Community 77 - "gl-win32chrome/src/lib.rs"
 Cohesion: 0.17
 Nodes (12): apply_chrome(), hit_test(), hittest_from_lparam(), hittest_subclass_proc(), HitTestResult, install_resize_hittest(), Option, WinResult (+4 more)
 
 ### Community 78 - "commands/java.rs"
-Cohesion: 0.15
-Nodes (44): JvmPreset, clear_instance_icon(), create_java_instance(), create_java_instance_from_template(), delete_java_instance(), duplicate_java_instance(), export_java_instance(), export_java_modpack() (+36 more)
+Cohesion: 0.16
+Nodes (41): JvmPreset, clear_instance_icon(), create_java_instance(), create_java_instance_from_template(), delete_java_instance(), duplicate_java_instance(), export_java_instance(), export_java_modpack() (+33 more)
 
 ### Community 79 - "system.rs"
 Cohesion: 0.06
-Nodes (86): check_one(), CheckId, CheckResult, CheckStatus, ctx(), defender_only_lists_missing_folders(), defender_query_failure_is_warn_not_fix(), developer_mode_off_opens_settings_only() (+78 more)
+Nodes (85): check_one(), CheckId, CheckResult, CheckStatus, ctx(), defender_only_lists_missing_folders(), defender_query_failure_is_warn_not_fix(), developer_mode_off_opens_settings_only() (+77 more)
 
 ### Community 80 - "launcher.rs"
-Cohesion: 0.13
-Nodes (44): a_missing_client_jar_blocks_the_launch_but_a_missing_native_jar_does_not(), an_install_missing_a_jar_or_library_is_not_installed(), broken_version_in_chain(), build_classpath(), build_game_args(), cache_path(), changed_version_json_rebuilds_classpath(), classpath_separator() (+36 more)
+Cohesion: 0.10
+Nodes (55): a_missing_client_jar_blocks_the_launch_but_a_missing_native_jar_does_not(), an_install_missing_a_jar_or_library_is_not_installed(), broken_version_in_chain(), build_classpath(), build_game_args(), build_jvm_args(), cache_path(), changed_version_json_rebuilds_classpath() (+47 more)
 
 ### Community 81 - "tooltip.ts"
 Cohesion: 0.25
@@ -635,17 +635,17 @@ Nodes (32): a_game_started_while_presence_is_off_shows_once_it_is_turned_on(), b
 Cohesion: 0.30
 Nodes (18): corrupt_store_falls_back_to_empty_rather_than_panicking(), load(), missing_store_yields_empty_default(), ModProvenance, ModSource, ProvenanceStore, record(), record_load_remove_roundtrip() (+10 more)
 
-### Community 84 - "SyncEngine"
-Cohesion: 0.38
-Nodes (7): HashMap, Path, PathBuf, Result, Self, String, SyncEngine
+### Community 84 - "shaders.rs"
+Cohesion: 0.27
+Nodes (18): AppliedShaderView, apply_shaders(), check_writable(), is_bedrock_running(), list_applied_shaders(), list_stock_shader_materials(), open_shaders_materials_folder(), resolve_materials_dir() (+10 more)
 
 ### Community 85 - "compilerOptions"
 Cohesion: 0.12
 Nodes (16): compilerOptions, allowImportingTsExtensions, erasableSyntaxOnly, lib, module, moduleDetection, noEmit, noFallthroughCasesInSwitch (+8 more)
 
-### Community 86 - "ModpacksView.svelte"
-Cohesion: 0.25
-Nodes (7): doInstall(), fetchPacks(), install(), onSearchKey(), search(), setSource(), invalidatePrefix()
+### Community 86 - "saves.rs"
+Cohesion: 0.26
+Nodes (23): AchievementCount, achievements(), Backup, backup_then_restore_round_trips_with_a_safety_backup(), delete(), find(), list(), only_ten_automatic_backups_stay_and_damaged_ones_are_skipped() (+15 more)
 
 ### Community 87 - "integrations.rs"
 Cohesion: 0.10
@@ -673,19 +673,19 @@ Nodes (55): a_bad_import_keeps_the_previous_mod(), a_failed_swap_puts_the_old_mo
 
 ### Community 93 - "commands/levilamina_mods.rs"
 Cohesion: 0.18
-Nodes (33): ClientsError, Error, String, delete_levilamina_mod(), delete_local_levilamina_mod(), disabled_root(), download_levilamina_mod(), fetch_levilamina_mods() (+25 more)
+Nodes (32): ClientsError, Error, String, delete_levilamina_mod(), delete_local_levilamina_mod(), disabled_root(), download_levilamina_mod(), fetch_levilamina_mods() (+24 more)
 
-### Community 94 - "downloads.rs"
-Cohesion: 0.25
-Nodes (16): cancel_download(), clear_finished_downloads(), DownloadEntryDto, list_downloads(), pause_download(), remove_download(), resume_download(), retry_download() (+8 more)
+### Community 94 - "AppState"
+Cohesion: 0.10
+Nodes (37): AppNotification, JavaInstanceService, JavaVersionService, cancel_download(), clear_finished_downloads(), DownloadEntryDto, list_downloads(), pause_download() (+29 more)
 
 ### Community 95 - "assetMap"
 Cohesion: 0.11
 Nodes (17): assetMap, 16831b32-6b23-40f3-98cd-2f94ccb7b260, 22079469-f41b-4d52-9bcd-fbe96311658f, 305e1a22-1c0f-4e35-9c99-4fb7f930f17d, 3ac4d450-b09f-48ff-9492-561795ce8244, 502663df-0919-4acf-a3db-1cd1957a9751, 55a8ecaa-51e2-42aa-9184-500755bc9bc4, 5d5e7a80-e1a7-4bf7-90e6-ffc2b3cb0cff (+9 more)
 
-### Community 96 - "Option"
-Cohesion: 0.12
-Nodes (19): BuildRecord, decode_entity(), InstallState, java_home_from_javaw(), java_home_is_the_folder_above_bin(), launch_args(), launch_args_match_the_documented_flags(), layout_paths_are_under_root() (+11 more)
+### Community 96 - ".new"
+Cohesion: 0.19
+Nodes (9): BuildRecord, InstallState, layout_paths_are_under_root(), normalize_migrates_a_two_slot_state_file(), promote_keeps_previous_and_returns_dropped_build(), Into, Self, select_plays_the_chosen_build_and_remove_moves_off_it() (+1 more)
 
 ### Community 97 - "SyncRegistry"
 Cohesion: 0.22
@@ -699,21 +699,21 @@ Nodes (14): compilerOptions, allowArbitraryExtensions, allowJs, checkJs, module,
 Cohesion: 0.21
 Nodes (17): gl-auth, gl-bedrock, gl-clients, gl-download, gl-games, gl-injection, gl-integrations, gl-java (+9 more)
 
-### Community 100 - "GamesModsView.svelte"
-Cohesion: 0.04
-Nodes (45): ActivePack, asset(), Game, GameMod, gameMods, GamePack, GamePackDetail, gamePacks (+37 more)
+### Community 100 - "api.ts"
+Cohesion: 0.05
+Nodes (34): row(), visibleRange(), WindowRange, ActivePack, asset(), Game, GameMod, GamePack (+26 more)
 
 ### Community 101 - "gl-java/src/lib.rs"
-Cohesion: 0.20
-Nodes (21): build_jvm_args(), is_jvm_arg_compatible(), read_version_profile(), Result, build_classpath_excludes_natives_and_dedupes(), build_game_args_fullscreen_takes_priority_over_custom_resolution(), build_game_args_substitutes_and_appends_resolution_and_server(), build_jvm_args_clamps_ram_to_documented_bounds() (+13 more)
+Cohesion: 0.22
+Nodes (18): read_version_profile(), build_classpath_excludes_natives_and_dedupes(), build_game_args_fullscreen_takes_priority_over_custom_resolution(), build_game_args_substitutes_and_appends_resolution_and_server(), build_jvm_args_clamps_ram_to_documented_bounds(), build_jvm_args_honors_quoted_values_with_spaces(), build_jvm_args_substitutes_and_filters_classpath_placeholder(), inherited_profile_without_jar_uses_vanilla_root_jar() (+10 more)
 
 ### Community 102 - "commands/glacier_client.rs"
 Cohesion: 0.27
 Nodes (14): get_glacier_download_counts(), get_glacier_manifest(), glacier_installed_size_bytes(), install_glacier_client(), launch_glacier_client(), AppHandle, HashMap, Option (+6 more)
 
 ### Community 103 - "gl-games/src/packs.rs"
-Cohesion: 0.14
-Nodes (57): png(), Vec, Active, check_edit(), check_picture(), check_text(), Clash, create() (+49 more)
+Cohesion: 0.13
+Nodes (60): png(), Vec, Active, check_edit(), check_picture(), check_text(), Clash, create() (+52 more)
 
 ### Community 104 - "gl-integrations/src/models.rs"
 Cohesion: 0.17
@@ -724,8 +724,8 @@ Cohesion: 0.40
 Nodes (9): AtInstance, AtLauncherBlock, AtLoaderVersion, read_instance(), Option, Path, String, Vec (+1 more)
 
 ### Community 106 - "InstanceDetailView.svelte"
-Cohesion: 0.13
-Nodes (16): addModFiles(), applyModReport(), bulkDelete(), bulkSetEnabled(), deleteMod(), doAddModFiles(), loadMods(), loadModsInitial() (+8 more)
+Cohesion: 0.08
+Nodes (24): deleteSelected(), applyScreenshots(), refreshBedrockScreenshots(), packKey(), t(), addModFiles(), applyModReport(), bulkDelete() (+16 more)
 
 ### Community 107 - "interop.js"
 Cohesion: 0.22
@@ -739,9 +739,9 @@ Nodes (15): add_skin_from_file(), add_skin_from_username(), apply_skin(), delete
 Cohesion: 0.25
 Nodes (13): DllEntry, list_dlls(), parse_dll_list(), parses_and_sorts_dll_entries_newest_first(), raw_url(), Client, Ordering, Result (+5 more)
 
-### Community 110 - "InstallProfile"
-Cohesion: 0.15
-Nodes (16): DataSides, DataValue, InstallLibrary, InstallProfile, LibraryArtifact, LibraryDownloads, parses_real_shape(), Processor (+8 more)
+### Community 110 - "Option"
+Cohesion: 0.18
+Nodes (17): build_commit(), build_id(), build_id_is_slugged_and_digest_suffixed(), commit_of_release(), decode_entity(), HorizonRelease, is_game_release(), is_short_sha() (+9 more)
 
 ### Community 111 - ".parse"
 Cohesion: 0.21
@@ -808,12 +808,12 @@ Cohesion: 0.50
 Nodes (4): ModpackError, Error, String, ZipError
 
 ### Community 127 - "inject_bedrock_client"
-Cohesion: 0.40
+Cohesion: 0.50
 Nodes (3): inject_bedrock_client(), Result, String
 
 ### Community 128 - "modpack.rs"
-Cohesion: 0.25
-Nodes (24): check_modpack_updates(), extract_overrides(), install_curseforge_modpack(), install_modrinth_modpack(), ModpackInstallResult, ModpackUpdateStatus, pack_source_path(), PackManifestIds (+16 more)
+Cohesion: 0.06
+Nodes (92): a_change_of_case_only_keeps_the_new_file(), a_failed_change_puts_everything_back(), a_users_file_with_the_same_name_is_saved_not_destroyed(), apply(), Change, check_no_link(), check_path(), disabled_name() (+84 more)
 
 ### Community 129 - "IntegrationError"
 Cohesion: 0.67
@@ -844,8 +844,8 @@ Cohesion: 0.33
 Nodes (15): BedrockTweaksIndexDto, build_bedrock_tweaks_pack(), build_vanilla_tweaks_pack(), fetch_image_bytes(), list_bedrock_tweaks(), list_vanilla_tweaks(), new_uuid_v4(), HashMap (+7 more)
 
 ### Community 145 - "transfer.rs"
-Cohesion: 0.07
-Nodes (70): BedrockPackService, find_icon(), is_packed(), manifest_text(), PackDirs, packed_packs_are_listed_named_and_deleted(), read_pack_name(), Default (+62 more)
+Cohesion: 0.15
+Nodes (45): a_failed_copy_leaves_nothing_behind(), check_move(), CopiedWorld, copies_between_instances_use_live_folders_for_the_active_one(), copy_into(), copy_pack_list(), copy_packed(), copy_packs_to_instance() (+37 more)
 
 ### Community 146 - "client_updates.rs"
 Cohesion: 0.27
@@ -868,8 +868,8 @@ Cohesion: 0.20
 Nodes (5): is_newer_version(), normalize_tag(), parse_version(), Option, String
 
 ### Community 153 - "String"
-Cohesion: 0.23
-Nodes (14): attr_value(), blocks_become_lines_and_items_bullets(), decode_entities(), html_tags_to_text(), OfficialBuild, release_body_becomes_plain_text(), release_notes_text(), replace_html_links() (+6 more)
+Cohesion: 0.26
+Nodes (13): attr_value(), blocks_become_lines_and_items_bullets(), decode_entities(), html_tags_to_text(), release_body_becomes_plain_text(), release_notes_text(), replace_html_links(), String (+5 more)
 
 ### Community 154 - "gl-modpack/src/models.rs"
 Cohesion: 0.20
@@ -884,8 +884,8 @@ Cohesion: 0.17
 Nodes (22): add_dir_to_zip(), copy_dir_recursive(), detect_multimc_root(), err(), export_instance(), export_modpack(), extract_overrides(), import_modpack() (+14 more)
 
 ### Community 157 - "launchers.rs"
-Cohesion: 0.09
-Nodes (96): OsString, appdata(), download_tool(), emit(), find_exe(), find_tool(), horizon_native_build(), horizon_native_status() (+88 more)
+Cohesion: 0.07
+Nodes (110): detect(), detects_lunar_exe_at_known_path(), DirectLaunchFiles, find_badlion(), find_lunar(), find_lunar_jre(), list_version_dirs(), lists_offline_versions_sorted_descending() (+102 more)
 
 ### Community 158 - "install_service.rs"
 Cohesion: 0.15
@@ -931,6 +931,10 @@ Nodes (14): access_denied_maps_to_permission_hint(), checksum_maps_to_corrupted_
 Cohesion: 0.09
 Nodes (34): a_game_that_ended_by_itself_keeps_its_last_words_until_the_next_launch(), FinishedProcess, kill_errors_for_untracked_instance(), kill_process_tree(), LastRun, mark_exited_removes_from_list_and_drops_buffer(), pid_of_reflects_registration_and_removal(), ProcessEntry (+26 more)
 
+### Community 169 - "HorizonLayout"
+Cohesion: 0.31
+Nodes (4): HorizonLayout, java_home_from_javaw(), java_home_is_the_folder_above_bin(), PathBuf
+
 ### Community 170 - "Speed.tsx"
 Cohesion: 0.32
 Nodes (7): cards, clamp, icons, rise(), slideIn(), Speed(), ease
@@ -939,21 +943,21 @@ Nodes (7): cards, clamp, icons, rise(), slideIn(), Speed(), ease
 Cohesion: 0.40
 Nodes (4): react, clamp, Intro(), TITLE_WORDS
 
-### Community 172 - "ImportLauncherView.svelte"
-Cohesion: 0.13
-Nodes (12): copyPacksTo(), createCopyTarget(), loadCopyTargets(), openCopyPacks(), goToPreview(), openLauncher(), pickCustomRoot(), runDetection() (+4 more)
+### Community 172 - "GamesModsView.svelte"
+Cohesion: 0.11
+Nodes (25): gameMods, gameApi, { hint: string }, importPaths(), load(), loadMods(), move(), pick() (+17 more)
 
 ### Community 174 - "settings.ts"
 Cohesion: 0.05
 Nodes (26): canAdvance(), create(), next(), describeInstance(), INSTANCE_ACCENTS, InstanceInfo, instanceSummary(), LoaderId (+18 more)
 
 ### Community 175 - "auth.rs"
-Cohesion: 0.20
-Nodes (13): extract_auth_code(), login_url(), login_url_carries_expected_oauth_params(), login_url_forces_the_account_picker(), AppHandle, Option, Result, SignInResult (+5 more)
+Cohesion: 0.18
+Nodes (12): extract_auth_code(), login_url(), login_url_carries_expected_oauth_params(), login_url_forces_the_account_picker(), AppHandle, Option, Result, SignInResult (+4 more)
 
 ### Community 176 - "SettingsView.svelte"
-Cohesion: 0.04
-Nodes (33): accountBusy, accountError, caption, previewKey, refreshStatus(), Settings(), watch(), saveFilterPref() (+25 more)
+Cohesion: 0.05
+Nodes (26): saveFilterPref(), captureShortcutKeydown(), copySettingsSummary(), doReset(), doResetInner(), exportSettings(), exportSettingsInner(), formatRelativeTime() (+18 more)
 
 ### Community 177 - "run_client_auto_updates"
 Cohesion: 0.25
@@ -1060,12 +1064,12 @@ Cohesion: 0.17
 Nodes (9): CheckResult, runSystemCheck(), systemCheck, facts, headline, notes, repair(), repairs (+1 more)
 
 ### Community 204 - "HorizonModsView.svelte"
-Cohesion: 0.09
-Nodes (10): fileSize(), meta(), horizonGame, createHorizonRunState(), refresh(), start(), #each(), iconSrc() (+2 more)
+Cohesion: 0.12
+Nodes (6): horizonGame, createHorizonRunState(), refresh(), start(), #each(), shown()
 
-### Community 205 - "bench.mjs"
-Cohesion: 0.29
-Nodes (7): COMMANDS, evaluate(), page, send(), targets, waiting, ws
+### Community 205 - "translate"
+Cohesion: 0.33
+Nodes (13): squash(), translate(), attribute(), calls(), children(), keepEdges(), message(), nameOf() (+5 more)
 
 ### Community 206 - "src/repair.rs"
 Cohesion: 0.15
@@ -1097,7 +1101,7 @@ Nodes (3): { compile }, fs, src
 
 ### Community 217 - "data_move.rs"
 Cohesion: 0.15
-Nodes (34): any_server_running(), check_destination(), comparable(), copy_and_verify(), data_move_rejects_bad_destinations(), data_move_start(), data_move_status(), DataMoveResult (+26 more)
+Nodes (35): any_server_running(), check_destination(), comparable(), copy_and_verify(), data_move_rejects_bad_destinations(), data_move_start(), data_move_status(), DataMoveResult (+27 more)
 
 ### Community 218 - "src/java.rs"
 Cohesion: 0.20
@@ -1117,35 +1121,35 @@ Nodes (19): civil_from_secs(), copy_directory(), directory_size(), iso7_from_sys
 
 ### Community 224 - "store.rs"
 Cohesion: 0.15
-Nodes (46): safe_version(), a_failed_or_interrupted_install_leaves_the_old_version(), a_local_file_or_flat_folder_gets_a_version_from_its_program(), check(), current(), damaged_files_are_found_and_repaired(), damaged_older_newer_and_empty_state_and_manifest_files(), folders() (+38 more)
+Nodes (47): PathBuf, staging(), a_failed_or_interrupted_install_leaves_the_old_version(), a_local_file_or_flat_folder_gets_a_version_from_its_program(), check(), current(), damaged_files_are_found_and_repaired(), damaged_older_newer_and_empty_state_and_manifest_files() (+39 more)
 
 ### Community 225 - "check"
 Cohesion: 0.23
 Nodes (12): required_major(), check(), PrelaunchWarning, Into, JavaInstance, Option, Path, PathBuf (+4 more)
 
-### Community 226 - "zipsafe.rs"
-Cohesion: 0.17
-Nodes (33): a_zip_round_trips_and_its_wrapper_is_found(), Bundle, clean_name(), clean_stem(), copy_folder(), discard(), entries(), Entry (+25 more)
+### Community 226 - "safety.rs"
+Cohesion: 0.27
+Nodes (11): count_files_with_ext(), count_mods(), count_worlds(), dir_size_bytes(), Path, ensure_enough_disk_space(), ensure_no_id_collision(), free_disk_bytes() (+3 more)
 
 ### Community 227 - "catalog.rs"
-Cohesion: 0.14
+Cohesion: 0.15
 Nodes (26): Achievements, Background, builtin(), Choice, Color, find(), Game, Kind (+18 more)
 
 ### Community 228 - "java_packs.rs"
-Cohesion: 0.13
-Nodes (53): PackVersion, a_chosen_version_is_used_and_only_resource_packs_may_not_fit(), check_project_id(), choose_version(), ContentKind, datapacks_skip_the_mod_jars(), delete_java_resourcepack(), delete_java_shaderpack() (+45 more)
+Cohesion: 0.09
+Nodes (68): one(), check(), compare(), describe(), fits(), one_matching_alternative_is_enough_and_an_unreadable_one_is_never_a_no(), parse(), ranges_accept() (+60 more)
 
 ### Community 229 - "gl-clients/src/hash.rs"
-Cohesion: 0.24
-Nodes (6): AsRef, Path, Result, String, sha256_hex_bytes(), sha256_hex_file()
+Cohesion: 0.16
+Nodes (9): hashes_equal(), AsRef, Path, Result, String, sha256_hex_bytes(), sha256_hex_file(), digest_matches() (+1 more)
 
-### Community 230 - "find"
-Cohesion: 0.38
-Nodes (6): args_for(), find(), JvmPreset, Option, String, Vec
+### Community 230 - "Diagnosis"
+Cohesion: 0.13
+Nodes (28): a_failing_mod_is_found_by_entrypoint_mixin_or_stack_trace(), a_missing_mod_is_named(), a_mod_that_is_only_listed_is_never_blamed(), a_silent_crash_points_at_a_mod_for_another_version(), Cause, damaged_files_memory_and_java(), diagnose(), Diagnosis (+20 more)
 
-### Community 231 - "shaders.rs"
-Cohesion: 0.27
-Nodes (18): AppliedShaderView, apply_shaders(), check_writable(), is_bedrock_running(), list_applied_shaders(), list_stock_shader_materials(), open_shaders_materials_folder(), resolve_materials_dir() (+10 more)
+### Community 231 - ".list_packs"
+Cohesion: 0.20
+Nodes (16): BedrockPackService, find_icon(), is_packed(), manifest_text(), PackDirs, packed_packs_are_listed_named_and_deleted(), read_pack_name(), Default (+8 more)
 
 ### Community 232 - ".export_world"
 Cohesion: 0.24
@@ -1155,25 +1159,25 @@ Nodes (11): BedrockWorldService, find_icon(), read_world_name(), Into, Option, P
 Cohesion: 0.23
 Nodes (10): ScreenshotFile, BedrockScreenshotService, Into, Option, Path, PathBuf, Result, Self (+2 more)
 
-### Community 234 - "commands/notifications.rs"
-Cohesion: 0.29
-Nodes (12): AppNotification, add_notification(), clear_notifications(), list_notifications(), mark_all_notifications_read(), mark_notification_read(), notification_unread_count(), remove_notification() (+4 more)
+### Community 234 - "pipeline.rs"
+Cohesion: 0.35
+Nodes (11): copy_dir_recursive(), import_many(), import_one(), rollback(), JavaInstance, Path, PathBuf, Result (+3 more)
 
-### Community 235 - "mod_fit.rs"
-Cohesion: 0.25
-Nodes (15): one(), check(), compare(), describe(), fits(), one_matching_alternative_is_enough_and_an_unreadable_one_is_never_a_no(), parse(), ranges_accept() (+7 more)
+### Community 235 - "detach"
+Cohesion: 0.26
+Nodes (10): apply(), detach(), Path, Result, apply(), detach(), Option, Path (+2 more)
 
 ### Community 236 - "gl-bedrock/src/model.rs"
 Cohesion: 0.27
 Nodes (9): BedrockBackup, BedrockInstance, BedrockPack, BedrockWorld, OptionEntry, OptionKind, PackKind, Option (+1 more)
 
 ### Community 237 - "src/mods.rs"
-Cohesion: 0.26
-Nodes (25): valid_id(), Clash, damaged_older_newer_and_empty_mod_files(), dir(), import(), json(), list(), list_file() (+17 more)
+Cohesion: 0.24
+Nodes (27): valid_id(), a_script_waits_until_its_rights_were_seen(), Clash, damaged_older_newer_and_empty_mod_files(), dir(), import(), json(), language() (+19 more)
 
-### Community 238 - "collect_args"
-Cohesion: 0.70
-Nodes (5): collect_args(), features_match(), os_matches(), Value, rules_allow()
+### Community 238 - "ModpacksView.svelte"
+Cohesion: 0.25
+Nodes (7): doInstall(), fetchPacks(), install(), onSearchKey(), search(), setSource(), invalidatePrefix()
 
 ### Community 239 - "java_screenshots.rs"
 Cohesion: 0.26
@@ -1183,13 +1187,13 @@ Nodes (16): delete_java_screenshot(), entry(), iso_from_systemtime(), java_insta
 Cohesion: 0.18
 Nodes (11): http_client(), quote_arg(), Client, Option, Path, PathBuf, Result, String (+3 more)
 
-### Community 241 - ".new"
-Cohesion: 0.50
-Nodes (3): Result, Self, String
+### Community 241 - "commands/mod.rs"
+Cohesion: 0.27
+Nodes (9): ensure_direct_child(), ensure_direct_child_accepts_child_and_rejects_outside(), Path, PathBuf, Result, String, runtimes_dir(), safe_file_name() (+1 more)
 
 ### Community 242 - "CrashFixDialog.svelte"
-Cohesion: 0.17
-Nodes (5): copyLink(), shareLog(), i(), repairable, stageText
+Cohesion: 0.29
+Nodes (3): copyLink(), shareLog(), i()
 
 ### Community 243 - "pull"
 Cohesion: 0.22
@@ -1200,8 +1204,8 @@ Cohesion: 0.25
 Nodes (7): JavaError, Error, PathBuf, String, ZipError, LaunchError, String
 
 ### Community 245 - "say"
-Cohesion: 0.21
-Nodes (21): folder_size(), iso(), object_to_rewrite(), parse_object(), read_object(), AsRef, Display, Map (+13 more)
+Cohesion: 0.24
+Nodes (19): folder_size(), iso(), object_to_rewrite(), parse_object(), read_object(), AsRef, Display, Map (+11 more)
 
 ### Community 246 - "detect.rs"
 Cohesion: 0.36
@@ -1219,37 +1223,41 @@ Nodes (6): from_atlauncher_loader_type(), from_curseforge_loader_name(), from_mm
 Cohesion: 0.38
 Nodes (7): copyLog(), flash(), openLogDir(), saveLog(), shareLog(), stopGame(), textOf()
 
-### Community 251 - "settingsStore.ts"
-Cohesion: 0.12
-Nodes (9): row(), visibleRange(), WindowRange, #each(), LauncherSettings, patchSettings(), SettingsPatch, SettingsSaver (+1 more)
+### Community 250 - "i18n.mjs"
+Cohesion: 0.22
+Nodes (6): dir, [flag, lang], keys, LANGS, seen, src
 
-### Community 252 - "download_to_file"
-Cohesion: 0.50
-Nodes (4): download_to_file(), Client, Path, Result
+### Community 251 - "DiscordSection.svelte"
+Cohesion: 0.11
+Nodes (11): accountBusy, accountError, caption, previewKey, refreshStatus(), Settings(), watch(), LauncherSettings (+3 more)
+
+### Community 252 - "BedrockPacksView.svelte"
+Cohesion: 0.32
+Nodes (4): copyPacksTo(), createCopyTarget(), loadCopyTargets(), openCopyPacks()
 
 ### Community 253 - "SyncReport"
-Cohesion: 0.10
-Nodes (22): apply(), detach(), Path, Result, preview(), Path, String, apply() (+14 more)
+Cohesion: 0.14
+Nodes (16): HashMap, Path, PathBuf, Result, Self, String, SyncEngine, ReportAction (+8 more)
 
-### Community 254 - "vite.config.ts"
-Cohesion: 0.40
-Nodes (4): devInvokeShim, SHIM, @sveltejs/vite-plugin-svelte, vite
+### Community 254 - "i18n-plugin.mjs"
+Cohesion: 0.18
+Nodes (10): ATTRS, CALLS, i18n(), NAMES, PROPS, SKIP, devInvokeShim, SHIM (+2 more)
 
 ### Community 255 - "release.rs"
-Cohesion: 0.24
-Nodes (16): a_wrong_size_or_hash_is_refused(), check_source(), file_url(), json(), notes(), number(), older_newer_damaged_and_empty_release_files(), parse() (+8 more)
+Cohesion: 0.23
+Nodes (17): a_wrong_size_or_hash_is_refused(), check_source(), file_url(), json(), notes(), number(), older_newer_damaged_and_empty_release_files(), parse() (+9 more)
+
+### Community 257 - "preview"
+Cohesion: 0.67
+Nodes (3): preview(), Path, String
 
 ### Community 259 - "settings_file.rs"
 Cohesion: 0.32
 Nodes (10): accept(), other_lines_comments_and_crlf_stay(), pair(), BTreeMap, Option, Path, Result, String (+2 more)
 
-### Community 261 - "parse_sha256sums"
+### Community 263 - "Path"
 Cohesion: 0.18
-Nodes (10): hashes_equal(), digest_matches(), expected_sha256(), file_has_sha1(), is_sha256_hex(), parse_sha256sums(), parses_sha256sums_in_both_formats(), HashMap (+2 more)
-
-### Community 263 - "Result"
-Cohesion: 0.39
-Nodes (8): build_game_version(), BuildGame, declared_game(), read_lock(), resources_dir(), Result, session_json(), session_json_has_msa_user_and_optional_xuid()
+Nodes (21): build_game_version(), BuildGame, declared_game(), file_has_sha1(), has_prepared_sounds(), has_size(), has_sound_objects(), has_vanilla() (+13 more)
 
 ### Community 266 - "pump"
 Cohesion: 0.50
@@ -1264,9 +1272,9 @@ Nodes (4): pump(), JoinHandle, Read, Send
   scratch.txt · relation: references
 
 ## Knowledge Gaps
-- **439 isolated node(s):** `fs`, `{ compile }`, `lines`, `fs`, `{ compile }` (+434 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1391 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **15 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **453 isolated node(s):** `fs`, `{ compile }`, `lines`, `fs`, `{ compile }` (+448 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1415 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -1277,11 +1285,11 @@ _Questions this graph is uniquely positioned to answer:_
   _Edge tagged AMBIGUOUS (relation: references) - confidence is low._
 - **What is the exact relationship between `README.md (Glacier Launcher overview)` and `scratch.txt (per-file special-character scratch dump)`?**
   _Edge tagged AMBIGUOUS (relation: references) - confidence is low._
-- **Why does `AppState` connect `AppState` to `modpack.rs`, `launch.rs`, `crash_fix.rs`, `utilities.rs`, `ai.rs`, `java_loaders.rs`, `themes.rs`, `sync_packs.rs`, `commands/tweaks.rs`, `worlds.rs`, `versions.rs`, `storage.rs`, `update.rs`, `horizon_instances.rs`, `launchers.rs`, `src/notifications.rs`, `logs.rs`, `ProcessRegistry`, `auth.rs`, `games.rs`, `run_client_auto_updates`, `bedrock_addons.rs`, `horizon_servers.rs`, `src/horizon_content.rs`, `BedrockInstanceService`, `launcher_import.rs`, `horizon_appearance.rs`, `horizon_registry.rs`, `DownloadQueue`, `horizon_datapacks.rs`, `commands/bedrock.rs`, `commands/client_library.rs`, `java_mods.rs`, `commands/java.rs`, `discord.rs`, `SyncEngine`, `integrations.rs`, `data_move.rs`, `commands/levilamina_mods.rs`, `downloads.rs`, `java_packs.rs`, `commands/glacier_client.rs`, `commands/notifications.rs`, `commands/skins.rs`, `java_screenshots.rs`, `.new`?**
-  _High betweenness centrality (0.597) - this node is a cross-community bridge._
-- **Why does `recommended_java_memory()` connect `versions.rs` to `gl-injection/src/lib.rs`, `AppState`?**
-  _High betweenness centrality (0.145) - this node is a cross-community bridge._
+- **Why does `AppState` connect `AppState` to `modpack.rs`, `launch.rs`, `crash_fix.rs`, `utilities.rs`, `ai.rs`, `themes.rs`, `sync_packs.rs`, `commands/tweaks.rs`, `worlds.rs`, `versions.rs`, `storage.rs`, `update.rs`, `horizon_instances.rs`, `commands/horizon_content.rs`, `launchers.rs`, `clients.rs`, `src/notifications.rs`, `logs.rs`, `ProcessRegistry`, `auth.rs`, `games.rs`, `run_client_auto_updates`, `bedrock_addons.rs`, `horizon_servers.rs`, `BedrockInstanceService`, `launcher_import.rs`, `horizon_appearance.rs`, `horizon_registry.rs`, `DownloadQueue`, `horizon_datapacks.rs`, `commands/bedrock.rs`, `commands/client_library.rs`, `java_mods.rs`, `commands/java.rs`, `discord.rs`, `integrations.rs`, `data_move.rs`, `commands/levilamina_mods.rs`, `java_packs.rs`, `commands/glacier_client.rs`, `commands/skins.rs`, `java_screenshots.rs`, `SyncReport`?**
+  _High betweenness centrality (0.615) - this node is a cross-community bridge._
+- **Why does `recommended_java_memory()` connect `versions.rs` to `AppState`, `gl-injection/src/lib.rs`?**
+  _High betweenness centrality (0.143) - this node is a cross-community bridge._
 - **Why does `Recommendation` connect `gl-injection/src/lib.rs` to `versions.rs`?**
-  _High betweenness centrality (0.144) - this node is a cross-community bridge._
+  _High betweenness centrality (0.143) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `[]` (e.g. with `clearQuery()` and `onQueryInput()`) actually correct?**
   _`[]` has 2 INFERRED edges - model-reasoned connections that need verification._
