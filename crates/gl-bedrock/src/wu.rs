@@ -138,7 +138,10 @@ fn security_header() -> String {
 /// with `UnknownIssuer`. Native TLS trusts the operating system store, which is
 /// what the Windows Update client itself uses.
 pub fn client() -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder().use_native_tls().build()
+    let builder = reqwest::Client::builder();
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.use_native_tls();
+    builder.build()
 }
 
 /// Budget for one SOAP call, including the response body.

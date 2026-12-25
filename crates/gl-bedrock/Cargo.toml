@@ -13,7 +13,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio.workspace = true
-reqwest = { workspace = true, features = ["native-tls"] }
+reqwest.workspace = true
 zip = "9"
 tempfile = "3"
 roxmltree = "0.20"
@@ -21,6 +21,10 @@ sha2 = "0.10"
 hex = "0.4"
 gl-download = { path = "../gl-download" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+# Android has no system OpenSSL to build against.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+reqwest = { workspace = true, features = ["native-tls"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }
