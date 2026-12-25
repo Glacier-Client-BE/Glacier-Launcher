@@ -180,6 +180,18 @@ there, which opens by hand (Settings > About > View).
 
 **Not tested for real: no game was started in this phase.** That covers crash detection on a real crash, the menu signal with a real client, playtime, Discord with the real app, LeviLamina in the game, switching or duplicating real Bedrock instances, "Open with" (needs the installer to run) and installing a shader in the game.
 
+### Glacier Games: done, 2026-12-25
+
+A fourth side next to Bedrock, Java and Horizon, for games by Glacier Productions. Contract: `docs/LAUNCHER_PLAN.md` in the game's repository.
+
+- **Where:** the grid (Lost in the Forest, More games coming soon) opens the game's page. Versions, Mods, Texture packs and Saves and settings are in the rail.
+- **How:** `crates/gl-games` (no UI) and `src-tauri/src/commands/games.rs`. A new game is an entry in `crates/gl-games/assets/catalog.json` plus its pictures in `frontend/public/games/<id>/`. No code asks for a game's id.
+- **Checked in the running app with a stand-in game:** install by zip, folder and drop, update, go back, check files, uninstall, play, stop, crash, backup and restore, settings, packs (import, order, variant, editor), mods (import, order, remove), unsafe zips, 1280x800, 720x480, Light, music. All 8 screens reachable. The turning panorama costs about 25% of one core here, none when it stands still.
+- **Fixed on the way for every side:** dropdown arrows, slider tracks and the "All panels" title in Light, and Horizon playtime counted twice after Stop in the footer. All panels stayed on top of a page chosen in the rail. Without a Microsoft account no button led to Statistics.
+- **Not checked:** a real Lost in the Forest build, a real download, the Discord card.
+- **Needs the game:** `--info` has to print `mod_api` and `pack_format`; the launcher runs it only when both words are in the program. Until the game reads packs and mods, the launcher keeps them and says so.
+- **Needs you:** a public place for the downloads. The game's repository is private, and a launcher must not carry a token.
+
 ## 1. Where things stand (before Phase 1)
 
 There are two diverged copies of the launcher, and neither is complete:

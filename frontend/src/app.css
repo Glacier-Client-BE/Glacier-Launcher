@@ -193,9 +193,10 @@
 
 /* Light theme: the wallpaper keeps the default dark overlay, so the two
    titles that sit straight on it keep light text. */
-[data-theme="light"] .top-bar.on-home .view-title,
-[data-theme="light"] .top-bar.on-home .wnd-btn,
-[data-theme="light"] .top-bar.on-home .footer-profile-area,
+[data-theme="light"] .top-bar.on-home:not(.no-art) .view-title,
+[data-theme="light"] .top-bar.on-home:not(.no-art) .wnd-btn,
+[data-theme="light"] .top-bar.on-home:not(.no-art) .footer-profile-area,
+[data-theme="light"] .top-bar.on-game .wnd-btn,
 [data-theme="light"] .home-h1 {
     --text: #eaecf6;
     --text-muted: #c3c8da;
@@ -308,7 +309,8 @@
     background: rgba(0, 0, 0, 0.05);
 }
 
-[data-theme="light"] .top-bar.on-home .wnd-btn { color: #eaecf6; }
+[data-theme="light"] .top-bar.on-home:not(.no-art) .wnd-btn,
+[data-theme="light"] .top-bar.on-game .wnd-btn { color: #eaecf6; }
 
 [data-theme="light"] .wnd-btn:hover {
     color: #000;
@@ -3283,7 +3285,7 @@ input[type=range] {
     cursor: pointer;
     flex-shrink: 0;
     accent-color: var(--accent);
-    --range-off: rgba(255, 255, 255, 0.15);
+    --range-off: color-mix(in srgb, var(--text) 16%, transparent);
 }
 
 input[type=range]:disabled {
@@ -5504,7 +5506,7 @@ input[type=range] {
 
 input[type=range]:hover:not(:disabled),
 input[type=range]:focus-visible:not(:disabled) {
-    --range-off: rgba(255, 255, 255, 0.24);
+    --range-off: color-mix(in srgb, var(--text) 26%, transparent);
 }
 
 .progress-bar-wrap {

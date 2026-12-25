@@ -12,6 +12,7 @@
   import type { LauncherSettings } from './settings'
   import { portal } from './portal'
   import Modal from './components/Modal.svelte'
+  import { gameState } from './games/state.svelte'
 
   let {
     settings,
@@ -236,7 +237,7 @@
   }
 
   function displayName(instanceId: string): string {
-    if (instanceId.startsWith('game:')) return instanceId.slice(5).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())
+    if (instanceId.startsWith('game:')) return gameState.games.find((g) => g.id === instanceId.slice(5))?.name ?? instanceId.slice(5).replace(/-/g, ' ')
     return instanceId.startsWith('version:') ? instanceId.slice('version:'.length) : instanceId
   }
 

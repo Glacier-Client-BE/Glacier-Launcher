@@ -344,11 +344,11 @@
             </div>
             <label class="field">
               <span class="dim">Size {Math.round(place.size * 100)} %</span>
-              <input type="range" min="0.5" max="2" step="0.05" value={place.size} oninput={(e) => setPlace({ size: Number(e.currentTarget.value) })} />
+              <input type="range" min="0.5" max="2" step="0.05" style:--pct="{((place.size - 0.5) / 1.5) * 100}%" value={place.size} oninput={(e) => setPlace({ size: Number(e.currentTarget.value) })} />
             </label>
             <label class="field">
               <span class="dim">Solid {Math.round(place.alpha * 100)} %</span>
-              <input type="range" min="0" max="1" step="0.05" value={place.alpha} oninput={(e) => setPlace({ alpha: Number(e.currentTarget.value) })} />
+              <input type="range" min="0" max="1" step="0.05" style:--pct="{place.alpha * 100}%" value={place.alpha} oninput={(e) => setPlace({ alpha: Number(e.currentTarget.value) })} />
             </label>
             {#if partInfo.canHide}
               <label class="check">

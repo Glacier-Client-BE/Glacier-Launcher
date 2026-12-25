@@ -1806,6 +1806,7 @@
 
   function setEdition(ed: string) {
     if (!settings) return
+    moreOpen = false
     if (settings.Edition === ed) {
       // Choosing the edition already shown goes back to its home.
       if (currentView !== 'home') navigate(() => { currentView = 'home' })
@@ -2272,6 +2273,8 @@
 
   function openPanel(v: View, tab?: string) {
     navigate(() => {
+      // All panels lies over every page, so a page opened from the rail would stay hidden.
+      moreOpen = false
       contentInitialTab = tab ?? ''
       // Track the chain so `goBack` can return to the actual parent panel
       // instead of always falling back to Home. Opening straight from Home
@@ -2321,6 +2324,7 @@
     settingsInitialCategory = 'all'
     refreshJavaClientOptions()
     navigate(() => {
+      moreOpen = false
       currentView = 'home'
     })
   }
@@ -3149,7 +3153,7 @@
     {/if}
   {/snippet}
 
-  <div class="top-bar" class:on-home={currentView === 'home'} class:on-game={currentView === 'game'}>
+  <div class="top-bar" class:on-home={currentView === 'home'} class:no-art={moreOpen || isGames} class:on-game={currentView === 'game'}>
     <div class="tb-left">
       <div id="tb-back" class="tb-slot"></div>
       <div class="view-title-block">

@@ -288,6 +288,7 @@
                         min={s.min ?? 0}
                         max={s.max ?? 100}
                         step={s.step ?? 1}
+                        style:--pct="{((Number(values[s.key]) - (s.min ?? 0)) / ((s.max ?? 100) - (s.min ?? 0))) * 100}%"
                         value={values[s.key]}
                         disabled={running}
                         oninput={(e) => (values[s.key] = e.currentTarget.value)}

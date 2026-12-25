@@ -322,7 +322,7 @@
           <button type="button" class="btn-sm" onclick={load}>Try again</button>
         </div>
       {/if}
-      {#if data && !data.supported}
+      {#if data && !data.supported && gameState.status?.installed}
         <p class="card quiet">This version of the game does not read mods yet. They are kept for later.</p>
       {/if}
 

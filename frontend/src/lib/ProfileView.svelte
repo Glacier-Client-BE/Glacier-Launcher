@@ -270,6 +270,14 @@
         {@render ic('microsoft')} Sign in with Microsoft
       </button>
     </div>
+    <!-- Playtime is counted without an account too. -->
+    <div class="pf-links" role="group" aria-label="Profile links">
+      <button type="button" class="pf-link" onclick={() => onNavigate?.('stats')}>
+        {@render ic('chart-simple')}
+        <span class="pf-link-text"><span>Statistics</span><small>Playtime by day and recent sessions</small></span>
+        {@render ic('chevron-right')}
+      </button>
+    </div>
   {:else}
     <div class="pf-layout">
       <section class="pf-skin" aria-label="Skin">
@@ -682,6 +690,10 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .pf-signin + .pf-links {
+    flex: none;
   }
 
   .pf-links {

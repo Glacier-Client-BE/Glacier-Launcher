@@ -7,6 +7,7 @@
   import Modal from './components/Modal.svelte'
   import GamePackEditor from './games/GamePackEditor.svelte'
   import GameHudPreview, { fileUrl } from './games/GameHudPreview.svelte'
+  import { gameState } from './games/state.svelte'
   import { once, isBusy } from './ui/once'
   import {
     asset,
@@ -498,6 +499,12 @@
         {#if hidden?.count}
           <span class="warn">{hidden.count} {hidden.count === 1 ? 'piece' : 'pieces'} covered by {hidden.by}</span>
         {/if}
+        {#if inUse && pack && !pack.error && pack.subpacks.length}
+          <select class="setting-select" aria-label="Variant of {title(pack)}" value={r.entry?.subpack ?? ''} onchange={(e) => setVariant(at, e.currentTarget.value)}>
+            <option value="">No variant</option>
+            {#each pack.subpacks as s (s.folder)}<option value={s.folder}>{s.name}</option>{/each}
+          </select>
+        {/if}
       {:else}
         <strong>Missing pack</strong>
         <span class="dim">It is in your list but no longer on this PC.</span>
@@ -511,12 +518,6 @@
         <button type="button" class="flat" class:gone={at === used.length - 1} aria-label="Move {pack ? title(pack) : 'missing pack'} down" data-tooltip="Move down" onclick={() => move(at, at + 1)}>
           <i class="fa-solid fa-chevron-down"></i>
         </button>
-      {/if}
-      {#if inUse && pack && !pack.error && pack.subpacks.length}
-        <select class="setting-select" aria-label="Variant of {title(pack)}" value={r.entry?.subpack ?? ''} onchange={(e) => setVariant(at, e.currentTarget.value)}>
-          <option value="">No variant</option>
-          {#each pack.subpacks as s (s.folder)}<option value={s.folder}>{s.name}</option>{/each}
-        </select>
       {/if}
       {#if pack && !pack.isZip && !pack.error}
         <button type="button" class="btn-sm" onclick={() => (editing = pack.folder)}>Edit</button>
@@ -580,7 +581,7 @@
       {#if !data}
         {#if !loadError}<div class="card" aria-busy="true"><p class="dim">Looking for packs</p></div>{/if}
       {:else}
-        {#if !data.supported}
+        {#if !data.supported && gameState.status?.installed}
           <p class="note">This version of the game does not read packs yet. They are kept for later.</p>
         {/if}
         <div class="columns">
@@ -737,10 +738,10 @@
   .bad {
     font-size: 12px;
     line-height: 1.45;
-    color: var(--orange-text, var(--orange));
+    color: var(--warn-text);
   }
   .bad {
-    color: var(--red-text, var(--red));
+    color: var(--danger-text);
   }
   .note {
     display: flex;
@@ -828,8 +829,10 @@
     gap: 8px;
     margin-left: auto;
   }
-  .controls select {
-    max-width: 160px;
+  .text select {
+    align-self: flex-start;
+    max-width: 200px;
+    margin-top: 6px;
   }
   .flat {
     display: grid;
