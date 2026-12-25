@@ -87,7 +87,7 @@
   import { look, moodNow } from './lib/games/look.svelte'
   import { systemCheck } from './lib/systemCheck.svelte'
   import ClientUpdateBadge from './lib/ClientUpdateBadge.svelte'
-  import { t } from './lib/i18n'
+  import { t, LANGUAGES } from './lib/i18n'
   import type { BedrockInstance, JavaInstance, SavedServer } from './lib/settings'
   import { describeInstance, instanceColor, instanceInitials, loaderMeta } from './lib/javaInstances'
 
@@ -2093,6 +2093,17 @@
   // once this fires, since `setLanguage` writes a shared `$state`.
   $effect(() => {
     setLanguage(settings?.Language ?? 'en')
+  })
+
+  // The very first start speaks the language of Windows, if Glacier knows it.
+  let languageGuessed = false
+  $effect(() => {
+    if (!settings || languageGuessed) return
+    languageGuessed = true
+    if (settings.OnboardingCompleted || settings.Language !== 'en') return
+    const wanted = navigator.language.toLowerCase().split('-')[0]
+    const code = wanted === 'tl' ? 'fil' : wanted
+    if (code !== 'en' && LANGUAGES.some((l) => l.code === code)) saveSettings({ ...settings, Language: code })
   })
 
   $effect(() => {
