@@ -192,6 +192,17 @@ A fourth side next to Bedrock, Java and Horizon, for games by Glacier Production
 - **Needs the game:** `--info` has to print `mod_api` and `pack_format`; the launcher runs it only when both words are in the program. Until the game reads packs and mods, the launcher keeps them and says so.
 - **Needs you:** a public place for the downloads. The game's repository is private, and a launcher must not carry a token.
 
+### Phase 6: 2026-12-25, same branch, not pushed
+
+- **Languages:** the whole interface in all ten. Screens keep plain English text; `frontend/i18n-plugin.mjs` wraps it when the app is built and `frontend/src/lib/i18n/<language>.json` holds the translations (2,099 texts). `node scripts/i18n.mjs` lists what is missing after a text changed; a missing one shows in English. Still English: error messages from the backend, release notes, descriptions from Modrinth and CurseForge. Written by Claude, not read by native speakers.
+- **Modpacks:** an instance from a modpack offers the newer version. Everything is downloaded and checked first, then swapped, and undone if that fails. Own mods and worlds stay.
+- **Tokens** in `settings.json` are encrypted by Windows for this user. Existing files are converted on the first start. An older launcher then asks for a new sign-in.
+- **Dialogs** keep the keyboard focus inside and give it back. Resetting the skin asks first.
+- **Glacier Games:** mods with scripts show their rights and start switched off; packs use `ui/more.css`, as the game now wants it.
+- **Clean-up:** 24 backend commands without a caller removed. Signed out, the home card has no empty column any more.
+- **Measured:** 400 mods show in under a second and scroll smoothly, so no list needed more work.
+- **Left out:** an account per Java instance (the launch ignores the choice so far), editing a sync pack, undoing a sync conflict choice.
+
 ## 1. Where things stand (before Phase 1)
 
 There are two diverged copies of the launcher, and neither is complete:

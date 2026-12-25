@@ -8,6 +8,7 @@
 //! `gl_persistence`'s versioned envelope.
 
 pub mod notifications;
+mod seal;
 pub mod themes;
 pub mod user_error;
 
@@ -859,17 +860,28 @@ fn load_from_disk(path: &Path, legacy_path: &Path) -> gl_persistence::Result<Lau
     let backup = backup_path(path);
     match gl_persistence::load::<LauncherSettings>(path) {
         Ok(Some(envelope)) => {
-            // Known good, so it becomes the copy to fall back on. Best effort.
-            let _ = gl_persistence::save(&backup, SETTINGS_SCHEMA_VERSION, &envelope.data);
-            return Ok(envelope.data);
+            let mut in_the_open = false;
+            let settings = with_secrets(&envelope.data, |text| {
+                in_the_open |= seal::is_open(text);
+                seal::open(text)
+            })?;
+            if in_the_open {
+                // Written before secrets were encrypted. The old copy goes too.
+                write_to_disk(path, &settings)?;
+            } else {
+                // Known good, so it becomes the copy to fall back on. Best effort.
+                let _ = gl_persistence::save(&backup, SETTINGS_SCHEMA_VERSION, &envelope.data);
+            }
+            return Ok(settings);
         }
         // Never written yet, or deleted on purpose to start over.
         Ok(None) => {}
         // Unreadable JSON was moved aside as `.corrupt`; use the last good copy.
         Err(gl_persistence::PersistError::Json(_)) => {
             if let Ok(Some(envelope)) = gl_persistence::load::<LauncherSettings>(&backup) {
-                write_to_disk(path, &envelope.data)?;
-                return Ok(envelope.data);
+                let settings = with_secrets(&envelope.data, seal::open)?;
+                write_to_disk(path, &settings)?;
+                return Ok(settings);
             }
         }
         // A locked file must not look like "no settings", or the next change
@@ -898,11 +910,35 @@ fn load_from_disk(path: &Path, legacy_path: &Path) -> gl_persistence::Result<Lau
 }
 
 fn write_to_disk(path: &Path, settings: &LauncherSettings) -> gl_persistence::Result<()> {
-    gl_persistence::save(path, SETTINGS_SCHEMA_VERSION, settings)?;
+    let sealed = &with_secrets(settings, seal::seal)?;
+    gl_persistence::save(path, SETTINGS_SCHEMA_VERSION, sealed)?;
     // The copy follows every save: an older one would keep the tokens of an
     // account that has signed out, and could sign it back in. Best effort.
-    let _ = gl_persistence::save(&backup_path(path), SETTINGS_SCHEMA_VERSION, settings);
+    let _ = gl_persistence::save(&backup_path(path), SETTINGS_SCHEMA_VERSION, sealed);
     Ok(())
+}
+
+/// The settings with every token and key passed through `change`, those inside
+/// the account list included.
+fn with_secrets(
+    settings: &LauncherSettings,
+    mut change: impl FnMut(&str) -> String,
+) -> gl_persistence::Result<LauncherSettings> {
+    fn walk(value: &mut Value, secret: bool, change: &mut impl FnMut(&str) -> String) {
+        match value {
+            Value::String(text) if secret => *text = change(text),
+            Value::Array(items) => items.iter_mut().for_each(|v| walk(v, secret, change)),
+            Value::Object(map) => {
+                for (key, v) in map {
+                    walk(v, is_secret_key(key), change);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut all = serde_json::to_value(settings)?;
+    walk(&mut all, false, &mut change);
+    Ok(serde_json::from_value(all)?)
 }
 
 fn default_true_setting() -> bool {
@@ -1058,6 +1094,41 @@ mod tests {
             after.xbox_live_refresh_token,
             before.xbox_live_refresh_token
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn no_token_lies_readable_on_disk_and_old_files_are_sealed_on_first_read() {
+        let dir = std::env::temp_dir().join(format!("gl-settings-seal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, legacy) = (dir.join("settings.json"), dir.join("legacy.json"));
+        let on_disk = || {
+            let read = |p: &Path| std::fs::read_to_string(p).unwrap();
+            read(&path) + &read(&backup_path(&path))
+        };
+        // As the versions before wrote it, with a copy beside it.
+        for p in [&path, &backup_path(&path)] {
+            gl_persistence::save(p, SETTINGS_SCHEMA_VERSION, &signed_in()).unwrap();
+        }
+        assert!(on_disk().contains("SECRET"));
+        assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
+        assert!(!on_disk().contains("SECRET"));
+        assert_eq!(load_from_disk(&path, &legacy).unwrap(), signed_in());
+
+        // From another PC: everything but the sign-in still counts.
+        let foreign = with_secrets(&signed_in(), |t| {
+            if t.is_empty() {
+                String::new()
+            } else {
+                "dpapi:00ff".into()
+            }
+        });
+        gl_persistence::save(&path, SETTINGS_SCHEMA_VERSION, &foreign.unwrap()).unwrap();
+        let read = load_from_disk(&path, &legacy).unwrap();
+        assert_eq!(read.java_access_token, "");
+        assert_eq!(read.edition, signed_in().edition);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
