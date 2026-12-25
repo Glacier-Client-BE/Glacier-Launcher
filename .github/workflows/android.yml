@@ -13,6 +13,8 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
+  # Without this the program inside the APK is about 100 MB of names.
+  CARGO_PROFILE_DEV_STRIP: symbols
   CARGO_TERM_COLOR: always
 
 jobs:
