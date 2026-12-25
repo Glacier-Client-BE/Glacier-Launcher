@@ -13,5 +13,8 @@ thiserror.workspace = true
 tracing.workspace = true
 tokio.workspace = true
 
+[target.'cfg(not(windows))'.dependencies]
+tokio = { version = "1", features = ["process"] }
+
 [target.'cfg(windows)'.dependencies]
 trash = { version = "5", default-features = false, features = ["coinit_apartmentthreaded"] }

@@ -474,7 +474,7 @@ fn shortcut_ext() -> Result<&'static str, String> {
 
 #[cfg(windows)]
 fn run_powershell(script: &str, envs: &[(&str, String)]) -> Result<String, String> {
-    use std::os::windows::process::CommandExt as _;
+    use gl_persistence::CommandExt as _;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = std::process::Command::new("powershell.exe");
     command

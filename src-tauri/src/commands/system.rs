@@ -529,7 +529,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Runs a PowerShell snippet hidden and returns stdout. Err carries stderr.
 fn ps_output(script: &str) -> Result<String, String> {
-    use std::os::windows::process::CommandExt;
+    use gl_persistence::CommandExt;
     let out = std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .creation_flags(CREATE_NO_WINDOW)
@@ -623,7 +623,7 @@ impl SystemProbe for WindowsProbe {
     }
 
     fn is_elevated(&self) -> bool {
-        use std::os::windows::process::CommandExt;
+        use gl_persistence::CommandExt;
         // `net session` succeeds only for an elevated token.
         std::process::Command::new("net")
             .arg("session")
@@ -676,7 +676,7 @@ fn ps_encoded(script: &str) -> String {
 /// travels on the command line, never through a file: another program running
 /// as this user could swap a temp file before the elevated process reads it.
 fn run_elevated_ps(script: &str) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
+    use gl_persistence::CommandExt;
     let outer = format!(
         "$p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand','{}'); exit $p.ExitCode",
         ps_encoded(script)
@@ -714,7 +714,7 @@ pub fn open_minecraft_store_page(preview: bool) -> Result<(), String> {
 }
 
 fn open_with_shell(target: &str) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
+    use gl_persistence::CommandExt;
     std::process::Command::new("explorer.exe")
         .arg(target)
         .creation_flags(CREATE_NO_WINDOW)

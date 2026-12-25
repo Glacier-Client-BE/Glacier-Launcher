@@ -78,7 +78,7 @@ fn kill_process_tree(pid: u32) {
 }
 
 #[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
+use gl_persistence::CommandExt;
 
 /// Wakes a Java launch that is still downloading or repairing, so Stop ends it
 /// before the game starts.

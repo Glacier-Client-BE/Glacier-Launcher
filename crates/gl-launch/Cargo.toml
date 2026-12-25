@@ -7,6 +7,7 @@ authors.workspace = true
 description = "Full-pipeline game launch orchestration (Java Edition process spawn + arg resolution, Bedrock package resolution/activation) built on top of gl-java's arg-builder and gl-injection's process helpers"
 
 [dependencies]
+gl-persistence = { path = "../gl-persistence" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

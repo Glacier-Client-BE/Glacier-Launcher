@@ -49,16 +49,19 @@ pub fn same_volume(a: &Path, b: &Path) -> bool {
 
 /// Is `path` a junction/reparse point (used to detect "already linked").
 pub fn is_junction(path: &Path) -> bool {
-    if let Ok(meta) = std::fs::symlink_metadata(path) {
-        // Windows reparse points (junctions included) set this attribute.
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-    } else {
-        false
-    }
+    std::fs::symlink_metadata(path).is_ok_and(|meta| gl_persistence::is_link(&meta))
 }
 
+/// Elsewhere a plain symlink does what a junction does.
+#[cfg(unix)]
+fn create_junction(link_path: &Path, target_dir: &Path) -> Result<()> {
+    if let Some(parent) = link_path.parent() {
+        std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+    }
+    std::os::unix::fs::symlink(target_dir, link_path).map_err(io_err(link_path))
+}
+
+#[cfg(windows)]
 fn create_junction(link_path: &Path, target_dir: &Path) -> Result<()> {
     if let Some(parent) = link_path.parent() {
         std::fs::create_dir_all(parent).map_err(io_err(parent))?;

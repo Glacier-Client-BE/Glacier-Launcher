@@ -667,7 +667,7 @@ fn lan_address() -> Option<std::net::IpAddr> {
 fn hide_window(cmd: &mut Command) {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
+        use gl_persistence::CommandExt;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     #[cfg(not(windows))]

@@ -1,6 +1,22 @@
 //! Atomic JSON persistence with corrupt-file quarantine and schema versioning
 //! (JsonStore.cs equivalent).
 
+#[cfg(windows)]
+pub use std::os::windows::process::CommandExt;
+
+/// Stands in for the Windows trait, so hiding a console window reads the same
+/// everywhere. Elsewhere there is no window to hide.
+#[cfg(not(windows))]
+pub trait CommandExt {
+    fn creation_flags(&mut self, _flags: u32) -> &mut Self {
+        self
+    }
+}
+#[cfg(not(windows))]
+impl CommandExt for std::process::Command {}
+#[cfg(not(windows))]
+impl CommandExt for tokio::process::Command {}
+
 mod recycle;
 pub use recycle::{is_link, recycle};
 

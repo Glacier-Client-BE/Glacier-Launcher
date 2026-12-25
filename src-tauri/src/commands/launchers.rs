@@ -18,7 +18,7 @@
 
 use gl_clients::lunar_badlion::{self, LunarBadlionInfo};
 #[cfg(windows)]
-use std::os::windows::process::CommandExt as _;
+use gl_persistence::CommandExt as _;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 

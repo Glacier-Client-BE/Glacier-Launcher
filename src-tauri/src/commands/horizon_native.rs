@@ -17,7 +17,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 #[cfg(windows)]
-use std::os::windows::process::CommandExt as _;
+use gl_persistence::CommandExt as _;
 
 use super::launchers::{
     begin_horizon_op, fetch_releases_cached, horizon_game_dir, horizon_layout, official_choice_file,

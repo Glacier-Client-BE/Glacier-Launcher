@@ -183,7 +183,7 @@ fn java_part(search: &gl_java::JavaSearch) -> Part {
     cmd.arg("-version");
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
+        use gl_persistence::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     match cmd.output() {

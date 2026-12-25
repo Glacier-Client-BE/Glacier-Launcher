@@ -20,7 +20,6 @@ tauri-build = { version = "2.6.3", features = [] }
 [dependencies]
 serde_json.workspace = true
 serde.workspace = true
-winreg = "0.52"
 minisign-verify = "0.3"
 toml = "0.8"
 sha1 = "0.10"
@@ -56,6 +55,9 @@ gl-sync = { path = "../crates/gl-sync" }
 gl-games = { path = "../crates/gl-games" }
 tauri-plugin-deep-link = "2.4.10"
 tauri-plugin-single-instance = "2.4.4"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
 
 [dev-dependencies]
 tempfile = "3"

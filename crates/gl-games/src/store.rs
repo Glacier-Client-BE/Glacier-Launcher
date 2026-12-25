@@ -243,7 +243,7 @@ fn run_info(exe: &Path) -> Option<Info> {
         .stderr(Stdio::null());
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt as _;
+        use gl_persistence::CommandExt as _;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut child = command.spawn().ok()?;

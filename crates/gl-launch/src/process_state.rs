@@ -311,7 +311,7 @@ impl ProcessRegistry {
 
 #[cfg(target_os = "windows")]
 fn kill_process_tree(pid: u32) {
-    use std::os::windows::process::CommandExt;
+    use gl_persistence::CommandExt;
     let _ = std::process::Command::new("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW

@@ -21,7 +21,7 @@
 use std::fs::File;
 use std::io::Read as _;
 #[cfg(windows)]
-use std::os::windows::process::CommandExt as _;
+use gl_persistence::CommandExt as _;
 use std::path::Path;
 use std::process::Command as StdCommand;
 #[cfg(windows)]

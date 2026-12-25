@@ -608,7 +608,7 @@ pub async fn game_launch(
         .stderr(Stdio::piped());
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt as _;
+        use gl_persistence::CommandExt as _;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut child = command
