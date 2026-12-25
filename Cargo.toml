@@ -37,7 +37,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # Optimization profiles for faster compilation speed
 [profile.release]
 opt-level = 2         # Fast execution speed without slow max-optimization passes
-lto = true            # Smaller program: unused and repeated code goes across all crates
+lto = "thin"          # Smaller program; full LTO takes over an hour on a slow PC
 codegen-units = 1     # One unit, for the same reason; builds take longer
 panic = "abort"       # Removes unwind tables to reduce binary size and link overhead
 strip = true          # Automatically strips debug symbols during build

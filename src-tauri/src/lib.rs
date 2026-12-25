@@ -6,12 +6,9 @@ use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        // Must be the first plugin registered (Tauri's own requirement) -
-        // it's what makes a second `glacier://...` launch hand the URL to
-        // *this* already-running process instead of spawning a duplicate
-        // one (which would then fight the first over settings.json, the
-        // downloads dir, etc.).
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             // `argv` is the second process's own command line: a glacier:// URL,
             // or a CLI `play <id>` (mapped to a deep link in `cli`).
@@ -25,6 +22,26 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(
+            // QOL: global (system-wide) quick-launch hotkey. The handler
+            // only acts on the key-down edge (`ShortcutState::Pressed`) -
+            // without that check it fires again on release too, which would
+            // double-trigger launch on every press.
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() != tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        return;
+                    }
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.show();
+                        let _ = window.unminimize();
+                        let _ = window.set_focus();
+                    }
+                    let _ = app.emit("quick-launch-hotkey", ());
+                })
+                .build(),
+        );
+    builder
         .invoke_handler(tauri::generate_handler![
             commands::settings::get_settings,
             commands::settings::patch_settings,
@@ -465,25 +482,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(
-            // QOL: global (system-wide) quick-launch hotkey. The handler
-            // only acts on the key-down edge (`ShortcutState::Pressed`) -
-            // without that check it fires again on release too, which would
-            // double-trigger launch on every press.
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() != tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        return;
-                    }
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
-                    let _ = app.emit("quick-launch-hotkey", ());
-                })
-                .build(),
-        )
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -540,6 +538,7 @@ pub fn run() {
             // Best-effort - a stale/now-invalid combo (or one already taken
             // by another app) shouldn't stop the launcher from starting.
             let startup_settings = gl_settings::load().ok();
+            #[cfg(desktop)]
             if let Some(settings) = &startup_settings {
                 if !settings.quick_launch_hotkey.is_empty() {
                     use tauri_plugin_global_shortcut::GlobalShortcutExt;
@@ -676,6 +675,7 @@ pub fn run() {
                 let _ = window.show();
             }
 
+            #[cfg(desktop)]
             setup_tray(app.handle())?;
             commands::settings::forward_changes(app.handle().clone());
 
@@ -732,6 +732,10 @@ fn tray_recent_instances(app: &tauri::AppHandle) -> Vec<(String, String)> {
         .collect()
 }
 
+#[cfg(mobile)]
+pub(crate) fn refresh_tray_menu(_app: &tauri::AppHandle) {}
+
+#[cfg(desktop)]
 fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 
@@ -765,6 +769,7 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<ta
 
 /// Rebuilds the tray menu so its quick-launch entries reflect the current
 /// recent-instance list. Called after a successful Java launch.
+#[cfg(desktop)]
 pub(crate) fn refresh_tray_menu(app: &tauri::AppHandle) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
@@ -777,6 +782,7 @@ pub(crate) fn refresh_tray_menu(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::tray::TrayIconBuilder;
 

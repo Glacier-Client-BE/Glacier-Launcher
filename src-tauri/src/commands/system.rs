@@ -159,15 +159,20 @@ fn exports_dir() -> PathBuf {
 /// choice to settings so it's restored at the next startup.
 #[tauri::command]
 pub fn set_quick_launch_hotkey(app: AppHandle, combo: String) -> Result<(), String> {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
-    let manager = app.global_shortcut();
-    manager.unregister_all().map_err(|e| e.to_string())?;
-    if !combo.is_empty() {
-        manager
-            .register(combo.as_str())
-            .map_err(|e| format!("couldn't register '{combo}': {e}"))?;
+        let manager = app.global_shortcut();
+        manager.unregister_all().map_err(|e| e.to_string())?;
+        if !combo.is_empty() {
+            manager
+                .register(combo.as_str())
+                .map_err(|e| format!("couldn't register '{combo}': {e}"))?;
+        }
     }
+    #[cfg(mobile)]
+    let _ = app;
 
     gl_settings::update(|s| s.quick_launch_hotkey = combo)
         .map(|_| ())
@@ -542,10 +547,12 @@ fn ps_output(script: &str) -> Result<String, String> {
     }
 }
 
+#[cfg(windows)]
 fn reg_u32(hive: &winreg::RegKey, path: &str, name: &str) -> Option<u32> {
     hive.open_subkey(path).ok()?.get_value::<u32, _>(name).ok()
 }
 
+#[cfg(windows)]
 fn reg_string(hive: &winreg::RegKey, path: &str, name: &str) -> Option<String> {
     hive.open_subkey(path)
         .ok()?
@@ -563,6 +570,7 @@ pub(crate) fn developer_mode_on() -> bool {
 
 struct WindowsProbe;
 
+#[cfg(windows)]
 impl SystemProbe for WindowsProbe {
     fn vc_runtime_x64_installed(&self) -> bool {
         let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
@@ -642,6 +650,33 @@ impl SystemProbe for WindowsProbe {
             .map(|l| l.trim().to_string())
             .filter(|l| !l.is_empty())
             .collect())
+    }
+}
+
+#[cfg(not(windows))]
+impl SystemProbe for WindowsProbe {
+    fn vc_runtime_x64_installed(&self) -> bool {
+        false
+    }
+
+    fn appx_installed(&self, _package_name: &str) -> bool {
+        false
+    }
+
+    fn webview2_installed(&self) -> bool {
+        false
+    }
+
+    fn developer_mode_enabled(&self) -> bool {
+        false
+    }
+
+    fn is_elevated(&self) -> bool {
+        false
+    }
+
+    fn defender_exclusion_paths(&self) -> Result<Vec<String>, String> {
+        Err("This only works on Windows.".into())
     }
 }
 

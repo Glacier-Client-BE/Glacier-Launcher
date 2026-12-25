@@ -1681,6 +1681,7 @@ dependencies = [
  "gl-clients",
  "gl-injection",
  "gl-java",
+ "gl-persistence",
  "notify",
  "serde",
  "serde_json",

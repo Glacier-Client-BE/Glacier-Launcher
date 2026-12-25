@@ -222,6 +222,7 @@ pub fn mark_exited(app: &AppHandle, session: u64, code: Option<i32>) {
 /// buffer, so it is safe to call before, during or long after a launch.
 pub fn open_window(app: &AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
+        #[cfg(desktop)]
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();

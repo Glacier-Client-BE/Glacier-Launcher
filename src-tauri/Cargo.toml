@@ -25,11 +25,10 @@ toml = "0.8"
 sha1 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 log = "0.4"
-tauri = { version = "2.11.3", features = ["protocol-asset", "tray-icon"] }
+tauri = { version = "2.11.3", features = ["protocol-asset"] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
-tauri-plugin-global-shortcut = "2"
 tokio.workspace = true
 reqwest.workspace = true
 base64 = "0.22"
@@ -54,10 +53,15 @@ gl-launch = { path = "../crates/gl-launch" }
 gl-sync = { path = "../crates/gl-sync" }
 gl-games = { path = "../crates/gl-games" }
 tauri-plugin-deep-link = "2.4.10"
-tauri-plugin-single-instance = "2.4.4"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
+
+# A phone has no tray, global shortcuts or second copy of an app.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2.11.3", features = ["protocol-asset", "tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2.4.4"
 
 [dev-dependencies]
 tempfile = "3"
