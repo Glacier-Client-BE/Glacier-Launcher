@@ -18,9 +18,17 @@ const devInvokeShim = {
   },
 }
 
+/** WebView2 reads woff2, so the TrueType copies of the icon fonts stay out. */
+const woff2Only = {
+  name: 'woff2-only',
+  enforce: 'pre' as const,
+  transform: (code: string, id: string) =>
+    /fontawesome.*\.css/.test(id) ? code.replace(/,\s*url\([^)]*\.ttf[^)]*\)\s*format\((["'])truetype\1\)/g, '') : undefined,
+}
+
 export default defineConfig({
   // Here and not in svelte.config.js, so that svelte-check sees the screens as written.
-  plugins: [devInvokeShim, svelte({ preprocess: [i18n()] })],
+  plugins: [woff2Only, devInvokeShim, svelte({ preprocess: [i18n()] })],
   clearScreen: false,
   build: {
     target: 'es2022',

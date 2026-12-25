@@ -3,7 +3,6 @@
 
 pub mod catalog;
 pub mod mods;
-mod originals;
 pub mod packs;
 pub mod release;
 pub mod saves;

@@ -828,13 +828,24 @@ pub fn game_pack_remove(game: String, folder: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn game_pack_create(
+    app: tauri::AppHandle,
     game: String,
     name: String,
     description: String,
     with_originals: bool,
 ) -> Result<packs::Pack, String> {
-    let (_, paths, _lock) = edit_data(&game)?;
-    packs::create(&paths.data, &cache(), &name, &description, with_originals)
+    let (spec, paths, _lock) = edit_data(&game)?;
+    // The pictures the interface already carries, so they are in the program once.
+    let mut originals = Vec::new();
+    for piece in spec.packs.pieces.iter().filter(|_| with_originals) {
+        let path = format!("games/{}/ui/{}.png", spec.id, piece.name);
+        let asset = app
+            .asset_resolver()
+            .get(path)
+            .ok_or("The pictures of the game are missing from Glacier.")?;
+        originals.push((piece.name.clone(), asset.bytes));
+    }
+    packs::create(&paths.data, &cache(), &name, &description, &originals)
 }
 
 #[tauri::command(async)]

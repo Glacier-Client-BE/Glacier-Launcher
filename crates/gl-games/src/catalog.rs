@@ -228,7 +228,6 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::originals::ORIGINALS;
 
     #[test]
     fn the_shipped_catalogue_is_complete() {
@@ -249,11 +248,14 @@ mod tests {
     #[test]
     fn the_piece_sizes_match_the_originals() {
         let pieces = &builtin()[0].packs.pieces;
-        assert_eq!(pieces.len(), ORIGINALS.len());
-        for (piece, (name, bytes)) in pieces.iter().zip(ORIGINALS) {
-            assert_eq!(piece.name, name);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../frontend/public/games/lost-in-the-forest/ui");
+        assert_eq!(pieces.len(), 18);
+        for piece in pieces {
+            let name = &piece.name;
+            let bytes = std::fs::read(dir.join(format!("{name}.png"))).unwrap();
             assert_eq!(
-                crate::packs::png_size(bytes),
+                crate::packs::png_size(&bytes),
                 Some((piece.w, piece.h)),
                 "{name}"
             );

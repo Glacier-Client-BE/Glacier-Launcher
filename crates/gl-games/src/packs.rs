@@ -9,7 +9,6 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::catalog::{PackSpec, Piece};
-use crate::originals::ORIGINALS;
 use crate::zipsafe::{self, safe_part, Bundle, PACKS};
 use crate::{say, write_bytes, write_json};
 
@@ -431,7 +430,7 @@ pub fn create(
     cache: &Path,
     name: &str,
     description: &str,
-    with_originals: bool,
+    originals: &[(String, Vec<u8>)],
 ) -> Result<Pack, String> {
     check_text(name, description)?;
     let parent = dir(data);
@@ -450,7 +449,7 @@ pub fn create(
             },
         });
         write_json(&staged.join(MANIFEST), &manifest)?;
-        for (piece, bytes) in ORIGINALS.iter().filter(|_| with_originals) {
+        for (piece, bytes) in originals {
             // Beside `ui`: all of them together are more than the game has room for,
             // and a pack should hold only what it changes.
             std::fs::create_dir_all(staged.join(ORIGINALS_DIR))
@@ -830,6 +829,19 @@ mod tests {
     use super::*;
     use crate::testing::{png, write, zip};
 
+    fn originals() -> Vec<(String, Vec<u8>)> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../frontend/public/games/lost-in-the-forest/ui");
+        spec()
+            .pieces
+            .iter()
+            .map(|p| {
+                let file = dir.join(format!("{}.png", p.name));
+                (p.name.clone(), std::fs::read(file).unwrap())
+            })
+            .collect()
+    }
+
     fn spec() -> &'static PackSpec {
         &crate::catalog::builtin()[0].packs
     }
@@ -860,7 +872,7 @@ mod tests {
     #[test]
     fn create_edit_export_and_import_again() {
         let e = env();
-        let pack = create(&e.data, &e.cache, "My: pack", "", true).unwrap();
+        let pack = create(&e.data, &e.cache, "My: pack", "", &originals()).unwrap();
         assert_eq!((pack.folder.as_str(), pack.version), ("My pack", [1, 0, 0]));
         assert!(pack.files.is_empty());
         assert_eq!(
@@ -991,7 +1003,7 @@ mod tests {
     #[test]
     fn missing_keys_stay_missing_and_a_variant_lies_on_top() {
         let e = env();
-        let pack = create(&e.data, &e.cache, "p", "", false).unwrap();
+        let pack = create(&e.data, &e.cache, "p", "", &[]).unwrap();
         let root = dir(&e.data).join("p");
         write(
             &root.join(CSS_FILE),
