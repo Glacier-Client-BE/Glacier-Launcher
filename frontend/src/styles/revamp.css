@@ -1212,6 +1212,9 @@ select {
 }
 
 /* The launch control keeps the board's single accent surface. */
+/* Signed out there is no skin beside it. */
+.home-hero-right:first-child { padding-left: 22px; }
+
 .home-hero-right .btn-row {
     display: flex;
     flex-wrap: wrap;

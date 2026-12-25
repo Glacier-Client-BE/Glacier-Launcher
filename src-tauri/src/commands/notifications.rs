@@ -39,11 +39,6 @@ pub fn add_notification(
 }
 
 #[tauri::command]
-pub fn mark_notification_read(state: State<'_, AppState>, id: String) {
-    state.notifications.mark_read(&id);
-}
-
-#[tauri::command]
 pub fn mark_all_notifications_read(state: State<'_, AppState>) {
     state.notifications.mark_all_read();
 }

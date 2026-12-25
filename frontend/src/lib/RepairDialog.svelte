@@ -3,7 +3,6 @@
   import { invoke } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
   import Modal from './components/Modal.svelte'
-  import { dialogFocus } from './CrashFixDialog.svelte'
 
   type Part = {
     id: string
@@ -150,7 +149,7 @@
   closeOnBackdrop={working !== 'repair'}
   onClose={close}
 >
-  <div class="wrap" bind:this={body} tabindex="-1" use:dialogFocus aria-busy={working !== null}>
+  <div class="wrap" bind:this={body} tabindex="-1" aria-busy={working !== null}>
     <div class="scroll">
       {#if working}
         <div class="progress">

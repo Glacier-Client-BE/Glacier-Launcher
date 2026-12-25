@@ -1,7 +1,6 @@
 use gl_download::DownloadRequest;
 use gl_java::{
     EffectiveLaunchConfig, GlobalJavaDefaults, InstanceSettings, JavaInstance, JavaVersion,
-    ModLoaderKind,
 };
 use gl_modpack::models::ModpackPlan;
 use tauri::{AppHandle, Emitter, State};
@@ -371,25 +370,6 @@ pub async fn create_java_instance_from_template(
         .map_err(|e| e.to_string())
 }
 
-/// Sets an instance's extra JVM args directly, or applies a built-in preset
-/// by id — pass `preset` to record which built-in preset these args came
-/// from (or `None` for "custom"). Used by the JVM-args-preset dropdown in
-/// instance settings.
-#[tauri::command]
-pub async fn set_instance_jvm_args(
-    state: State<'_, AppState>,
-    id: String,
-    extra_jvm_args: Vec<String>,
-    preset: Option<String>,
-) -> Result<(), String> {
-    let svc = state
-        .java_instances
-        .lock()
-        .map_err(|_| "java instance service lock poisoned".to_string())?;
-    svc.set_instance_jvm_args(&id, extra_jvm_args, preset)
-        .map_err(|e| e.to_string())
-}
-
 /// Applies a built-in JVM-args preset by id (looking up its args), following
 /// the exact `set_instance_jvm_args` path. A convenience wrapper so the
 /// frontend dropdown doesn't need to know the preset's arg list itself.
@@ -586,25 +566,6 @@ pub async fn reset_instance_setting(
         _ => {}
     }
     svc.set_instance_settings(&id, settings)
-        .map_err(|e| e.to_string())
-}
-
-/// Sets (or clears, with `loader: None`) an instance's configured mod
-/// loader. Does not install anything itself — Phase 2's loader installer
-/// commands call this once install succeeds.
-#[tauri::command]
-pub async fn set_instance_loader(
-    state: State<'_, AppState>,
-    id: String,
-    loader: Option<ModLoaderKind>,
-    loader_version: Option<String>,
-    loader_profile_id: Option<String>,
-) -> Result<(), String> {
-    let svc = state
-        .java_instances
-        .lock()
-        .map_err(|_| "java instance service lock poisoned".to_string())?;
-    svc.set_instance_loader(&id, loader, loader_version, loader_profile_id)
         .map_err(|e| e.to_string())
 }
 

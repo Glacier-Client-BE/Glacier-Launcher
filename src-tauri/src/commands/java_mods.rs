@@ -10,7 +10,6 @@
 
 use gl_download::DownloadRequest;
 use gl_java::mod_analyzer::{self, ModInfo, ModReport};
-use gl_java::mod_loader;
 use gl_java::{mod_provenance, ModProvenance, ModSource};
 use gl_modpack::models::MrVersion;
 use gl_modpack::ModrinthClient;
@@ -26,22 +25,6 @@ fn instance_mods_dir(state: &State<'_, AppState>, instance_id: &str) -> Result<P
         .lock()
         .map_err(|_| "java instance service lock poisoned".to_string())?;
     Ok(svc.path_for_instance(instance_id, "mods"))
-}
-
-fn instance_versions_dir(state: &State<'_, AppState>) -> Result<PathBuf, String> {
-    let svc = state
-        .java_instances
-        .lock()
-        .map_err(|_| "java instance service lock poisoned".to_string())?;
-    Ok(svc.root_dir().join("versions"))
-}
-
-fn java_root_dir(state: &State<'_, AppState>) -> Result<PathBuf, String> {
-    let svc = state
-        .java_instances
-        .lock()
-        .map_err(|_| "java instance service lock poisoned".to_string())?;
-    Ok(svc.root_dir().to_path_buf())
 }
 
 fn instance_dir(state: &State<'_, AppState>, instance_id: &str) -> Result<PathBuf, String> {
@@ -135,10 +118,6 @@ fn game_in_version_id(id: &str) -> String {
     id.split("-forge").next().unwrap_or(id).to_string()
 }
 
-fn runtimes_root(_state: &State<'_, AppState>) -> Result<PathBuf, String> {
-    Ok(super::runtimes_dir())
-}
-
 #[tauri::command]
 pub async fn list_java_mods(
     state: State<'_, AppState>,
@@ -187,94 +166,6 @@ pub async fn open_java_mods_folder(
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn install_fabric_loader(
-    state: State<'_, AppState>,
-    minecraft_version: String,
-    loader_version: Option<String>,
-) -> Result<String, String> {
-    let versions_dir = instance_versions_dir(&state)?;
-    let client = state.http.clone();
-    mod_loader::install_fabric(
-        &client,
-        &versions_dir,
-        &minecraft_version,
-        loader_version.as_deref(),
-    )
-    .await
-    .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn install_quilt_loader(
-    state: State<'_, AppState>,
-    minecraft_version: String,
-    loader_version: Option<String>,
-) -> Result<String, String> {
-    let versions_dir = instance_versions_dir(&state)?;
-    let client = state.http.clone();
-    mod_loader::install_quilt(
-        &client,
-        &versions_dir,
-        &minecraft_version,
-        loader_version.as_deref(),
-    )
-    .await
-    .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn download_forge_installer(
-    state: State<'_, AppState>,
-    minecraft_version: String,
-    forge_version: Option<String>,
-    instance_id: Option<String>,
-) -> Result<String, String> {
-    let root_dir = java_root_dir(&state)?;
-    let client = state.http.clone();
-    let path = mod_loader::download_forge_installer(
-        &client,
-        &root_dir,
-        &minecraft_version,
-        forge_version.as_deref(),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-
-    if let Some(instance_id) = instance_id {
-        let target_dir = instance_dir(&state, &instance_id)?;
-        let runtimes_root = runtimes_root(&state)?;
-        mod_loader::run_loader_installer(&path, &target_dir, &runtimes_root)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-
-    Ok(path.to_string_lossy().into_owned())
-}
-
-#[tauri::command]
-pub async fn download_neoforge_installer(
-    state: State<'_, AppState>,
-    minecraft_version: String,
-    instance_id: Option<String>,
-) -> Result<String, String> {
-    let root_dir = java_root_dir(&state)?;
-    let client = state.http.clone();
-    let path = mod_loader::download_neoforge_installer(&client, &root_dir, &minecraft_version)
-        .await
-        .map_err(|e| e.to_string())?;
-
-    if let Some(instance_id) = instance_id {
-        let target_dir = instance_dir(&state, &instance_id)?;
-        let runtimes_root = runtimes_root(&state)?;
-        mod_loader::run_loader_installer(&path, &target_dir, &runtimes_root)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-
-    Ok(path.to_string_lossy().into_owned())
 }
 
 // ── Modrinth browse/install (feature 12: dependency warnings) ─────────────

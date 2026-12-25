@@ -1,6 +1,7 @@
 // Shared presentation helpers for Java instances — used by the instance
 // library, the instance page, the wizard and the home hero so all four
 // describe an instance the same way.
+import { tx } from './i18nStore.svelte'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import type { JavaInstance } from './settings'
 
@@ -60,19 +61,19 @@ export function describeInstance(inst: Pick<JavaInstance, 'version_id' | 'loader
 export function instanceSummary(inst: Pick<JavaInstance, 'version_id' | 'loader' | 'loader_version'>): string {
   const info = describeInstance(inst)
   const label = loaderMeta(info.loader).label
-  if (!info.mc) return info.loader === 'vanilla' ? 'Default version' : label
+  if (!info.mc) return info.loader === 'vanilla' ? tx('Default version') : label
   return `${label} ${info.mc}`
 }
 
 export function formatPlaytime(seconds: number | undefined | null): string {
   const s = Math.max(0, Math.floor(seconds ?? 0))
-  if (s <= 0) return 'Never played'
-  if (s < 60) return 'Under 1m played'
+  if (s <= 0) return tx('Never played')
+  if (s < 60) return tx('Under 1m played')
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
-  if (h >= 100) return `${h}h played`
-  if (h > 0) return `${h}h ${m}m played`
-  return `${m}m played`
+  if (h >= 100) return tx('{h}h played', { h })
+  if (h > 0) return tx('{h}h {m}m played', { h, m })
+  return tx('{m}m played', { m })
 }
 
 export function formatLastPlayed(iso: string | undefined | null): string {
@@ -80,14 +81,14 @@ export function formatLastPlayed(iso: string | undefined | null): string {
   const dt = new Date(iso)
   if (Number.isNaN(dt.getTime())) return ''
   const mins = (Date.now() - dt.getTime()) / 60000
-  if (mins < 2) return 'Played just now'
-  if (mins < 60) return `Played ${Math.floor(mins)}m ago`
+  if (mins < 2) return tx('Played just now')
+  if (mins < 60) return tx('Played {m}m ago', { m: Math.floor(mins) })
   const hours = mins / 60
-  if (hours < 24) return `Played ${Math.floor(hours)}h ago`
+  if (hours < 24) return tx('Played {h}h ago', { h: Math.floor(hours) })
   const days = hours / 24
-  if (days < 2) return 'Played yesterday'
-  if (days < 30) return `Played ${Math.floor(days)}d ago`
-  return `Played ${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+  if (days < 2) return tx('Played yesterday')
+  if (days < 30) return tx('Played {d}d ago', { d: Math.floor(days) })
+  return tx('Played {date}', { date: dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) })
 }
 
 /** One or two letters for the instance tile, e.g. "Create Mod Pack" -> "CM". */

@@ -365,17 +365,6 @@ impl BedrockInstanceService {
         }
     }
 
-    /// Archives the live com.mojang state into the active instance's
-    /// directory without switching instances (mirrors `SaveActiveAsync`).
-    /// Refuses while the game is running, same as [`Self::switch_to`].
-    pub fn save_active(&self, live: LiveDirs<'_>, game_running: bool) -> Result<()> {
-        if game_running {
-            return Err(BedrockError::GameRunning);
-        }
-        let active = self.active_instance()?;
-        apply_folder_set(live, &in_folder(&active.directory))
-    }
-
     pub fn backup_instance(
         &self,
         instance: &BedrockInstance,
@@ -603,7 +592,7 @@ mod swap_tests {
     }
 
     #[test]
-    fn running_game_blocks_switch_and_save_without_touching_live() {
+    fn running_game_blocks_switch_without_touching_live() {
         let tmp = tempfile::tempdir().unwrap();
         let live = tmp.path().join("live");
         fs::create_dir_all(&live).unwrap();
@@ -614,7 +603,6 @@ mod swap_tests {
 
         let err = svc.switch_to(&b.id, &|f| live.join(f), true).unwrap_err();
         assert!(matches!(err, BedrockError::GameRunning));
-        assert!(svc.save_active(&|f| live.join(f), true).is_err());
         assert_eq!(svc.active_instance_id(), Some(a.id.as_str()));
         assert_eq!(world_data(&live, "Live").as_deref(), Some("x"));
     }

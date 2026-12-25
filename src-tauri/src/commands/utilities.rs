@@ -9,11 +9,7 @@
 //!   never actually used WMI for any of this — it's all registry reads
 //!   (`HKLM\SYSTEM\...\Control\Class\{4d36e968-...}` for GPUs,
 //!   `HKLM\HARDWARE\DESCRIPTION\System\BIOS` for board/BIOS) and raw
-//!   `kernel32` calls (`GetSystemTimes`/`GetTickCount64` for live CPU% and
-//!   uptime), so this port follows the same technique. Live CPU%/RAM%
-//!   polling (`get_live_sample`) keeps a previous-sample baseline in
-//!   `AppState` and computes the delta the same way `HardwareMonitorService
-//!   .Sample()` did.
+//!   `kernel32` calls, so this port follows the same technique.
 //! - **clients** (the user's own custom DLL/EXE library — distinct from the
 //!   "Client Library" GitHub catalog panel): full list/add/rename/delete,
 //!   built on `gl_clients::custom_client_library`'s pure helpers.
@@ -414,15 +410,6 @@ pub struct SystemSnapshot {
     pub disks: Vec<DiskSnapshot>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct LiveSample {
-    pub cpu_percent: f64,
-    pub ram_percent: f64,
-    pub ram_used_bytes: u64,
-    pub ram_total_bytes: u64,
-    pub uptime_ms: u64,
-}
-
 /// Reads `ProcessorNameString` from the registry — matches
 /// `HardwareMonitorService.ReadCpu`.
 #[cfg(windows)]
@@ -594,25 +581,6 @@ mod win {
             total_bytes: *mut u64,
             total_free_bytes: *mut u64,
         ) -> i32;
-        fn GetSystemTimes(idle_time: *mut i64, kernel_time: *mut i64, user_time: *mut i64) -> i32;
-        fn GetTickCount64() -> u64;
-    }
-
-    /// Returns (idle, kernel, user) as raw FILETIME 100ns ticks, matching
-    /// `HardwareMonitorService.GetSystemTimes`.
-    pub fn system_times() -> Option<(i64, i64, i64)> {
-        let mut idle = 0i64;
-        let mut kernel = 0i64;
-        let mut user = 0i64;
-        let ok = unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) };
-        if ok == 0 {
-            return None;
-        }
-        Some((idle, kernel, user))
-    }
-
-    pub fn uptime_ms() -> u64 {
-        unsafe { GetTickCount64() }
     }
 
     pub fn memory() -> Option<(u64, u64)> {
@@ -730,68 +698,6 @@ fn read_system_snapshot() -> SystemSnapshot {
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         disks,
-    }
-}
-
-/// Baseline for delta-based live CPU% sampling — holds the previous
-/// `GetSystemTimes` sample, matching `HardwareMonitorService`'s
-/// `_prevIdle/_prevKernel/_prevUser/_haveBaseline` instance fields.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct LiveSampleBaseline {
-    pub prev_idle: i64,
-    pub prev_kernel: i64,
-    pub prev_user: i64,
-    pub have_baseline: bool,
-}
-
-#[tauri::command(async)]
-pub fn get_live_sample(state: State<'_, AppState>) -> LiveSample {
-    #[cfg(windows)]
-    let cpu_percent = {
-        let mut baseline = state.live_sample_baseline.lock().unwrap();
-        let mut cpu = 0.0f64;
-        if let Some((idle, kernel, user)) = win::system_times() {
-            if baseline.have_baseline {
-                let idle_delta = idle - baseline.prev_idle;
-                let kernel_delta = kernel - baseline.prev_kernel;
-                let user_delta = user - baseline.prev_user;
-                let total = kernel_delta + user_delta;
-                if total > 0 {
-                    cpu = ((total - idle_delta) as f64 * 100.0 / total as f64).clamp(0.0, 100.0);
-                }
-            }
-            baseline.prev_idle = idle;
-            baseline.prev_kernel = kernel;
-            baseline.prev_user = user;
-            baseline.have_baseline = true;
-        }
-        cpu
-    };
-    #[cfg(not(windows))]
-    let cpu_percent = 0.0f64;
-
-    #[cfg(windows)]
-    let (ram_total_bytes, ram_used_bytes) = win::memory().unwrap_or((0, 0));
-    #[cfg(not(windows))]
-    let (ram_total_bytes, ram_used_bytes): (u64, u64) = (0, 0);
-
-    let ram_percent = if ram_total_bytes > 0 {
-        (ram_used_bytes as f64 * 100.0 / ram_total_bytes as f64).clamp(0.0, 100.0)
-    } else {
-        0.0
-    };
-
-    #[cfg(windows)]
-    let uptime_ms = win::uptime_ms();
-    #[cfg(not(windows))]
-    let uptime_ms = 0u64;
-
-    LiveSample {
-        cpu_percent,
-        ram_percent,
-        ram_used_bytes,
-        ram_total_bytes,
-        uptime_ms,
     }
 }
 

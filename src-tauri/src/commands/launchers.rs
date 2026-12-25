@@ -84,40 +84,6 @@ pub fn launch_client_exe(exe_path: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Resolves the jars/natives/JRE needed to direct-launch a specific Lunar
-/// offline multiversion install, without spawning anything. Mirrors the
-/// file-discovery half of `LunarBadlionService.TryDirectLaunch`; used by the
-/// frontend to check availability/list versions before calling
-/// [`launch_lunar_direct`], which does the actual spawn.
-#[tauri::command(async)]
-pub fn resolve_lunar_direct_launch(
-    version_id: String,
-) -> Result<Option<DirectLaunchFilesDto>, String> {
-    let local_app_data = dirs_local_app_data();
-    let user_profile = dirs_user_profile();
-    let info = lunar_badlion::detect(&local_app_data, &user_profile);
-    Ok(
-        lunar_badlion::resolve_direct_launch(&info, &version_id).map(|f| DirectLaunchFilesDto {
-            jre_path: f.jre_path.to_string_lossy().into_owned(),
-            version_dir: f.version_dir.to_string_lossy().into_owned(),
-            natives_dir: f.natives_dir.to_string_lossy().into_owned(),
-            jars: f
-                .jars
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
-        }),
-    )
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct DirectLaunchFilesDto {
-    pub jre_path: String,
-    pub version_dir: String,
-    pub natives_dir: String,
-    pub jars: Vec<String>,
-}
-
 /// Spawns the JVM directly against a resolved Lunar offline multiversion
 /// install. Mirrors `LunarBadlionService.TryDirectLaunch`'s exact
 /// classpath/args/main-class construction — this is Lunar's own
@@ -1096,52 +1062,6 @@ struct HorizonProcessPayload {
 /// (best effort; `latest_error` says why it could not be read).
 #[tauri::command]
 pub async fn horizon_status(state: tauri::State<'_, AppState>) -> Result<HorizonStatus, String> {
-    Ok(build_status(&state).await)
-}
-
-#[tauri::command]
-pub async fn horizon_install(
-    app: AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<HorizonStatus, String> {
-    if official_horizon_install(&state).is_none() {
-        install_latest_horizon(&app, &state, false).await?;
-    }
-    Ok(build_status(&state).await)
-}
-
-#[tauri::command]
-pub async fn horizon_update(
-    app: AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<HorizonStatus, String> {
-    install_latest_horizon(&app, &state, true).await?;
-    Ok(build_status(&state).await)
-}
-
-/// Makes the previous build current again (the current one is kept as the
-/// previous). Only the two most recent builds are kept on disk.
-#[tauri::command]
-pub async fn horizon_rollback(state: tauri::State<'_, AppState>) -> Result<HorizonStatus, String> {
-    {
-        let _busy = begin_horizon_op()?;
-        if state.java_processes.pid_of(hz::PROCESS_KEY).is_some() {
-            return Err("Close Horizon before switching builds.".into());
-        }
-        let layout = horizon_layout(&state);
-        let mut install = load_horizon_state(&layout)?;
-        let previous = install
-            .previous
-            .clone()
-            .ok_or_else(|| "There is no previous build to roll back to.".to_string())?;
-        if !hz::is_playable(&layout.build_dir(&previous.id)) {
-            return Err(
-                "The previous build is missing or incomplete. Update Horizon instead.".into(),
-            );
-        }
-        install.rollback();
-        save_horizon_state(&layout, &install)?;
-    }
     Ok(build_status(&state).await)
 }
 

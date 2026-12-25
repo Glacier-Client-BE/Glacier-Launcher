@@ -603,17 +603,6 @@ impl InstallState {
         Some(removed)
     }
 
-    /// Swaps current and previous. Returns `false` when there is no previous
-    /// build to return to.
-    pub fn rollback(&mut self) -> bool {
-        let Some(previous) = self.previous.take() else {
-            return false;
-        };
-        self.previous = self.current.take();
-        self.current = Some(previous);
-        true
-    }
-
     /// `true` when `zip_sha256` is the digest of the build now playing.
     pub fn is_current_digest(&self, zip_sha256: &str) -> bool {
         self.current
@@ -1234,26 +1223,6 @@ not-a-hash  junk.txt
         assert_eq!(ids, ["b", "a"]);
         st.normalize();
         assert_eq!(st.installed.len(), 2);
-    }
-
-    #[test]
-    fn rollback_swaps_and_needs_a_previous_build() {
-        let rec = |id: &str| BuildRecord {
-            id: id.into(),
-            name: id.into(),
-            zip_sha256: HASH_A.into(),
-            installed_at: 0,
-            published_at: String::new(),
-            notes: String::new(),
-        };
-        let mut st = InstallState::default();
-        assert!(!st.rollback());
-        st.promote(rec("a"));
-        assert!(!st.rollback());
-        st.promote(rec("b"));
-        assert!(st.rollback());
-        assert_eq!(st.current.as_ref().unwrap().id, "a");
-        assert_eq!(st.previous.as_ref().unwrap().id, "b");
     }
 
     #[test]

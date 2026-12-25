@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { i18n } from './i18n-plugin.mjs'
 
 const host = process.env.TAURI_DEV_HOST
 
@@ -18,7 +19,8 @@ const devInvokeShim = {
 }
 
 export default defineConfig({
-  plugins: [devInvokeShim, svelte()],
+  // Here and not in svelte.config.js, so that svelte-check sees the screens as written.
+  plugins: [devInvokeShim, svelte({ preprocess: [i18n()] })],
   clearScreen: false,
   build: {
     target: 'es2022',

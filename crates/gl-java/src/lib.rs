@@ -51,9 +51,7 @@ pub use launcher::{
     VersionProfile,
 };
 pub use mod_analyzer::{ModInfo, ModReport};
-pub use mod_loader::{
-    install_fabric, install_forge, install_neoforge, install_quilt, run_loader_installer,
-};
+pub use mod_loader::{install_fabric, install_forge, install_neoforge, install_quilt};
 pub use mod_provenance::{ModProvenance, ModSource, ProvenanceStore};
 pub use models::{InstanceSettings, JavaInstance, JavaVersion, ModLoaderKind};
 pub use modpack_transfer::{

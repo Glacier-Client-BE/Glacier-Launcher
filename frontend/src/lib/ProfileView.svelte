@@ -139,7 +139,15 @@
     }
   }
 
+  // Your skin on Minecraft's servers is replaced, so the first click only asks.
+  let resetArmed = $state(false)
   async function resetSkin() {
+    if (!resetArmed) {
+      resetArmed = true
+      setTimeout(() => (resetArmed = false), 4000)
+      return
+    }
+    resetArmed = false
     await once('profile-reset-skin', resetSkinInner)
   }
   async function resetSkinInner() {
@@ -327,7 +335,7 @@
                 {@render ic('download')} Download
               </button>
               <button type="button" class="btn-sm" onclick={resetSkin} disabled={isBusy('profile-reset-skin')}>
-                {@render ic('rotate-left')} {t('common.reset')}
+                {@render ic('rotate-left')} {resetArmed ? 'Reset to the default skin?' : t('common.reset')}
               </button>
             </div>
           </details>

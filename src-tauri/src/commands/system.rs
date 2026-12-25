@@ -7,22 +7,11 @@
 
 use gl_settings::LauncherSettings;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 #[tauri::command]
 pub fn get_launcher_root() -> String {
     gl_settings::launcher_root().display().to_string()
-}
-
-/// Closes the main launcher window after a successful game launch, when
-/// `CloseAfterLaunch` is enabled. Uses `close()` (not `hide()`) — this is an
-/// explicit "close after launch" preference, distinct from `MinimizeToTray`,
-/// which governs the window's own close (X) button instead.
-#[tauri::command]
-pub fn close_launcher_window(app: AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.close();
-    }
 }
 
 /// QOL: the actual "yes, quit anyway" side of the close-with-active-downloads

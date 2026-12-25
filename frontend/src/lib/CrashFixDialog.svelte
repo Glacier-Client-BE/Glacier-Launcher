@@ -37,40 +37,6 @@
     log_path: string | null
     exit_code: number | null
   }
-
-  /** Moves focus into a Modal, keeps Tab inside it and gives focus back after. */
-  export function dialogFocus(node: HTMLElement) {
-    const before = document.activeElement as HTMLElement | null
-    const box = node.closest<HTMLElement>('.modal-box') ?? node
-    queueMicrotask(() => (node.querySelector<HTMLElement>('[data-autofocus]') ?? box).focus())
-
-    function trap(e: KeyboardEvent) {
-      if (e.key !== 'Tab') return
-      const items = [
-        ...box.querySelectorAll<HTMLElement>('button, input, summary, [href], [tabindex]:not([tabindex="-1"])'),
-      ].filter((el) => !el.matches(':disabled') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
-      const first = items[0]
-      const last = items[items.length - 1]
-      const at = document.activeElement
-      if (!first) {
-        e.preventDefault()
-        box.focus()
-      } else if (e.shiftKey && (at === first || at === box || !box.contains(at))) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && (at === last || !box.contains(at))) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-    window.addEventListener('keydown', trap)
-    return {
-      destroy() {
-        window.removeEventListener('keydown', trap)
-        if (before?.isConnected) before.focus()
-      },
-    }
-  }
 </script>
 
 <script lang="ts">
@@ -207,7 +173,7 @@
   onClose={close}
 >
   {#if report}
-    <div class="wrap" use:dialogFocus aria-busy={busy}>
+    <div class="wrap" aria-busy={busy}>
       <div class="scroll">
         <p class="message">{report.diagnosis.message}</p>
 

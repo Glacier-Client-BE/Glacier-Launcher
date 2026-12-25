@@ -14,6 +14,7 @@ pub mod modrinth;
 pub mod pack_convert;
 pub mod pack_preview;
 pub mod pack_tools;
+pub mod pack_update;
 pub mod target;
 pub mod unified;
 

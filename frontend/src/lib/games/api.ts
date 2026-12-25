@@ -1,3 +1,4 @@
+import { tx } from '../i18nStore.svelte'
 import { invoke } from '@tauri-apps/api/core'
 
 /** Glacier's own games: the shapes of `src-tauri/src/commands/games.rs`. */
@@ -35,7 +36,7 @@ export interface Game {
   settings: GameSetting[]
   packs: {
     pieces: PackPiece[]
-    parts: { name: string; label: string; canHide: boolean }[]
+    parts: { name: string; label: string; canHide: boolean; anchor: string; offset: [number, number]; row?: string; width?: number }[]
     anchors: string[]
     colors: { key: string; label: string; default: string }[]
   }
@@ -148,6 +149,9 @@ export interface GameMod {
   clashesWith: string[]
   on: boolean
   hasRules: boolean
+  hasContent: boolean
+  script: string | null
+  rights: string[]
   sizeBytes: number
   warnings: string[]
   error: string | null
@@ -189,8 +193,8 @@ export function when(iso: string): string {
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const days = Math.round((day(new Date()) - day(d)) / 86400000)
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-  if (days === 0) return `Today, ${time}`
-  if (days === 1) return `Yesterday, ${time}`
+  if (days === 0) return tx('Today, {time}', { time })
+  if (days === 1) return tx('Yesterday, {time}', { time })
   const date = d.toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'long',

@@ -1,32 +1,13 @@
 <script module lang="ts">
   import { convertFileSrc } from '@tauri-apps/api/core'
-  import type { PackPart } from './api'
+  import type { Game, PackPart } from './api'
 
-  const part = (anchor: string, x: number, y: number): PackPart => ({
-    anchor,
-    offset: [x, y],
-    size: 1,
-    alpha: 1,
-    visible: true,
-  })
-
-  /** Where the game puts its parts when no pack says otherwise (board 810 high). */
-  export const DEFAULT_PARTS: Record<string, PackPart> = {
-    sign: part('top_left', 24, 0),
-    guide: part('right_middle', -24, 0),
-    body: part('top_left', 24, 200),
-    minimap: part('bottom_left', 24, -24),
-    calendar: part('top_right', -24, 24),
-    wheel: part('bottom_right', -24, -24),
-    prompt: part('bottom_middle', 0, -48),
-    messages: part('left_middle', 24, 0),
-    goal: part('top_middle', 0, 24),
-  }
+  type Spec = Game['packs']['parts'][number]
 
   /** A part's place: the game's own, then what the pack says (unsaid keys arrive as null). */
-  export function placeOf(name: string, own?: PackPart): PackPart {
+  export function placeOf(spec: Spec, own?: PackPart): PackPart {
     const said = Object.entries(own ?? {}).filter(([, value]) => value != null)
-    return { ...DEFAULT_PARTS[name], ...Object.fromEntries(said) }
+    return { anchor: spec?.anchor, offset: spec?.offset, size: 1, alpha: 1, visible: true, ...Object.fromEntries(said) }
   }
 
   /** A picture on disk; `stamp` makes a repainted file load again. */
@@ -34,7 +15,7 @@
 </script>
 
 <script lang="ts">
-  import { asset, type Game } from './api'
+  import { asset } from './api'
 
   let {
     game,
@@ -50,14 +31,16 @@
     caption?: string
   } = $props()
 
-  const H = 810
+  const H = 720
   let wide = $state(false)
-  let boardW = $derived(wide ? 1800 : 1440)
+  let boardW = $derived(wide ? 1600 : 1280)
   let width = $state(0)
 
   let color = $derived(
     Object.fromEntries(game.packs.colors.map((c) => [c.key, colors[c.key] ?? c.default])) as Record<string, string>,
   )
+
+  let vars = $derived(Object.entries(color).map(([key, value]) => `--${key}:${value}`).join(';'))
 
   const url = (name: string) => pieces[name] ?? asset(game.id, `ui/${name}.png`)
 
@@ -67,27 +50,29 @@
     if (!img.src.endsWith(original)) img.src = original
   }
 
-  /** The part's own corner sits on the same corner of the screen, moved by the offset. */
-  function place(name: string, w: number, h: number): string {
-    const p = placeOf(name, parts[name])
-    const fx = p.anchor.endsWith('left') || p.anchor === 'left_middle' ? 0 : p.anchor.includes('right') ? 1 : 0.5
-    const fy = p.anchor.startsWith('top') ? 0 : p.anchor.startsWith('bottom') ? 1 : 0.5
-    const left = fx * (boardW - w * p.size) + p.offset[0]
-    const top = fy * (H - h * p.size) + p.offset[1]
-    const hidden = !p.visible && name !== 'sign' && name !== 'prompt'
-    return `left:${left}px;top:${top}px;width:${w}px;height:${h}px;transform:scale(${p.size});opacity:${p.alpha};${hidden ? 'display:none' : ''}`
+  /** The same places as the CSS the pack editor writes (`css` in crates/gl-games/src/packs.rs). */
+  function place(name: string): string {
+    const spec = game.packs.parts.find((p) => p.name === name)
+    if (!spec) return 'display:none'
+    const p = placeOf(spec, parts[name])
+    const [x, y] = p.offset
+    const across = p.anchor.includes('left')
+      ? `left:${x}px`
+      : p.anchor.includes('right')
+        ? `right:${-x}px`
+        : spec.width
+          ? `left:50%;margin-left:${x - spec.width / 2}px`
+          : `left:${x}px;right:${-x}px;align-items:center;justify-content:center`
+    const down = p.anchor.startsWith('top') ? `top:${y}px` : p.anchor.startsWith('bottom') ? `bottom:${-y}px` : `top:50%;margin-top:${y}px`
+    const hidden = !p.visible && spec.canHide
+    return `${across};${down};transform:scale(${p.size});opacity:${p.alpha};${hidden ? 'display:none' : ''}`
   }
+
+  const back = (name: string) => `background-image:url("${url(name)}")`
 </script>
 
 {#snippet piece(name: string, style: string)}
   <img src={url(name)} alt="" {style} draggable="false" onerror={(e) => fallback(e, name)} />
-{/snippet}
-
-{#snippet board(name: string, w: number, h: number, base: string, text: string, textColor: string)}
-  <div class="part" style={place(name, w, h)}>
-    {@render piece(base, `left:0;top:0;width:${w}px;height:${h}px`)}
-    <span style:color={textColor}>{text}</span>
-  </div>
 {/snippet}
 
 <div class="preview">
@@ -105,42 +90,38 @@
     role="img"
     aria-label="{game.name}: the game screen with these pictures, {wide ? '20:9' : '16:9'}"
   >
-    <div class="board" style="width:{boardW}px;height:{H}px;transform:scale({width / boardW})">
+    <div class="board" style="width:{boardW}px;height:{H}px;transform:scale({width / boardW});{vars}">
       <img class="still" src={asset(game.id, 'panorama/night/still.webp')} alt="" draggable="false" />
 
-      <div class="part" style={place('sign', 336, 176)}>
-        {@render piece('sign', 'left:0;top:0;width:336px;height:176px')}
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          {@render piece(i < 3 ? 'heart_full' : 'heart_empty', `left:${40 + i * 34}px;top:28px;width:28px;height:28px`)}
-        {/each}
-        {#each [76, 124] as y (y)}
-          {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
-            {@render piece(i < 5 ? 'notch_full' : 'notch_empty', `left:${40 + i * 22}px;top:${y}px;width:18px;height:28px;object-fit:contain`)}
-          {/each}
-        {/each}
+      <div class="part goal" style="{place('goal')};{back('plank_on')}"><span>Find the cabin</span><small>20 m</small></div>
+
+      <div class="part column corner" style={place('corner')}>
+        <div class="map"></div>
+        <div class="paper" style={back('label')}>The old cabin<small>Day 3</small></div>
       </div>
 
-      <div class="part" style={place('wheel', 272, 272)}>
-        {@render piece('wheel', 'left:0;top:0;width:272px;height:272px')}
+      <div class="part column left" style={place('left')}>
+        <div class="need" style={back('plank')}><i></i></div>
+        <div class="life" style={back('plank')}>
+          <div class="line hearts">
+            {#each [0, 1, 2, 3, 4] as i (i)}{@render piece(i < 3 ? 'heart_full' : 'heart_empty', 'width:28px;height:28px')}{/each}
+          </div>
+          <div class="line">
+            {#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as i (i)}{@render piece(i < 6 ? 'notch_full' : 'notch_empty', 'width:12px;height:24px')}{/each}
+          </div>
+        </div>
       </div>
 
-      <div class="part" style={place('prompt', 240, 48)}>
-        {@render piece('label', 'left:48px;top:0;width:192px;height:48px')}
-        {@render piece('key', 'left:0;top:4px;width:40px;height:40px')}
-        <b style:color={color.ink}>E</b>
-        <span class="beside" style:color={color.ink}>Open the door</span>
+      <div class="part column middle" style={place('middle')}>
+        <span class="lit">Lantern</span>
+        <div class="line">
+          {#each [1, 2, 3, 4, 5] as i (i)}<div class="slot" style={back(i === 1 ? 'slot_on' : 'slot')}><small>{i}</small></div>{/each}
+        </div>
       </div>
 
-      <div class="part" style={place('minimap', 288, 228)}>
-        {@render piece('note', 'left:0;top:0;width:288px;height:228px')}
-        <span style:color={color.ink}>Map</span>
-      </div>
-
-      {@render board('calendar', 176, 48, 'label', 'Day 3', color.ink)}
-      {@render board('goal', 320, 48, 'plank', 'Find the cabin', color.accent)}
-      {@render board('messages', 288, 48, 'plank', 'You picked up wood', color.text)}
-      {@render board('guide', 224, 48, 'label', 'Guide', color.ink)}
-      {@render board('body', 224, 48, 'plank', 'Warm and fed', color.text_2)}
+      <div class="part row right" style={place('right')}><b>Tab</b><span class="lit">Backpack</span></div>
+      <div class="part column messages" style={place('messages')}><span class="lit">You picked up wood</span></div>
+      <div class="part row prompt" style={place('prompt')}><b>E</b><span class="lit">Open the door</span></div>
     </div>
   </div>
   {#if caption}<p>{caption}</p>{/if}
@@ -214,8 +195,9 @@
     top: 0;
     transform-origin: 0 0;
     font-family: 'Laterne', serif;
-    font-size: 22px;
-    line-height: 48px;
+    font-size: 16px;
+    line-height: 1.25;
+    color: var(--chalk);
     user-select: none;
     pointer-events: none;
   }
@@ -226,27 +208,130 @@
   }
   .part {
     position: absolute;
-    transform-origin: 0 0;
+    display: flex;
   }
   .part :global(img) {
-    position: absolute;
     display: block;
-    max-width: none;
+    object-fit: contain;
   }
-  .part span,
-  .part b {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
+  .part,
+  .part div {
+    background-size: 100% 100%;
+  }
+  small {
+    font-size: 14px;
+  }
+  .column {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .row {
+    align-items: center;
+    gap: 8px;
+  }
+  .line {
+    display: flex;
+    gap: 4px;
+  }
+  .lit {
+    text-shadow: 0 1px 3px #000;
+  }
+  .goal {
+    box-sizing: border-box;
+    width: 400px;
+    min-height: 56px;
+    padding: 14px 28px 14px 44px;
+    align-items: center;
+    justify-content: space-between !important;
+    font-size: 17px;
+  }
+  .goal span {
+    color: var(--lamp);
+  }
+  .goal small {
+    color: var(--chalk-2);
+  }
+  .corner {
+    align-items: center;
+    gap: 16px;
+  }
+  .map {
+    width: 136px;
+    height: 136px;
+    border: 3px solid var(--dark);
+    border-radius: 50%;
+    background: var(--chalk-3);
+    box-sizing: border-box;
+  }
+  .paper {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 20px 8px;
     text-align: center;
-    white-space: nowrap;
+    color: var(--ink);
+  }
+  .paper small {
+    color: var(--ink-2);
+  }
+  .left {
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .need {
+    box-sizing: border-box;
+    width: 180px;
+    height: 22px;
+    padding: 8px 16px 8px 48px;
+  }
+  .need i {
+    display: block;
+    width: 60%;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--chalk-2);
+  }
+  .life {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 232px;
+    height: 84px;
+    padding: 12px 24px 12px 36px;
+  }
+  .life .line {
+    gap: 2px;
+  }
+  .life .hearts {
+    gap: 4px;
+  }
+  .middle,
+  .messages {
+    align-items: center;
+  }
+  .slot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    width: 64px;
+    height: 64px;
+    padding: 0 8px 4px 0;
+    color: var(--chalk-2);
   }
   .part b {
-    right: auto;
-    width: 40px;
+    min-width: 24px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--chalk);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 400;
+    text-align: center;
+    box-sizing: border-box;
   }
-  .part .beside {
-    left: 48px;
+  .prompt {
+    font-size: 18px;
   }
 </style>

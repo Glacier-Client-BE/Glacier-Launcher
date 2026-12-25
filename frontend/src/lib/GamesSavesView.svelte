@@ -47,7 +47,7 @@
   })
 
   const reasons: Record<Backup['reason'], string> = {
-    manual: 'You made it',
+    manual: 'Made by you',
     'before-restore': 'Before a restore',
     'before-update': 'Before an update',
   }

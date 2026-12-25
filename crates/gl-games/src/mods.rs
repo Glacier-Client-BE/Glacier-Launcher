@@ -12,6 +12,7 @@ use crate::write_json;
 use crate::zipsafe::{self, Bundle, MODS};
 
 const MANIFEST: &str = "mod.json";
+const CONTENT: &str = "content.json";
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +29,12 @@ pub struct Mod {
     pub clashes_with: Vec<String>,
     pub on: bool,
     pub has_rules: bool,
+    /// Brings new things of its own (`content.json`).
+    pub has_content: bool,
+    /// What its script is written in; none for a mod that only holds data.
+    pub script: Option<&'static str>,
+    /// What the script may do, as `mod.json` declares it and the game enforces it.
+    pub rights: Vec<String>,
     pub size_bytes: u64,
     pub warnings: Vec<String>,
     pub error: Option<String>,
@@ -61,6 +68,26 @@ fn dir(data: &Path) -> PathBuf {
 
 fn list_file(data: &Path) -> PathBuf {
     data.join("mods.json")
+}
+
+/// The rights the game knows, `docs/MODDING_SPEC.md` 3.
+const RIGHTS: [&str; 7] = [
+    "player", "world", "sound", "rules", "store", "things", "screen",
+];
+
+/// The end of `main` decides the language, as in the game.
+fn language(path: &str) -> Option<&'static str> {
+    let (stem, end) = path.rsplit_once('.')?;
+    if stem.is_empty() || !path.split('/').all(zipsafe::safe_part) {
+        return None;
+    }
+    match end {
+        "lua" | "luau" => Some("Lua"),
+        "js" => Some("JavaScript"),
+        "ts" => Some("TypeScript"),
+        "wasm" => Some("WebAssembly"),
+        _ => None,
+    }
 }
 
 /// What the game takes from a mod.
@@ -132,16 +159,33 @@ fn read_mod(path: &Path) -> Mod {
     m.needs = ids("needs");
     m.clashes_with = ids("clashes");
     m.has_rules = bundle.files.iter().any(|f| f == "rules.json");
+    m.has_content = bundle.files.iter().any(|f| f == CONTENT);
     m.paths = bundle.files.iter().filter(|f| used(f)).cloned().collect();
+    if !manifest["main"].is_null() {
+        let main = manifest["main"].as_str().unwrap_or_default();
+        m.script = language(main).filter(|_| bundle.files.iter().any(|f| f == main));
+        if m.script.is_none() {
+            m.error = Some("Its script is missing, or in a language the game does not run.".into());
+            return m;
+        }
+        let asked = crate::release::notes(&manifest["rights"]);
+        m.rights = RIGHTS
+            .iter()
+            .filter(|r| asked.iter().any(|a| a == *r))
+            .map(|r| r.to_string())
+            .collect();
+    }
     if manifest["schema"].as_u64().is_some_and(|s| s > 1) {
         m.warnings
             .push("Made for a newer version of the game. Parts of it may not work.".into());
     }
-    let ignored = bundle
-        .files
-        .iter()
-        .filter(|f| !used(f) && *f != MANIFEST)
-        .count();
+    // Each mod has its own of these, so they never clash.
+    let own = |f: &str| {
+        f == MANIFEST
+            || (m.script.is_some() && (language(f).is_some() || f.starts_with("ui/")))
+            || (m.has_content && (f == CONTENT || f.ends_with(".obj") || f.ends_with(".mtl")))
+    };
+    let ignored = bundle.files.iter().filter(|f| !used(f) && !own(f)).count();
     if ignored > 0 {
         m.warnings
             .push(format!("The game skips {ignored} of its files."));
@@ -253,8 +297,8 @@ pub fn set_order(data: &Path, wanted: &[Ordered]) -> Result<(), String> {
     write_json(&path, &map)
 }
 
-/// Adds a mod, or replaces the one with its id. A new one is switched on and
-/// goes last.
+/// Adds a mod, or replaces the one with its id. A new one goes last and is
+/// switched on, unless it brings a script: then its rights are shown first.
 pub fn import(data: &Path, source: &Path) -> Result<Mod, String> {
     let parent = dir(data);
     let staged = zipsafe::stage(source, &parent, MANIFEST, MODS, true)?;
@@ -263,7 +307,9 @@ pub fn import(data: &Path, source: &Path) -> Result<Mod, String> {
         zipsafe::discard(&staged);
         return Err(e);
     }
+    let mut trusted = new.script.is_none();
     for old in read_all(data).iter().filter(|m| m.id == new.id) {
+        trusted |= old.script.is_some() && new.rights.iter().all(|r| old.rights.contains(r));
         if let Err(e) = gl_persistence::recycle(&parent.join(&old.file)) {
             zipsafe::discard(&staged);
             return Err(e.to_string());
@@ -272,12 +318,20 @@ pub fn import(data: &Path, source: &Path) -> Result<Mod, String> {
     let file = zipsafe::settle(&staged, &parent, &new.id)?;
     let mut list = order(data);
     list.retain(|o| valid_id(&o.id));
-    if !list.iter().any(|o| o.id == new.id) {
-        list.push(Ordered {
-            id: new.id.clone(),
-            on: true,
-        });
-        set_order(data, &list)?;
+    match list.iter_mut().find(|o| o.id == new.id) {
+        // An update that wants more than before has to be switched on again.
+        Some(o) if o.on && !trusted => {
+            o.on = false;
+            set_order(data, &list)?;
+        }
+        Some(_) => {}
+        None => {
+            list.push(Ordered {
+                id: new.id.clone(),
+                on: trusted,
+            });
+            set_order(data, &list)?;
+        }
     }
     let mut added = read_mod(&parent.join(file));
     added.on = list.iter().any(|o| o.id == added.id && o.on);
@@ -372,6 +426,38 @@ mod tests {
         write(&dir(&data).join("dark-copy/mod.json"), "{");
         remove(&data, "dark-copy").unwrap();
         assert_eq!(order(&data), [on("dark", false)]);
+    }
+
+    #[test]
+    fn a_script_waits_until_its_rights_were_seen() {
+        let t = tempfile::tempdir().unwrap();
+        let data = t.path().join("data");
+        let make = |rights: &str, main: &str| {
+            let source = t.path().join("s.zip");
+            let extra = format!(r#","main":"{main}","rights":{rights}"#);
+            zip(
+                &source,
+                &[
+                    ("mod.json", json("night", &extra).as_bytes()),
+                    ("main.lua", b"game.say('x')"),
+                    ("other.lua", b"return 1"),
+                ],
+            );
+            import(&data, &source)
+        };
+        let added = make(r#"["world","sound","files"]"#, "main.lua").unwrap();
+        assert_eq!((added.on, added.script), (false, Some("Lua")));
+        assert_eq!(added.rights, ["world", "sound"]);
+        assert!(added.warnings.is_empty());
+
+        // Switched on, it stays on while an update asks for nothing new.
+        set_order(&data, &[on("night", true)]).unwrap();
+        assert!(make(r#"["world"]"#, "main.lua").unwrap().on);
+        assert!(!make(r#"["world","player"]"#, "main.lua").unwrap().on);
+
+        for bad in ["gone.lua", "main.exe", "../main.lua", ""] {
+            assert!(make("[]", bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

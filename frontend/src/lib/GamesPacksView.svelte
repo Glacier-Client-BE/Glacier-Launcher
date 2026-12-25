@@ -165,10 +165,9 @@
         continue
       }
       for (const [name, path] of Object.entries(detail.pieces)) pieces[name] = fileUrl(path, stamp)
-      if (filesOf(pack).includes('ui/_ui.json') || Object.keys(detail.colors).length || Object.keys(detail.parts).length) {
-        colors = detail.colors
-        parts = detail.parts
-      }
+      // The looks of all packs are added, the uppermost last.
+      colors = { ...colors, ...detail.colors }
+      parts = { ...parts, ...detail.parts }
     }
     return { pieces, colors, parts, zips }
   })
@@ -622,7 +621,7 @@
                 </p>
               {/if}
             </section>
-            <p class="dim">Drop a .litfpack, .zip or pack folder on this window to import it. Packs hold no code.</p>
+            <p class="dim">Drop a .litfpack, .zip or pack folder on this window to import it.</p>
           </div>
           <GameHudPreview
             {game}
@@ -652,7 +651,7 @@
     </label>
     <label class="check">
       <input type="checkbox" bind:checked={newOriginals} />
-      <span>Start with the pictures of the game</span>
+      <span>Add the pictures of the game to paint over</span>
     </label>
     {#if createError}<p class="bad" role="alert">{createError}</p>{/if}
     <div class="modal-actions">

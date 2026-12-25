@@ -282,8 +282,7 @@ fn rollback_installed(installed: &[PathBuf]) {
     }
 }
 
-/// Shared conflict scan used both by [`install_packs`] and the
-/// `check_bedrock_pack_conflicts` command below.
+/// The conflict scan of [`install_packs`].
 fn find_pack_conflicts(candidate_dir: &Path, packs_dir: &Path) -> Vec<PackConflict> {
     let candidate = read_pack_identity(candidate_dir);
     if candidate.header_uuid.is_none() && candidate.module_uuids.is_empty() {
@@ -397,37 +396,6 @@ fn read_pack_identity(pack_dir: &Path) -> PackIdentity {
         header_uuid,
         module_uuids,
     }
-}
-
-/// Checks `candidate_pack_dir` (an extracted pack about to be applied, or
-/// an already-installed one) against every other currently-enabled pack of
-/// the same `kind` for a `header.uuid`/module `uuid` collision. Reuses the
-/// same directory resolution and manifest-reading conventions as the rest
-/// of this file rather than re-walking com.mojang independently.
-#[tauri::command]
-pub async fn check_bedrock_pack_conflicts(
-    candidate_pack_dir: String,
-    kind: String,
-) -> Result<Vec<PackConflict>, String> {
-    let candidate_dir = PathBuf::from(&candidate_pack_dir);
-    let candidate = read_pack_identity(&candidate_dir);
-    if candidate.header_uuid.is_none() && candidate.module_uuids.is_empty() {
-        // No identity to compare — nothing to warn about.
-        return Ok(Vec::new());
-    }
-
-    let parsed_kind = super::bedrock::parse_pack_kind_pub(&kind)?;
-    let dir_name = match parsed_kind {
-        gl_bedrock::PackKind::Resource => "resource_packs",
-        gl_bedrock::PackKind::Behavior => "behavior_packs",
-        gl_bedrock::PackKind::Skin => "skin_packs",
-        gl_bedrock::PackKind::ResourceDev => "development_resource_packs",
-        gl_bedrock::PackKind::BehaviorDev => "development_behavior_packs",
-        gl_bedrock::PackKind::SkinDev => "development_skin_packs",
-    };
-    let packs_dir = gl_bedrock::paths::live_dir_for(dir_name);
-    let _ = candidate; // identity check happens inside find_pack_conflicts too
-    Ok(find_pack_conflicts(&candidate_dir, &packs_dir))
 }
 
 /// Downloads a CurseForge Bedrock addon file (by mod id + file id) and

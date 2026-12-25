@@ -8387,3 +8387,6 @@ html.vt-active .panel-overlay {
     padding-top: 10px;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
+
+/* Focus starts on the dialog itself, which needs no ring: its frame is the ring. */
+[role="dialog"][tabindex="-1"]:focus-visible { outline: none; }

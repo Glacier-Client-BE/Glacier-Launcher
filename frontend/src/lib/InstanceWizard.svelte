@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from './ui/dialogFocus'
   import { t } from './i18nStore.svelte'
   /**
    * "New instance" dialog. Three short steps — Game (Minecraft version +
@@ -228,6 +229,7 @@
     aria-modal="true"
     aria-label={t('x.newInstance')}
     tabindex="-1"
+    use:dialogFocus
     onkeydown={(e) => {
       // Enter in a text field advances (or creates on the last step).
       if (e.key !== 'Enter' || creating) return

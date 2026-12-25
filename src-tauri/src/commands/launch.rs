@@ -503,6 +503,10 @@ pub async fn launch_java_instance(
         return Err(format!("\"{}\" is already running.", inst.name));
     }
 
+    if super::modpack::is_updating(&state, &inst.id) {
+        return Err(format!("\"{}\" is being updated.", inst.name));
+    }
+
     let game_dir = PathBuf::from(&inst.directory);
     let runtime_roots = runtime_roots(&shared_root);
     let registry_key = inst.id.clone();

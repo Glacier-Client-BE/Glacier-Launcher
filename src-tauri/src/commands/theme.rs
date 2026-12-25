@@ -20,11 +20,6 @@ pub fn list_themes(state: State<'_, AppState>) -> Vec<ThemeDefinition> {
     state.themes.themes()
 }
 
-#[tauri::command(async)]
-pub fn get_theme(state: State<'_, AppState>, id: String) -> Option<ThemeDefinition> {
-    state.themes.get(&id)
-}
-
 /// Creates a theme seeded from a base preset. Port of `ThemeService.SeedFrom`
 /// followed by `Add`.
 #[tauri::command(async)]

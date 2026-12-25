@@ -5,7 +5,7 @@
   import PanelHeader from '../components/PanelHeader.svelte'
   import PanelTabs from '../components/PanelTabs.svelte'
   import Modal from '../components/Modal.svelte'
-  import GameHudPreview, { DEFAULT_PARTS, fileUrl, placeOf } from './GameHudPreview.svelte'
+  import GameHudPreview, { fileUrl, placeOf } from './GameHudPreview.svelte'
   import { asset, type Game, type GamePackDetail, type PackPart, type PackPiece } from './api'
 
   let {
@@ -187,7 +187,7 @@
   // --- places ------------------------------------------------------------
   let chosenPart = $state('')
   let partInfo = $derived(game.packs.parts.find((p) => p.name === chosenPart) ?? game.packs.parts[0])
-  let place = $derived(placeOf(partInfo?.name, parts[partInfo?.name]))
+  let place = $derived(placeOf(partInfo, parts[partInfo?.name]))
 
   function setPlace(patch: Partial<PackPart>) {
     parts = { ...parts, [partInfo.name]: { ...place, ...patch } }
@@ -195,7 +195,7 @@
   }
 
   function setAnchor(anchor: string) {
-    const home = DEFAULT_PARTS[partInfo.name]
+    const home = partInfo
     // An offset that was right for one corner throws the part off the screen at another.
     const offset: [number, number] =
       home?.anchor === anchor
@@ -416,8 +416,8 @@
                 {/if}
               </div>
               <p class="dim">
-                A PNG with the same shape, up to 4 times as large. Paint a picture in the pack folder with any image
-                program: the preview follows the file.
+                A PNG with the same shape, at most 1024 x 800. Keep it near the size of the original: all pictures
+                in use share that much room. The folder "originals" holds the ones to paint over.
               </p>
             </section>
           {/if}

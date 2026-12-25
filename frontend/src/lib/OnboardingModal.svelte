@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from './ui/dialogFocus'
   import { untrack } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import type { LauncherSettings } from './settings'
@@ -77,7 +78,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <div class="search-overlay">
-  <div class="onboarding-box" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+  <div class="onboarding-box" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" tabindex="-1" use:dialogFocus>
     <img class="onboarding-logo" src="/images/icon.svg" alt="" />
     <span class="onboarding-title" id="onboarding-title">Set up Glacier</span>
 

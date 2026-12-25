@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../i18nStore.svelte'
   import type { Snippet } from 'svelte'
+  import { dialogFocus } from '../ui/dialogFocus'
 
   let {
     open,
@@ -46,6 +47,7 @@
       aria-modal="true"
       aria-label={title}
       tabindex="-1"
+      use:dialogFocus
       onclick={(e) => e.stopPropagation()}
     >
       <div class="modal-header">

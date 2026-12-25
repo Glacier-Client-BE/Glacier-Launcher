@@ -14,7 +14,7 @@ use tauri::State;
 
 use crate::state::AppState;
 
-fn java_root_dir(state: &State<'_, AppState>) -> Result<PathBuf, String> {
+fn java_root_dir(state: &AppState) -> Result<PathBuf, String> {
     let svc = state
         .java_instances
         .lock()
@@ -22,11 +22,7 @@ fn java_root_dir(state: &State<'_, AppState>) -> Result<PathBuf, String> {
     Ok(svc.root_dir().to_path_buf())
 }
 
-fn runtimes_root(_state: &State<'_, AppState>) -> Result<PathBuf, String> {
-    Ok(super::runtimes_dir())
-}
-
-fn parse_loader(loader: &str) -> Result<ModLoaderKind, String> {
+pub(super) fn parse_loader(loader: &str) -> Result<ModLoaderKind, String> {
     match loader.to_ascii_lowercase().as_str() {
         "vanilla" | "none" => Ok(ModLoaderKind::Vanilla),
         "fabric" => Ok(ModLoaderKind::Fabric),
@@ -119,6 +115,84 @@ pub struct LoaderInstallProgress {
 
 const LOADER_INSTALL_PROGRESS_EVENT: &str = "loader-install-progress";
 
+/// Installs a loader into the shared tree and returns its profile id, without
+/// changing any instance. `instance_id` only labels the progress events.
+pub(super) async fn install_loader_files(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    instance_id: &str,
+    kind: ModLoaderKind,
+    mc_version: &str,
+    version: Option<&str>,
+) -> Result<String, String> {
+    use tauri::Emitter;
+
+    let root_dir = java_root_dir(state)?;
+    let runtimes_root = super::runtimes_dir();
+    let client = state.http.clone();
+    let downloads = state.downloads.clone();
+
+    let emit_progress = |msg: &str| {
+        let _ = app.emit(
+            LOADER_INSTALL_PROGRESS_EVENT,
+            LoaderInstallProgress {
+                instance_id: instance_id.to_string(),
+                message: msg.to_string(),
+            },
+        );
+    };
+
+    let profile_id = match kind {
+        ModLoaderKind::Fabric => {
+            mod_loader::install_fabric(&client, &root_dir.join("versions"), mc_version, version)
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        ModLoaderKind::Quilt => {
+            mod_loader::install_quilt(&client, &root_dir.join("versions"), mc_version, version)
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        ModLoaderKind::Forge => mod_loader::install_forge(
+            &client,
+            &downloads,
+            &root_dir,
+            &runtimes_root,
+            mc_version,
+            version,
+            emit_progress,
+        )
+        .await
+        .map_err(|e| e.to_string())?,
+        ModLoaderKind::NeoForge => mod_loader::install_neoforge(
+            &client,
+            &downloads,
+            &root_dir,
+            &runtimes_root,
+            mc_version,
+            version,
+            emit_progress,
+        )
+        .await
+        .map_err(|e| e.to_string())?,
+        ModLoaderKind::Vanilla => return Err("Vanilla has no loader to install.".into()),
+    };
+
+    // Fabric and Quilt profiles only name their libraries. A failure here
+    // isn't fatal: the next launch downloads whatever is still missing.
+    if matches!(kind, ModLoaderKind::Fabric | ModLoaderKind::Quilt) {
+        emit_progress("Downloading loader libraries...");
+        if let Err(e) = gl_java::InstallService::new()
+            .repair_libraries(&profile_id, &root_dir)
+            .await
+        {
+            emit_progress(&format!("Libraries will be downloaded at launch ({e})."));
+        }
+    }
+
+    Ok(profile_id)
+}
+
 /// Installs `loader` (at `version`, or the resolved latest/recommended when
 /// empty) into the shared Java libraries/versions tree, then persists the
 /// resulting loader + profile id on `instance_id`.
@@ -130,8 +204,6 @@ pub async fn install_loader(
     loader: String,
     version: Option<String>,
 ) -> Result<String, String> {
-    use tauri::Emitter;
-
     let kind = parse_loader(&loader)?;
     let mc_version = {
         let svc = state
@@ -153,74 +225,15 @@ pub async fn install_loader(
         return Ok(mc_version);
     }
 
-    let root_dir = java_root_dir(&state)?;
-    let runtimes_root = runtimes_root(&state)?;
-    let client = state.http.clone();
-    let downloads = state.downloads.clone();
-
-    let emit_progress = |msg: &str| {
-        let _ = app.emit(
-            LOADER_INSTALL_PROGRESS_EVENT,
-            LoaderInstallProgress {
-                instance_id: instance_id.clone(),
-                message: msg.to_string(),
-            },
-        );
-    };
-
-    let profile_id = match kind {
-        ModLoaderKind::Fabric => mod_loader::install_fabric(
-            &client,
-            &root_dir.join("versions"),
-            &mc_version,
-            version.as_deref(),
-        )
-        .await
-        .map_err(|e| e.to_string())?,
-        ModLoaderKind::Quilt => mod_loader::install_quilt(
-            &client,
-            &root_dir.join("versions"),
-            &mc_version,
-            version.as_deref(),
-        )
-        .await
-        .map_err(|e| e.to_string())?,
-        ModLoaderKind::Forge => mod_loader::install_forge(
-            &client,
-            &downloads,
-            &root_dir,
-            &runtimes_root,
-            &mc_version,
-            version.as_deref(),
-            emit_progress,
-        )
-        .await
-        .map_err(|e| e.to_string())?,
-        ModLoaderKind::NeoForge => mod_loader::install_neoforge(
-            &client,
-            &downloads,
-            &root_dir,
-            &runtimes_root,
-            &mc_version,
-            version.as_deref(),
-            emit_progress,
-        )
-        .await
-        .map_err(|e| e.to_string())?,
-        ModLoaderKind::Vanilla => unreachable!("handled above"),
-    };
-
-    // Fabric and Quilt profiles only name their libraries. A failure here
-    // isn't fatal: the next launch downloads whatever is still missing.
-    if matches!(kind, ModLoaderKind::Fabric | ModLoaderKind::Quilt) {
-        emit_progress("Downloading loader libraries...");
-        if let Err(e) = gl_java::InstallService::new()
-            .repair_libraries(&profile_id, &root_dir)
-            .await
-        {
-            emit_progress(&format!("Libraries will be downloaded at launch ({e})."));
-        }
-    }
+    let profile_id = install_loader_files(
+        &app,
+        &state,
+        &instance_id,
+        kind,
+        &mc_version,
+        version.as_deref(),
+    )
+    .await?;
 
     let svc = state
         .java_instances
@@ -241,47 +254,4 @@ pub async fn install_loader(
     .map_err(|e| e.to_string())?;
 
     Ok(profile_id)
-}
-
-/// Clears the instance's loader selection (reverting to vanilla). Does not
-/// delete downloaded loader libraries/versions from the shared tree, since
-/// other instances may share them.
-#[tauri::command]
-pub async fn uninstall_loader(
-    state: State<'_, AppState>,
-    instance_id: String,
-) -> Result<(), String> {
-    let svc = state
-        .java_instances
-        .lock()
-        .map_err(|_| "java instance service lock poisoned".to_string())?;
-    svc.set_instance_loader(&instance_id, None, None, None)
-        .map_err(|e| e.to_string())
-}
-
-#[derive(Serialize)]
-pub struct InstanceLoaderDto {
-    pub loader: String,
-    pub loader_version: Option<String>,
-    pub loader_profile_id: Option<String>,
-}
-
-#[tauri::command]
-pub async fn get_instance_loader(
-    state: State<'_, AppState>,
-    instance_id: String,
-) -> Result<InstanceLoaderDto, String> {
-    let svc = state
-        .java_instances
-        .lock()
-        .map_err(|_| "java instance service lock poisoned".to_string())?;
-    let inst = svc
-        .get(&instance_id)
-        .ok_or_else(|| format!("instance not found: {instance_id}"))?;
-    let loader = inst.loader.unwrap_or(ModLoaderKind::Vanilla);
-    Ok(InstanceLoaderDto {
-        loader: format!("{loader:?}").to_lowercase(),
-        loader_version: inst.loader_version.clone(),
-        loader_profile_id: inst.loader_profile_id.clone(),
-    })
 }

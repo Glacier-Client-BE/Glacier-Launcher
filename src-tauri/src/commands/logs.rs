@@ -571,7 +571,6 @@ fn save_sessions(sessions: &[PlaySession]) -> Result<(), String> {
 
 /// Appends a completed play session, trimming to the most recent
 /// `MAX_SESSIONS` — mirrors `StatsService.RecordSession`.
-#[tauri::command(async)]
 pub fn record_play_session(
     started_at: String,
     seconds: i64,

@@ -23,7 +23,7 @@
   import LoaderPicker from './components/LoaderPicker.svelte'
   import ListSkeleton from './components/ListSkeleton.svelte'
   import { swr, peek, invalidate } from './ui/swr'
-  import { once } from './ui/once'
+  import { once, isBusy } from './ui/once'
   import { deferDelete } from './ui/undo'
   import JavaScreenshotsView from './JavaScreenshotsView.svelte'
   import JavaBackupsView from './JavaBackupsView.svelte'
@@ -152,6 +152,83 @@
     disposed = true
     unlisten?.()
   })
+
+  // --------------------------------------------------------- modpack update
+
+  type PackUpdate = { instance_id: string; pack_name: string; version_name: string }
+  const packKey = (id: string) => `modpack-update:${id}`
+  const packBusyKey = (id: string) => `modpack-apply:${id}`
+  const PACK_CHECK_MS = 6 * 60 * 60 * 1000
+  let packUpdate = $state<PackUpdate | null>(null)
+  let confirmPack = $state(false)
+  const packBusy = $derived(isBusy(packBusyKey(instance.id)))
+
+  /** At most once per 6 hours per instance; says nothing when offline. */
+  async function checkPack(id: string) {
+    const show = (found: PackUpdate | null) => {
+      if (id === instance.id) packUpdate = found
+    }
+    try {
+      show(
+        await swr<PackUpdate | null>(
+          packKey(id),
+          () =>
+            invoke<PackUpdate | null>('check_modpack_updates', {
+              instanceId: id,
+              curseforgeApiKey: settings.CurseForgeApiKey ?? '',
+            }),
+          { ttlMs: PACK_CHECK_MS, onUpdate: show },
+        ),
+      )
+    } catch {
+      show(null)
+    }
+  }
+  $effect(() => {
+    const id = instance.id
+    untrack(() => {
+      packUpdate = null
+      confirmPack = false
+      void checkPack(id)
+    })
+  })
+
+  type PackResult = {
+    version_name: string
+    minecraft_version: string | null
+    saved_files: number
+    blocked_files: number
+    old_files_unknown: boolean
+  }
+
+  async function updatePack() {
+    const id = instance.id
+    const name = instance.name
+    confirmPack = false
+    await once(packBusyKey(id), async () => {
+      try {
+        const r = await invoke<PackResult>('update_modpack', {
+          instanceId: id,
+          curseforgeApiKey: settings.CurseForgeApiKey ?? '',
+        })
+        const notes = [`Updated "${name}" to ${r.version_name}.`]
+        if (r.minecraft_version) notes.push(`It now runs Minecraft ${r.minecraft_version}.`)
+        if (r.saved_files) notes.push(`Files you had changed are in the replaced-by-pack-update folder (${r.saved_files}).`)
+        if (r.blocked_files) notes.push(`CurseForge didn't provide ${r.blocked_files} of the pack's mods.`)
+        if (r.old_files_unknown) notes.push('The old pack version is gone, so check the mods list for leftovers.')
+        toast(notes.join(' '), r.blocked_files || r.old_files_unknown ? 'warning' : 'success')
+        if (id === instance.id) packUpdate = null
+      } catch (e) {
+        toast(String(e), 'error')
+      }
+      // Also after a failure, so a notice that no longer holds goes away.
+      invalidate(packKey(id))
+      invalidate('java-instances')
+      invalidate(modsKey(id))
+      await onChanged?.()
+      if (id === instance.id) await Promise.all([loadMods(), checkPack(id)])
+    })
+  }
 
   // ------------------------------------------------------------ content tab
 
@@ -872,6 +949,14 @@
       </div>
     {/if}
 
+    {#if packBusy || packUpdate?.instance_id === instance.id}
+      <div class="inst-note" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        <span>{packBusy ? 'Updating the modpack…' : `A new version of ${packUpdate?.pack_name} is available: ${packUpdate?.version_name}`}</span>
+        <button type="button" class="btn-sm" disabled={packBusy || running || launchingId === instance.id} onclick={() => (confirmPack = true)}>Update</button>
+      </div>
+    {/if}
+
     {#if lastFix}
       <div class="inst-note">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7H4V2M4 7a9 9 0 1 1-1 8"/></svg>
@@ -1282,6 +1367,20 @@
     </label>
     <div class="lib-dialog-actions">
       <button type="button" class="btn-sm btn-primary" onclick={() => (editOpen = false)}>Done</button>
+    </div>
+  </div>
+</Modal>
+
+<Modal open={confirmPack} title="Update modpack" onClose={() => (confirmPack = false)}>
+  <div class="lib-dialog">
+    <p class="lib-dialog-text">
+      Update <strong>{instance.name}</strong> to {packUpdate?.version_name}? The pack's mods and settings are
+      replaced. Mods you added and your worlds stay. If the new version needs another Minecraft version or mod
+      loader, that changes too.
+    </p>
+    <div class="lib-dialog-actions">
+      <button type="button" class="btn-sm" onclick={() => (confirmPack = false)}>{t('common.cancel')}</button>
+      <button type="button" class="btn-sm btn-primary" disabled={running} onclick={updatePack}>Update</button>
     </div>
   </div>
 </Modal>

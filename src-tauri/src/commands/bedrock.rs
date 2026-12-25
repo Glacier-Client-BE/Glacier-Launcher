@@ -29,13 +29,6 @@ pub async fn import_bedrock_content(
         .map_err(|e| e.to_string())
 }
 
-/// Public alias so other command modules (e.g. the conflict detector in
-/// `bedrock_addons.rs`) can reuse the same kind-string parsing instead of
-/// duplicating it.
-pub fn parse_pack_kind_pub(kind: &str) -> Result<PackKind, String> {
-    parse_pack_kind(kind)
-}
-
 fn parse_pack_kind(kind: &str) -> Result<PackKind, String> {
     match kind {
         "resource" => Ok(PackKind::Resource),
@@ -645,16 +638,6 @@ pub async fn switch_bedrock_instance(
             "Switched instance data, but couldn't switch game version: {e}"
         )),
     }
-}
-
-/// Archives the live com.mojang state into the active instance without
-/// switching. Port of `SaveActiveAsync`.
-#[tauri::command]
-pub async fn save_active_bedrock_instance(state: State<'_, AppState>) -> Result<(), String> {
-    let game_running = crate::commands::launch::is_bedrock_game_running();
-    let svc = state.bedrock_instances.lock().map_err(|e| e.to_string())?;
-    svc.save_active(&gl_bedrock::live_dir_for, game_running)
-        .map_err(|e| e.to_string())
 }
 
 /// Sets the game version tag recorded against an instance.

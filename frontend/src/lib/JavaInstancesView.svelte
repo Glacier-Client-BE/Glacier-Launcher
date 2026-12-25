@@ -662,7 +662,7 @@
     </div>
   {:else}
     <div class="lib-summary">
-      <span>{instances.length} {instances.length === 1 ? 'instance' : 'instances'}</span>
+      <span>{instances.length} instance{instances.length === 1 ? '' : 's'}</span>
       {#if totalPlaytime >= 60}
         <span class="lib-summary-dot"></span>
         <span>{formatPlaytime(totalPlaytime).replace(' played', '')} played in total</span>

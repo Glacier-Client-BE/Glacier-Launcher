@@ -19,9 +19,10 @@ pub const GAME: Limits = Limits {
     files: 5_000,
     bytes: 4 * 1024 * MB,
 };
+/// The game reads no more than this from a mod.
 pub const MODS: Limits = Limits {
-    files: 2_000,
-    bytes: 500 * MB,
+    files: 500,
+    bytes: 128 * MB,
 };
 pub const PACKS: Limits = Limits {
     files: 500,
@@ -245,8 +246,10 @@ pub fn copy_folder(src: &Path, dest: &Path, limits: Limits) -> Result<(), String
 }
 
 /// Zips a folder's files to `dest`, replacing it only when complete.
-pub fn zip_folder(src: &Path, dest: &Path) -> Result<(), String> {
-    let files = walk(src)?;
+/// `skip` is a folder at the top that stays out.
+pub fn zip_folder(src: &Path, dest: &Path, skip: &str) -> Result<(), String> {
+    let mut files = walk(src)?;
+    files.retain(|(name, _)| name.split('/').next() != Some(skip));
     let mut tmp = dest.as_os_str().to_owned();
     tmp.push(".part");
     let tmp = Path::new(&tmp);
@@ -534,7 +537,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         crate::testing::write(&t.path().join("src/top/manifest.json"), "{}");
         let out = t.path().join("a.zip");
-        zip_folder(&t.path().join("src"), &out).unwrap();
+        zip_folder(&t.path().join("src"), &out, "").unwrap();
         let list = entries(&out, PACKS).unwrap();
         assert_eq!(wrapper(&list, "manifest.json"), "top/");
         assert_eq!(read(&out, &list[0], 100).unwrap(), b"{}");

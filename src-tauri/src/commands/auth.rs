@@ -101,20 +101,6 @@ pub async fn sign_in(
         .map_err(|e| e.to_string())
 }
 
-/// Attempts a silent sign-in using a previously persisted refresh token.
-/// Mirrors `XboxProfileService.SignInAsync(promptAccountPicker: false)`'s
-/// refresh-first path (the interactive fallback is left to the caller: if
-/// this returns `Err`, the caller should invoke [`sign_in`] instead).
-#[tauri::command]
-pub async fn sign_in_with_refresh_token(
-    state: State<'_, AppState>,
-    refresh_token: String,
-) -> Result<gl_auth::SignInResult, String> {
-    gl_auth::refresh(&state.http, &refresh_token)
-        .await
-        .map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

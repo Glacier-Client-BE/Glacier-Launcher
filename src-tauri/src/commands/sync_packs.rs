@@ -251,26 +251,3 @@ pub fn detach_sync_pack(
 
     Ok(report)
 }
-
-/// Re-runs `preview` for the pack against every instance currently
-/// tracking it (via `JavaInstance.sync_pack_ids`), so the UI can show a
-/// pack's current status without the caller re-collecting instance ids.
-#[tauri::command(async)]
-pub fn get_sync_report(state: State<'_, AppState>, pack_id: String) -> Result<SyncReport, String> {
-    let ids: Vec<String> = {
-        let svc = state
-            .java_instances
-            .lock()
-            .map_err(|_| "java instance service lock poisoned".to_string())?;
-        svc.instances()
-            .into_iter()
-            .filter(|i| i.sync_pack_ids.iter().any(|x| x == &pack_id))
-            .map(|i| i.id)
-            .collect()
-    };
-    let dirs = instance_dirs(&state, &ids)?;
-    state
-        .sync_engine
-        .preview(&pack_id, &dirs)
-        .map_err(|e| e.to_string())
-}

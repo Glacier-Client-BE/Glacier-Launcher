@@ -3324,8 +3324,8 @@
           <div class="home-main">
             <h1 class="home-h1">Your world is still waiting</h1>
             <section class="home-hero-card">
+              {#if settings.JavaUuid}
               <div class="home-hero-left">
-                {#if settings.JavaUuid}
         <HomeSkin
           javaUuid={settings.JavaUuid ?? ''}
           slim={settings.SkinViewerModel === 'slim'}
@@ -3335,8 +3335,8 @@
           hidden={settings.HomeSkinVisible === false}
           onToggle={() => settings && saveSettings({ ...settings, HomeSkinVisible: settings.HomeSkinVisible === false })}
         />
-                {/if}
               </div>
+              {/if}
               <div class="home-hero-right">
       <div class="btn-row">
         <button

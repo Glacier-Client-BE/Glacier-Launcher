@@ -397,49 +397,78 @@
       ],
       "parts": [
         {
-          "name": "sign",
-          "label": "Sign",
-          "canHide": false
+          "name": "goal",
+          "label": "Goal",
+          "canHide": true,
+          "anchor": "top_left",
+          "offset": [
+            24,
+            24
+          ],
+          "width": 400
         },
         {
-          "name": "guide",
-          "label": "Guide",
-          "canHide": true
+          "name": "corner",
+          "label": "Map and place",
+          "canHide": true,
+          "anchor": "top_right",
+          "offset": [
+            -24,
+            24
+          ]
         },
         {
-          "name": "body",
-          "label": "Hearts and stamina",
-          "canHide": true
+          "name": "left",
+          "label": "Hearts, hunger and needs",
+          "canHide": true,
+          "anchor": "bottom_left",
+          "offset": [
+            24,
+            -24
+          ],
+          "row": "bottom"
         },
         {
-          "name": "minimap",
-          "label": "Minimap",
-          "canHide": true
+          "name": "middle",
+          "label": "Things in hand",
+          "canHide": true,
+          "anchor": "bottom_middle",
+          "offset": [
+            0,
+            -24
+          ],
+          "row": "bottom"
         },
         {
-          "name": "calendar",
-          "label": "Calendar",
-          "canHide": true
-        },
-        {
-          "name": "wheel",
-          "label": "Item wheel",
-          "canHide": true
-        },
-        {
-          "name": "prompt",
-          "label": "Action prompt",
-          "canHide": false
+          "name": "right",
+          "label": "Backpack key",
+          "canHide": true,
+          "anchor": "bottom_right",
+          "offset": [
+            -24,
+            -24
+          ],
+          "row": "bottom"
         },
         {
           "name": "messages",
           "label": "Messages",
-          "canHide": true
+          "canHide": true,
+          "anchor": "bottom_middle",
+          "offset": [
+            0,
+            -132
+          ]
         },
         {
-          "name": "goal",
-          "label": "Goal",
-          "canHide": true
+          "name": "prompt",
+          "label": "Action prompt",
+          "canHide": false,
+          "anchor": "center",
+          "offset": [
+            0,
+            56
+          ]
         }
       ],
       "anchors": [
@@ -455,22 +484,22 @@
       ],
       "colors": [
         {
-          "key": "text",
+          "key": "chalk",
           "label": "Text",
           "default": "#EDE3CF"
         },
         {
-          "key": "text_2",
+          "key": "chalk-2",
           "label": "Second text",
-          "default": "#C9BA9E"
+          "default": "#CDBFA5"
         },
         {
-          "key": "text_3",
+          "key": "chalk-3",
           "label": "Quiet text",
-          "default": "#A39579"
+          "default": "#B3A58A"
         },
         {
-          "key": "accent",
+          "key": "lamp",
           "label": "Accent",
           "default": "#E6A23C"
         },
@@ -478,6 +507,16 @@
           "key": "ink",
           "label": "Ink on paper",
           "default": "#2A2015"
+        },
+        {
+          "key": "ink-2",
+          "label": "Second ink",
+          "default": "#5A4A34"
+        },
+        {
+          "key": "dark",
+          "label": "Dark",
+          "default": "#120B06"
         }
       ]
     }

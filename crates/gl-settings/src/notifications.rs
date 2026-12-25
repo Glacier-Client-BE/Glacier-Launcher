@@ -170,19 +170,6 @@ impl NotificationService {
         entry
     }
 
-    pub fn mark_read(&self, id: &str) {
-        self.with_items(|items| {
-            let Some(n) = items.iter_mut().find(|n| n.id == id) else {
-                return;
-            };
-            if n.read {
-                return;
-            }
-            n.read = true;
-            save(items);
-        });
-    }
-
     pub fn mark_all_read(&self) {
         self.with_items(|items| {
             if items.iter().all(|n| n.read) {

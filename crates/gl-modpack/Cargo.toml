@@ -7,6 +7,7 @@ authors.workspace = true
 description = "Modpack install plus CurseForge/Modrinth API clients (ModpackInstallService, CurseForgeService, ModrinthService)"
 
 [dependencies]
+gl-persistence = { path = "../gl-persistence" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

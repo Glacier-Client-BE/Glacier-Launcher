@@ -1,8 +1,7 @@
 //! Port of `Services/JavaModLoaderService.cs`: installs Fabric/Quilt version
-//! profiles, downloads Forge/NeoForge installer jars, and runs them
-//! (mirrors `ModpackInstallService.RunLoaderInstallerAsync`).
+//! profiles and installs Forge/NeoForge from their installer jars.
 
-use crate::download::{download_to_file, get_string};
+use crate::download::get_string;
 use crate::error::{io_err, JavaError, Result};
 use crate::loader::install_profile::InstallProfile;
 use crate::loader::maven::MavenCoordinate;
@@ -13,64 +12,6 @@ use gl_download::{DownloadQueue, DownloadRequest};
 use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-/// Run a downloaded Forge/NeoForge installer jar against `instance_dir`,
-/// mirroring `ModpackInstallService.RunLoaderInstallerAsync`: resolves (or
-/// downloads) a Java 17 runtime, then runs
-/// `java -jar <installer_jar> --installClient <instance_dir>` with
-/// `instance_dir` as the working directory, and waits for it to exit.
-pub async fn run_loader_installer(
-    installer_jar: &Path,
-    instance_dir: &Path,
-    runtimes_root: &Path,
-) -> Result<()> {
-    let runtime = RuntimeDownloadService::new(runtimes_root.to_path_buf());
-    let javaw = match runtime.get_cached_javaw(17) {
-        Some(p) => p,
-        None => runtime.download(17, |_, _| {}).await?,
-    };
-    let java = {
-        let candidate = PathBuf::from(javaw.to_string_lossy().replace("javaw.exe", "java.exe"));
-        if candidate.is_file() {
-            candidate
-        } else {
-            javaw
-        }
-    };
-
-    tokio::fs::create_dir_all(instance_dir)
-        .await
-        .map_err(io_err(instance_dir))?;
-
-    let mut cmd = tokio::process::Command::new(&java);
-    cmd.arg("-jar")
-        .arg(installer_jar)
-        .arg("--installClient")
-        .arg(instance_dir)
-        .current_dir(instance_dir)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| JavaError::Other(format!("could not start the loader installer: {e}")))?;
-    let status = child
-        .wait()
-        .await
-        .map_err(|e| JavaError::Other(format!("loader installer failed: {e}")))?;
-    if !status.success() {
-        return Err(JavaError::Other(format!(
-            "loader installer exited with status {status}"
-        )));
-    }
-    Ok(())
-}
 
 /// Install a Fabric loader profile for `minecraft_version` into `versions_dir`
 /// (mirrors `InstallFabricAsync`). Returns the resolved profile id.
@@ -111,42 +52,6 @@ pub async fn install_quilt(
     );
     let id = format!("quilt-loader-{loader}-{minecraft_version}");
     install_profile(client, versions_dir, &id, &url, "Quilt", minecraft_version).await
-}
-
-/// Download the Forge installer jar for `minecraft_version` into
-/// `<root_dir>/loaders/forge/`, returning the local path (mirrors
-/// `DownloadForgeInstallerAsync`).
-pub async fn download_forge_installer(
-    client: &reqwest::Client,
-    root_dir: &Path,
-    minecraft_version: &str,
-    forge_version: Option<&str>,
-) -> Result<PathBuf> {
-    let build = match forge_version {
-        Some(v) if !v.trim().is_empty() => v.to_string(),
-        _ => latest_forge_version(client, minecraft_version).await?,
-    };
-    let artifact = resolve_forge_artifact(client, minecraft_version, &build).await;
-    let file = format!("forge-{artifact}-installer.jar");
-    let url =
-        format!("https://maven.minecraftforge.net/net/minecraftforge/forge/{artifact}/{file}");
-    let dest = root_dir.join("loaders").join("forge").join(&file);
-    download_to_file(client, &url, &dest).await?;
-    Ok(dest)
-}
-
-/// Download the NeoForge installer jar (mirrors `DownloadNeoForgeInstallerAsync`).
-pub async fn download_neoforge_installer(
-    client: &reqwest::Client,
-    root_dir: &Path,
-    minecraft_version: &str,
-) -> Result<PathBuf> {
-    let ver = latest_neoforge_version(client, minecraft_version).await?;
-    let file = format!("neoforge-{ver}-installer.jar");
-    let url = format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{ver}/{file}");
-    let dest = root_dir.join("loaders").join("neoforge").join(&file);
-    download_to_file(client, &url, &dest).await?;
-    Ok(dest)
 }
 
 async fn install_profile(

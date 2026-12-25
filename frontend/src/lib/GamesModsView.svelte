@@ -41,7 +41,7 @@
   const importKey = $derived(`game-mod-import:${game.id}`)
   const importing = $derived(isBusy(importKey))
   const active = $derived(mods.filter((m) => m.on && !m.error))
-  const rulesActive = $derived(active.some((m) => m.hasRules))
+  const rulesActive = $derived(active.some((m) => m.hasRules || m.hasContent || m.rights.some((r) => ['player', 'world', 'rules', 'things'].includes(r))))
   const gameApi = $derived(status?.installed?.modApi ?? null)
   const playBlocked = $derived(status?.running ? 'The game is running.' : status?.busy ? 'The game is being changed.' : '')
 
@@ -169,7 +169,7 @@
       for (const path of paths) {
         try {
           const mod = await invoke<GameMod>('game_mod_import', { game: game.id, path })
-          onToast(`Added ${mod.name}.`, 'success')
+          onToast(mod.script && !mod.on ? `Added ${mod.name}. Switch it on when you have seen what it may do.` : `Added ${mod.name}.`, 'success')
         } catch (e) {
           onToast(String(e), 'error')
         }
@@ -262,8 +262,19 @@
     return [...out, ...mod.warnings.map((text) => ({ text }))]
   }
 
+  // The words of docs/LAUNCHER_PLAN.md 3.4.
+  const RIGHTS: Record<string, { hint: string }> = {
+    player: { hint: 'Can heal, hurt and feed you and give you things' },
+    world: { hint: 'Can change weather and time' },
+    sound: { hint: 'Can play sounds' },
+    rules: { hint: 'Can change hunger, stamina, lamp oil, nights and the wolf' },
+    store: { hint: 'Remembers things between games' },
+    things: { hint: 'Puts new objects and creatures into the forest' },
+    screen: { hint: 'Shows large words and an own page' },
+  }
+
   function meta(mod: GameMod): string {
-    return [mod.version, mod.author && `by ${mod.author}`, mod.hasRules && 'changes rules', fileSize(mod.sizeBytes)]
+    return [mod.version, mod.author && `by ${mod.author}`, mod.script && `${mod.script} script`, mod.hasRules && 'changes rules', mod.hasContent && 'new things', fileSize(mod.sizeBytes)]
       .filter(Boolean)
       .join(', ')
   }
@@ -354,6 +365,9 @@
                       <strong>{mod.name}</strong>
                       <span class="dim">{meta(mod)}</span>
                       {#if mod.description}<span class="dim">{mod.description}</span>{/if}
+                      {#if mod.script}
+                        {#each mod.rights as right (right)}<span class="dim">{RIGHTS[right]?.hint}</span>{:else}<span class="dim">Can only show text</span>{/each}
+                      {/if}
                       {#each notes(mod) as note, n (n)}
                         <span class="note" class:error={note.error}>{note.text}</span>
                       {/each}
@@ -380,7 +394,7 @@
             </ol>
           {/if}
           {#if rulesActive && data?.supported}
-            <p class="note">A mod that changes the rules is on, so the game counts no achievements.</p>
+            <p class="note">A mod that changes the game is on, so the game counts no achievements.</p>
           {/if}
           {#if status?.running}
             <p class="dim">The game is running. Changes are used at the next start.</p>
@@ -408,7 +422,7 @@
       </section>
       <section class="card">
         <h2>What mods can do</h2>
-        <p>Texts, sounds and rules. They hold no programs. While a mod changes the rules, the game counts no achievements.</p>
+        <p>Texts, sounds, rules and scripts. The game runs scripts in a closed box: they can't reach your files, the internet or your saves. While a mod may change the rules, the world or you, the game counts no achievements.</p>
       </section>
     </aside>
   </div>

@@ -14,9 +14,15 @@ use crate::zipsafe::{self, safe_part, Bundle, PACKS};
 use crate::{say, write_bytes, write_json};
 
 const MANIFEST: &str = "manifest.json";
-const UI_FILE: &str = "ui/_ui.json";
+const CSS_FILE: &str = "ui/more.css";
+/// The game's own pictures, for painting over; only for whoever makes the pack.
+const ORIGINALS_DIR: &str = "originals";
+/// The part of `ui/more.css` that the editor writes. What stands outside stays.
+const CSS_START: &str = "/* Glacier editor ";
+const CSS_END: &str = "/* end of the Glacier editor */";
+/// The room the game has for all pictures of the packs in use.
+const ROOM: (u32, u32) = (1024, 800);
 const TEXT_MAX: u64 = 1024 * 1024;
-const PICTURE_MAX: u32 = 4096;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Subpack {
@@ -224,18 +230,27 @@ fn read_pack(path: &Path, cache: &Path, pack_format: Option<u32>) -> Pack {
         pack.warnings
             .push("Made for a newer version of the game. Parts of it may not show.".into());
     }
+    let mut area = 0;
     for file in pack.files.iter().filter(|f| f.ends_with(".png")) {
         let size = bundle.read(file, PACKS.bytes).and_then(|b| png_size(&b));
         match size {
-            Some((w, h)) if w.max(h) <= PICTURE_MAX => {}
-            Some(_) => pack.warnings.push(format!("{file} is larger than 4096.")),
+            Some((w, h)) if w <= ROOM.0 && h <= ROOM.1 => {
+                if file.starts_with("ui/") {
+                    area += u64::from(w) * u64::from(h);
+                }
+            }
+            Some(_) => pack.warnings.push(format!(
+                "{file} is larger than {} x {}, so the game skips it.",
+                ROOM.0, ROOM.1
+            )),
             None => pack
                 .warnings
                 .push(format!("{file} is not a readable picture.")),
         }
     }
-    if bundle.files.iter().any(|f| f == UI_FILE) && json_of(&bundle, UI_FILE).is_none() {
-        pack.warnings.push("ui/_ui.json is damaged.".into());
+    if area > u64::from(ROOM.0) * u64::from(ROOM.1) {
+        pack.warnings
+            .push("Its pictures are larger than the game has room for. Some may not show.".into());
     }
     pack
 }
@@ -289,7 +304,11 @@ pub fn list(data: &Path, cache: &Path, pack_format: Option<u32>) -> PackList {
     for a in &active {
         let found = packs.iter().find(|p| p.error.is_none() && p.uuid == a.uuid);
         if let Some(pack) = found {
-            for file in effective(pack, a.subpack.as_deref()) {
+            // The game adds up every `more.css`, so these never cover each other.
+            for file in effective(pack, a.subpack.as_deref())
+                .into_iter()
+                .filter(|f| f != CSS_FILE)
+            {
                 files.entry(file).or_default().push(a.uuid.clone());
             }
         }
@@ -442,7 +461,15 @@ pub fn create(
         });
         write_json(&staged.join(MANIFEST), &manifest)?;
         for (piece, bytes) in ORIGINALS.iter().filter(|_| with_originals) {
-            std::fs::write(staged.join("ui").join(format!("{piece}.png")), bytes)
+            // Beside `ui`: all of them together are more than the game has room for,
+            // and a pack should hold only what it changes.
+            std::fs::create_dir_all(staged.join(ORIGINALS_DIR))
+                .and_then(|_| {
+                    std::fs::write(
+                        staged.join(ORIGINALS_DIR).join(format!("{piece}.png")),
+                        bytes,
+                    )
+                })
                 .map_err(|e| say("make the pack", e))?;
         }
         Ok(())
@@ -531,8 +558,8 @@ pub fn get(
     let mut ui = json!({});
     let mut pieces = BTreeMap::new();
     for layer in layers {
-        let file = std::fs::read_to_string(layer.join(UI_FILE)).ok();
-        if let Some(map) = file.as_deref().and_then(crate::parse_object) {
+        let file = std::fs::read_to_string(layer.join(CSS_FILE)).ok();
+        if let Some(map) = file.as_deref().and_then(css_state) {
             overlay(&mut ui, Value::Object(map));
         }
         for p in &spec.pieces {
@@ -635,45 +662,109 @@ pub fn save(data: &Path, folder: &str, edit: &Edit, spec: &PackSpec) -> Result<(
     }
     write_json(&manifest_file, &manifest)?;
 
-    let ui_file = path.join(UI_FILE);
-    let mut ui = crate::object_to_rewrite(&ui_file)?;
-    let colors = object(&mut ui, "colors");
-    for color in &spec.colors {
-        match edit.colors.get(&color.key) {
-            Some(v) => colors.insert(color.key.clone(), json!(v)),
-            None => colors.remove(&color.key),
-        };
+    let css_file = path.join(CSS_FILE);
+    let old = match std::fs::read_to_string(&css_file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(say("read ui/more.css", e)),
+    };
+    let (before, after) = css_split(&old).map_or(("", old.as_str()), |(b, _, a)| (b, a));
+    let own = css(edit, spec);
+    let new = format!("{before}{own}{after}");
+    if new.trim().is_empty() {
+        return gl_persistence::recycle(&css_file).map_err(|e| e.to_string());
     }
-    let parts = object(&mut ui, "parts");
+    write_bytes(&css_file, new.as_bytes()).map_err(|e| say("save the look", e))
+}
+
+/// Before the editor's part, the part itself, and after it.
+fn css_split(text: &str) -> Option<(&str, &str, &str)> {
+    let start = text.find(CSS_START)?;
+    let end = start + text[start..].find(CSS_END)? + CSS_END.len();
+    let end = end + text[end..].len() - text[end..].trim_start_matches(['\r', '\n']).len();
+    Some((&text[..start], &text[start..end], &text[end..]))
+}
+
+/// What the editor wrote down for itself in the first line of its part.
+fn css_state(text: &str) -> Option<Map<String, Value>> {
+    let own = css_split(text)?.1.strip_prefix(CSS_START)?;
+    crate::parse_object(own.split_once("*/")?.0)
+}
+
+/// The rules for the chosen colours and places, in the CSS the game reads.
+fn css(edit: &Edit, spec: &PackSpec) -> String {
+    let said = |p: &Place| *p != Place::default();
+    let parts: BTreeMap<_, _> = edit.parts.iter().filter(|(_, p)| said(p)).collect();
+    if edit.colors.is_empty() && parts.is_empty() {
+        return String::new();
+    }
+    // Every value was checked: names from the catalogue, hex colours and numbers.
+    let mut out = format!(
+        "{CSS_START}{} */\n",
+        json!({ "colors": edit.colors, "parts": parts })
+    );
+    if !edit.colors.is_empty() {
+        out += ":root {\n";
+        for (key, value) in &edit.colors {
+            out += &format!("  --{key}: {value};\n");
+        }
+        out += "}\n";
+    }
+    let moved = |p: &crate::catalog::Part| {
+        parts
+            .get(&p.name)
+            .is_some_and(|x| x.anchor.is_some() || x.offset.is_some())
+    };
+    let mut rows = BTreeSet::new();
     for part in &spec.parts {
-        let Some(place) = edit.parts.get(&part.name) else {
-            parts.remove(&part.name);
-            continue;
-        };
-        let entry = object(parts, &part.name);
-        for (key, value) in [
-            ("anchor", place.anchor.as_ref().map(|v| json!(v))),
-            ("offset", place.offset.map(|v| json!(v))),
-            ("size", place.size.map(|v| json!(v))),
-            ("alpha", place.alpha.map(|v| json!(v))),
-            ("visible", place.visible.map(|v| json!(v))),
-        ] {
-            match value {
-                Some(value) => entry.insert(key.into(), value),
-                None => entry.remove(key),
-            };
+        let place = parts.get(&part.name).copied().cloned().unwrap_or_default();
+        let shared = part.row.as_ref().filter(|row| {
+            spec.parts
+                .iter()
+                .any(|p| p.row.as_ref() == Some(*row) && moved(p))
+        });
+        if let Some(row) = shared.filter(|row| rows.insert(row.as_str())) {
+            // The box covers the screen, so each part in it can go anywhere.
+            out += &format!("#{row} {{ left: 0; right: 0; top: 0; bottom: 0; }}\n");
+        }
+        let mut rules = Vec::new();
+        if moved(part) || shared.is_some() {
+            let anchor = place.anchor.as_deref().unwrap_or(&part.anchor);
+            let [x, y] = place.offset.unwrap_or(part.offset);
+            rules.push("position: absolute".to_string());
+            rules.push(match (anchor, part.width) {
+                (a, _) if a.contains("left") => format!("left: {x}px; right: auto"),
+                (a, _) if a.contains("right") => format!("right: {}px; left: auto", 0.0 - x),
+                (_, Some(w)) => {
+                    format!("left: 50%; right: auto; margin-left: {}px", x - w / 2.0)
+                }
+                _ => format!(
+                    "left: {x}px; right: {}px; align-items: center; justify-content: center",
+                    0.0 - x
+                ),
+            });
+            rules.push(if anchor.starts_with("top") {
+                format!("top: {y}px; bottom: auto; margin-top: 0")
+            } else if anchor.starts_with("bottom") {
+                format!("bottom: {}px; top: auto; margin-top: 0", 0.0 - y)
+            } else {
+                format!("top: 50%; bottom: auto; margin-top: {y}px")
+            });
+        }
+        if let Some(size) = place.size {
+            rules.push(format!("transform: scale({size})"));
+        }
+        if let Some(alpha) = place.alpha {
+            rules.push(format!("opacity: {alpha}"));
+        }
+        if place.visible == Some(false) {
+            rules.push("display: none".into());
+        }
+        if !rules.is_empty() {
+            out += &format!("#{} {{ {}; }}\n", part.name, rules.join("; "));
         }
     }
-    for key in ["colors", "parts"] {
-        if ui
-            .get(key)
-            .and_then(Value::as_object)
-            .is_some_and(Map::is_empty)
-        {
-            ui.remove(key);
-        }
-    }
-    write_json(&ui_file, &ui)
+    out + CSS_END + "\n"
 }
 
 fn check_picture(bytes: &[u8], piece: &Piece) -> Result<(), String> {
@@ -682,13 +773,8 @@ fn check_picture(bytes: &[u8], piece: &Piece) -> Result<(), String> {
         .read_info()
         .map_err(|_| bad())?;
     let (w, h) = (reader.info().width, reader.info().height);
-    let limit = |original: u32| (original * 4).min(PICTURE_MAX);
-    if w > limit(piece.w) || h > limit(piece.h) {
-        return Err(format!(
-            "It is too large: at most {} x {}.",
-            limit(piece.w),
-            limit(piece.h)
-        ));
+    if w > ROOM.0 || h > ROOM.1 {
+        return Err(format!("It is too large: at most {} x {}.", ROOM.0, ROOM.1));
     }
     let (w, h) = (u64::from(w), u64::from(h));
     let (a, b) = (w * u64::from(piece.h), h * u64::from(piece.w));
@@ -739,7 +825,7 @@ pub fn export(data: &Path, folder: &str, dest: &Path) -> Result<(), String> {
         return Err("Save the pack outside the packs folder.".into());
     }
     if path.is_dir() {
-        zipsafe::zip_folder(&path, dest)
+        zipsafe::zip_folder(&path, dest, ORIGINALS_DIR)
     } else {
         std::fs::copy(&path, dest)
             .map(|_| ())
@@ -784,7 +870,13 @@ mod tests {
         let e = env();
         let pack = create(&e.data, &e.cache, "My: pack", "", true).unwrap();
         assert_eq!((pack.folder.as_str(), pack.version), ("My pack", [1, 0, 0]));
-        assert_eq!(pack.files.len(), 18);
+        assert!(pack.files.is_empty());
+        assert_eq!(
+            zipsafe::walk(&dir(&e.data).join("My pack/originals"))
+                .unwrap()
+                .len(),
+            18
+        );
         assert!(pack.warnings.is_empty(), "{:?}", pack.warnings);
 
         let wrong = e.out.join("wrong.png");
@@ -793,26 +885,25 @@ mod tests {
         assert!(err.contains("shape"), "{err}");
         write(&wrong, png(504, 504));
         assert!(set_piece(&e.data, &pack.folder, "slot", Some(&wrong), spec()).is_ok());
-        write(&wrong, png(630, 630));
+        write(&wrong, png(810, 810));
         assert!(set_piece(&e.data, &pack.folder, "slot", Some(&wrong), spec()).is_err());
         write(&wrong, &png(126, 126)[..40]);
         assert!(set_piece(&e.data, &pack.folder, "slot", Some(&wrong), spec()).is_err());
         assert!(set_piece(&e.data, &pack.folder, "../x", None, spec()).is_err());
+        write(&wrong, png(300, 300));
+        set_piece(&e.data, &pack.folder, "stick", Some(&wrong), spec()).unwrap();
         set_piece(&e.data, &pack.folder, "stick", None, spec()).unwrap();
 
-        let ui = dir(&e.data).join("My pack/ui/_ui.json");
-        write(
-            &ui,
-            r#"{"later":1,"parts":{"minimap":{"extra":2},"new_part":{}}}"#,
-        );
+        let ui = dir(&e.data).join("My pack").join(CSS_FILE);
+        write(&ui, ".mine { color: red; }\n");
         let mut edit = Edit {
             name: "Night".into(),
             description: "dark".into(),
             ..Edit::default()
         };
-        edit.colors.insert("accent".into(), "#112233".into());
+        edit.colors.insert("lamp".into(), "#112233".into());
         edit.parts.insert(
-            "minimap".into(),
+            "left".into(),
             Place {
                 anchor: Some("top_left".into()),
                 offset: Some([3.0, -4.0]),
@@ -822,26 +913,37 @@ mod tests {
         );
         save(&e.data, &pack.folder, &edit, spec()).unwrap();
         let text = std::fs::read_to_string(&ui).unwrap();
-        for kept in ["\"later\"", "\"extra\"", "new_part"] {
-            assert!(text.contains(kept), "{kept}: {text}");
+        for rule in [
+            ".mine { color: red; }",
+            "  --lamp: #112233;",
+            "#bottom { left: 0; right: 0; top: 0; bottom: 0; }",
+            "#left { position: absolute; left: 3px; right: auto; top: -4px; bottom: auto; margin-top: 0; transform: scale(1.5); }",
+            "#middle { position: absolute; left: 0px; right: 0px; align-items: center; justify-content: center; bottom: 24px;",
+            "#right { position: absolute; right: 24px; left: auto; bottom: 24px;",
+        ] {
+            assert!(text.contains(rule), "{rule}: {text}");
         }
+        assert!(!text.contains("#goal"));
+        // Saving again changes nothing, and does not pile up.
+        save(&e.data, &pack.folder, &edit, spec()).unwrap();
+        assert_eq!(std::fs::read_to_string(&ui).unwrap(), text);
         for (name, place) in [
             (
-                "sign",
+                "prompt",
                 Place {
                     visible: Some(false),
                     ..Place::default()
                 },
             ),
             (
-                "minimap",
+                "goal",
                 Place {
                     size: Some(3.0),
                     ..Place::default()
                 },
             ),
             (
-                "minimap",
+                "goal",
                 Place {
                     offset: Some([4001.0, 0.0]),
                     ..Place::default()
@@ -858,23 +960,27 @@ mod tests {
         }
         let got = get(&e.data, &e.cache, &pack.folder, None, spec()).unwrap();
         assert_eq!(got.name, "Night");
-        assert_eq!(got.colors["accent"], "#112233");
-        assert_eq!(got.parts["minimap"].offset, Some([3.0, -4.0]));
-        assert_eq!(got.pieces.len(), 17);
+        assert_eq!(got.colors["lamp"], "#112233");
+        assert_eq!(got.parts["left"].offset, Some([3.0, -4.0]));
+        assert_eq!(got.pieces.len(), 1);
 
         let exported = e.out.join("night.litfpack");
         assert!(export(&e.data, &pack.folder, &dir(&e.data).join("x.zip")).is_err());
         export(&e.data, &pack.folder, &exported).unwrap();
+        assert!(!zipsafe::entries(&exported, PACKS)
+            .unwrap()
+            .iter()
+            .any(|f| f.name.starts_with("originals")));
         // A zip that already lies there is listed and can be looked at.
         std::fs::copy(&exported, dir(&e.data).join("lying.zip")).unwrap();
         let zipped = get(&e.data, &e.cache, "lying.zip", None, spec()).unwrap();
-        assert_eq!(zipped.pieces.len(), 17);
+        assert_eq!(zipped.pieces.len(), 1);
         // What "Picture cache" leaves behind: the folders without their files.
         for (file, _) in zipsafe::walk(&e.cache.join("thumbs")).unwrap() {
             std::fs::remove_file(e.cache.join("thumbs").join(file)).unwrap();
         }
         let zipped = get(&e.data, &e.cache, "lying.zip", None, spec()).unwrap();
-        assert_eq!(zipped.pieces.len(), 17);
+        assert_eq!(zipped.pieces.len(), 1);
         assert!(save(&e.data, "lying.zip", &edit, spec()).is_err());
         // The same pack again replaces the ones that are there, and stays on.
         let on = Active {
@@ -896,18 +1002,20 @@ mod tests {
         let pack = create(&e.data, &e.cache, "p", "", false).unwrap();
         let root = dir(&e.data).join("p");
         write(
-            &root.join(UI_FILE),
-            r##"{"colors":{"ink":"#000000","text":"#111111"},"parts":{"minimap":{"alpha":0.5},"goal":{"size":1.0}}}"##,
+            &root.join(CSS_FILE),
+            r##"/* Glacier editor {"colors":{"ink":"#000000","chalk":"#111111"},"parts":{"left":{"alpha":0.5},"goal":{"size":1.0}}} */
+/* end of the Glacier editor */"##,
         );
         write(
-            &root.join("subpacks/dark/ui/_ui.json"),
-            r##"{"colors":{"ink":"#222222"},"parts":{"minimap":{"size":2.0}}}"##,
+            &root.join("subpacks/dark/ui/more.css"),
+            r##"/* Glacier editor {"colors":{"ink":"#222222"},"parts":{"left":{"size":2.0}}} */
+/* end of the Glacier editor */"##,
         );
         write(&root.join("subpacks/dark/ui/sign.png"), png(672, 352));
 
         let base = get(&e.data, &e.cache, &pack.folder, None, spec()).unwrap();
         let json = serde_json::to_value(&base).unwrap();
-        assert!(json["parts"]["minimap"]["offset"].is_null() && base.pieces.is_empty());
+        assert!(json["parts"]["left"]["offset"].is_null() && base.pieces.is_empty());
         let edit = Edit {
             name: base.name,
             colors: base.colors,
@@ -915,17 +1023,17 @@ mod tests {
             ..Edit::default()
         };
         save(&e.data, &pack.folder, &edit, spec()).unwrap();
-        assert!(!std::fs::read_to_string(root.join(UI_FILE))
-            .unwrap()
-            .contains("offset"));
+        let text = std::fs::read_to_string(root.join(CSS_FILE)).unwrap();
+        assert!(text.contains("#left { opacity: 0.5; }"), "{text}");
+        assert!(!text.contains("position"), "{text}");
 
         let dark = get(&e.data, &e.cache, &pack.folder, Some("dark"), spec()).unwrap();
         assert_eq!(
-            (dark.colors["ink"].as_str(), dark.colors["text"].as_str()),
+            (dark.colors["ink"].as_str(), dark.colors["chalk"].as_str()),
             ("#222222", "#111111")
         );
         assert_eq!(
-            (dark.parts["minimap"].alpha, dark.parts["minimap"].size),
+            (dark.parts["left"].alpha, dark.parts["left"].size),
             (Some(0.5), Some(2.0))
         );
         assert!(dark.pieces.contains_key("sign"));

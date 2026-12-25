@@ -394,15 +394,6 @@ pub async fn game_install(
 }
 
 #[tauri::command]
-pub async fn game_update(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    game: String,
-) -> Result<Status, String> {
-    install_latest(app, &state, &game).await
-}
-
-#[tauri::command]
 pub async fn game_install_file(
     app: AppHandle,
     state: State<'_, AppState>,

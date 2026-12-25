@@ -147,6 +147,15 @@ pub struct Part {
     pub name: String,
     pub label: String,
     pub can_hide: bool,
+    /// Where the game puts it: a corner, an edge or the middle, and how far from there.
+    pub anchor: String,
+    pub offset: [f64; 2],
+    /// The box it shares with others side by side; moving one lays out all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
+    /// Only for parts with a fixed width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -230,7 +239,7 @@ mod tests {
         assert!(find("other").is_err());
         let json = serde_json::to_value(game).unwrap();
         assert_eq!(json["dataDir"], "%APPDATA%/LostInTheForest");
-        assert_eq!(json["packs"]["parts"][0]["canHide"], false);
+        assert_eq!(json["packs"]["parts"][0]["canHide"], true);
         assert!(game
             .data_path(Path::new("a"))
             .unwrap()

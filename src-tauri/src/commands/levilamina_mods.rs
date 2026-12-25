@@ -139,24 +139,6 @@ pub fn set_levilamina_mod_enabled(
     std::fs::rename(from, to).map_err(|e| e.to_string())
 }
 
-/// Port of `LeviLaminaModsService.IsInstalled` (:41) — a plain
-/// `Directory.Exists`. The rewrite additionally required the folder to be
-/// non-empty, which would report a mod as missing after a partial extract
-/// where the original reports it as present.
-///
-/// `repo_owner` is accepted but unused: the install path is repo-name-only,
-/// matching the original. Keeping the parameter avoids a frontend change and
-/// leaves room to disambiguate later without another signature break.
-#[tauri::command(async)]
-pub fn levilamina_mod_installed(
-    state: State<'_, AppState>,
-    repo_owner: String,
-    repo_name: String,
-) -> bool {
-    let _ = repo_owner;
-    find_mod_dir(&mods_root(&state), &repo_name).is_some()
-}
-
 async fn fetch_text(state: &AppState, url: &str) -> Result<String, String> {
     gl_clients::github::get_text_cached(&state.http, url)
         .await

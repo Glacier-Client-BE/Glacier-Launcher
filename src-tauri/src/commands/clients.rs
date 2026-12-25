@@ -46,7 +46,6 @@ fn friendly_download_error(e: &gl_download::DownloadError, file_name: &str) -> S
     }
 }
 
-#[tauri::command]
 pub async fn fetch_levilamina_release(
     state: State<'_, AppState>,
 ) -> Result<LeviLaminaRelease, String> {
